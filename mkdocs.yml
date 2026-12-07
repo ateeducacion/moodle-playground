@@ -62,6 +62,7 @@ nav:
       - Examples: blueprints/examples.md
       - Reference: blueprints/reference.md
       - Runtime and versions: blueprints/runtime.md
+      - Portability with alpine-moodle: blueprints/portability.md
   - GitHub integration:
       - PR previews: github/pr-previews.md
       - Action reference: github/action-reference.md
