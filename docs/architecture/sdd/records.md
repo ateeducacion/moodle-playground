@@ -12,6 +12,7 @@ update the table.
 | [SDD-0000](SDD-0000-template.md) | Template | Template | — |
 | [SDD-0001](SDD-0001-editable-blueprint-panel.md) | Editable blueprint panel | Implemented | 2026-07-03 |
 | [SDD-0002](SDD-0002-incremental-navigation-and-reload-correctness.md) | Incremental navigation and reload correctness | Implemented | 2026-10-16 |
+| [SDD-0003](SDD-0003-concise-blueprint-authoring.md) | Concise blueprint authoring: YAML, Gherkin and declarative shorthand | In Review | 2026-12-07 |
 
 SDD-0002 includes the PR #341 review follow-up, targeted browser validation and
 the remaining legacy/manual-plugin recovery limits; it shipped with PR #341 (Implemented).

@@ -1,4 +1,5 @@
 import { loadBlueprint } from "../blueprint/index.js";
+import { parseBlueprintSource } from "../blueprint/source.js";
 import { loadPlaygroundConfig } from "../shared/config.js";
 import { buildScopedSitePath } from "../shared/paths.js";
 import { createInstanceId, createShellChannel } from "../shared/protocol.js";
@@ -607,7 +608,10 @@ async function bootstrapRemote() {
         { cache: "no-store" },
       );
       if (response.ok) {
-        blueprint = await response.json();
+        // Same parser as the shell's resolver, so a YAML default works too.
+        ({ blueprint } = await parseBlueprintSource(await response.text(), {
+          hint: config.defaultBlueprintUrl,
+        }));
         console.log("[blueprint] remote: resolved from defaultBlueprintUrl.");
       }
     } catch {

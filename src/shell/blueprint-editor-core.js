@@ -115,52 +115,59 @@ function describeBlueprintErrors(errors) {
 }
 
 /**
- * Run the editor content through the JSON parse -> blueprint normalize ->
- * blueprint schema validation pipeline, mapping the result to a single
- * user-facing status. Never throws.
+ * Run the editor content through the parse -> blueprint normalize -> blueprint
+ * schema validation pipeline, mapping the result to a single user-facing
+ * status. Never throws.
+ *
+ * The editor accepts JSON or YAML (#433). JSON is parsed here; YAML needs the
+ * optional `parseYaml` dependency, loaded on demand: until it is available a
+ * YAML document reports the "loading" stage and the caller revalidates once
+ * it arrives. Parse errors keep the "json" stage name for compatibility.
  *
  * @param {string} rawText
- * @param {{parseBlueprint: Function, validateBlueprint: Function}} deps
- * @returns {{valid: boolean, stage: "json"|"schema"|"valid", message: string, errors: string[], blueprint: object|null}}
+ * @param {{parseBlueprint: Function, validateBlueprint: Function, parseYaml?: Function}} deps
+ * @returns {{valid: boolean, stage: "json"|"loading"|"schema"|"valid", message: string, errors: string[], blueprint: object|null, format: "json"|"yaml"}}
  */
 export function createBlueprintValidationResult(rawText, deps) {
-  const { parseBlueprint, validateBlueprint } = deps;
+  const { parseBlueprint, validateBlueprint, parseYaml } = deps;
 
   const trimmed = typeof rawText === "string" ? rawText.trim() : "";
+  const format = trimmed.startsWith("{") || !trimmed ? "json" : "yaml";
+  const invalid = (stage, message) => ({
+    valid: false,
+    stage,
+    message,
+    errors: [],
+    blueprint: null,
+    format,
+  });
   if (!trimmed) {
-    return {
-      valid: false,
-      stage: "json",
-      message: "Blueprint cannot be empty.",
-      errors: [],
-      blueprint: null,
-    };
+    return invalid("json", "Blueprint cannot be empty.");
   }
 
-  let parsedJson;
-  try {
-    parsedJson = JSON.parse(trimmed);
-  } catch (error) {
-    return {
-      valid: false,
-      stage: "json",
-      message: `Invalid JSON: ${error.message}`,
-      errors: [],
-      blueprint: null,
-    };
+  let parsedDocument;
+  if (format === "json") {
+    try {
+      parsedDocument = JSON.parse(trimmed);
+    } catch (error) {
+      return invalid("json", `Invalid JSON: ${error.message}`);
+    }
+  } else if (typeof parseYaml !== "function") {
+    return invalid("loading", "Loading YAML support…");
+  } else {
+    try {
+      // Untrimmed: YAML indentation and line numbers must match the editor.
+      parsedDocument = parseYaml(rawText);
+    } catch (error) {
+      return invalid("json", error.message);
+    }
   }
 
   let blueprint;
   try {
-    blueprint = parseBlueprint(parsedJson);
+    blueprint = parseBlueprint(parsedDocument);
   } catch (error) {
-    return {
-      valid: false,
-      stage: "json",
-      message: `Invalid JSON: ${error.message}`,
-      errors: [],
-      blueprint: null,
-    };
+    return invalid("json", `Invalid ${format.toUpperCase()}: ${error.message}`);
   }
 
   const { valid, errors } = validateBlueprint(blueprint);
@@ -171,6 +178,7 @@ export function createBlueprintValidationResult(rawText, deps) {
       message: describeBlueprintErrors(errors),
       errors,
       blueprint,
+      format,
     };
   }
 
@@ -180,9 +188,10 @@ export function createBlueprintValidationResult(rawText, deps) {
   return {
     valid: true,
     stage: "valid",
-    message: `✓ Valid blueprint · ${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
+    message: `✓ Valid ${format === "yaml" ? "YAML " : ""}blueprint · ${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
     errors: [],
     blueprint,
+    format,
   };
 }
 

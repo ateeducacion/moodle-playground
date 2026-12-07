@@ -6,6 +6,7 @@ import {
   saveBlueprint,
   validateBlueprint,
 } from "../blueprint/index.js";
+import { parseBlueprintSource } from "../blueprint/source.js";
 import { BUILD_VERSION } from "../generated/build-version.js";
 import {
   isOpcacheEnabled,
@@ -536,7 +537,10 @@ function updateBlueprintTextarea() {
 }
 
 async function importPayload(file) {
-  const rawPayload = JSON.parse(await file.text());
+  // A blueprint file may be JSON or YAML (#433); snapshots are always JSON.
+  const { blueprint: rawPayload } = await parseBlueprintSource(
+    await file.text(),
+  );
 
   // Check if this is a snapshot payload (old format)
   if (rawPayload?.version === SNAPSHOT_VERSION) {

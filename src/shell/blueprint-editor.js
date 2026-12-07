@@ -3,6 +3,7 @@ import {
   parseBlueprint,
   validateBlueprint,
 } from "../blueprint/index.js";
+import { loadBlueprintFormats } from "../blueprint/source.js";
 import {
   buildBlueprintRunUrl,
   createBlueprintValidationResult,
@@ -36,10 +37,18 @@ export function initBlueprintEditor(elements, options = {}) {
   let jar = null;
   let locked = false;
   let currentText = textarea ? textarea.value : "";
-  let latestResult = createBlueprintValidationResult(currentText, {
+  // YAML support (#433) arrives on demand; see revalidate().
+  let parseYaml = null;
+  let yamlLoading = null;
+  const validationDeps = () => ({
     parseBlueprint,
     validateBlueprint,
+    parseYaml,
   });
+  let latestResult = createBlueprintValidationResult(
+    currentText,
+    validationDeps(),
+  );
 
   function getText() {
     return jar ? jar.toString() : currentText;
@@ -58,12 +67,24 @@ export function initBlueprintEditor(elements, options = {}) {
   }
 
   function revalidate(text) {
-    latestResult = createBlueprintValidationResult(text, {
-      parseBlueprint,
-      validateBlueprint,
-    });
+    latestResult = createBlueprintValidationResult(text, validationDeps());
     applyStatus();
     updateRunButtonState();
+    if (latestResult.stage === "loading" && !yamlLoading) {
+      yamlLoading = loadBlueprintFormats()
+        .then((formats) => {
+          parseYaml = formats.parseYamlBlueprint;
+        })
+        .then(
+          () => revalidate(getText()),
+          () => {
+            yamlLoading = null; // the next edit retries the download
+            if (statusEl) {
+              statusEl.textContent = "YAML support could not be loaded.";
+            }
+          },
+        );
+    }
     return latestResult;
   }
 

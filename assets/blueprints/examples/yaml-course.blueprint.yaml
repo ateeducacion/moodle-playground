@@ -1,0 +1,27 @@
+# A blueprint written in YAML: the same schema as the JSON examples, without
+# the braces and quotes. See docs/blueprints/index.md#yaml.
+# yaml-language-server: $schema=../blueprint-schema.json
+landingPage: /course/view.php?id=2
+steps:
+  - step: createCourse
+    fullname: YAML course
+    shortname: YAML1
+  - step: createUsers
+    users:
+      - username: teacher1
+        firstname: Jane
+        lastname: Teacher
+      - username: student1
+        firstname: John
+        lastname: Student
+  - step: enrolUsers
+    enrolments:
+      - { username: teacher1, course: YAML1, role: editingteacher }
+      - { username: student1, course: YAML1, role: student }
+  - step: addModule
+    module: forum
+    course: YAML1
+    section: 1
+    name: YAML forum
+  - step: login
+    username: admin

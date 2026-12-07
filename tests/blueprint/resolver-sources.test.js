@@ -54,6 +54,35 @@ describe("resolveBlueprint source precedence", () => {
     assert.deepEqual(saved.get("moodle-playground:blueprint:s1"), result);
   });
 
+  // #433: a remote blueprint may be YAML; it resolves to the same canonical
+  // object (and is persisted as JSON) as its JSON twin.
+  it("resolves a YAML ?blueprint-url= to the canonical blueprint", async () => {
+    routes.set(
+      "https://pg.test/bp.yaml",
+      () =>
+        new Response("steps:\n  - step: login\n    username: admin\n", {
+          headers: { "content-type": "application/yaml" },
+        }),
+    );
+    const result = await resolveBlueprint({
+      scopeId: "s1",
+      location: { href: "https://pg.test/?blueprint-url=bp.yaml" },
+    });
+    assert.deepEqual(result, VALID);
+    assert.deepEqual(saved.get("moodle-playground:blueprint:s1"), VALID);
+  });
+
+  it("falls back to the default when a YAML ?blueprint-url= is invalid", async () => {
+    routes.set("https://pg.test/bad.yaml", () => new Response("steps: !x y\n"));
+    routes.set("https://pg.test/default.json", () => json(VALID));
+    const result = await resolveBlueprint({
+      scopeId: "s",
+      location: { href: "https://pg.test/?blueprint-url=bad.yaml" },
+      defaultBlueprintUrl: "default.json",
+    });
+    assert.deepEqual(result.steps, VALID.steps);
+  });
+
   it("ignores a ?blueprint-url= that fails or is invalid and uses the default URL", async () => {
     routes.set("https://pg.test/missing.json", () => json({}, 404));
     routes.set("https://pg.test/invalid.json", () => json({ steps: "nope" }));

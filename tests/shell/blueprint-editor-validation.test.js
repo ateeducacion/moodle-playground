@@ -33,6 +33,80 @@ describe("blueprint editor edge cases", () => {
       message: "Invalid JSON: steps must be an array",
       errors: [],
       blueprint: null,
+      format: "json",
+    });
+  });
+
+  // #433: YAML in the editor, with the parser loaded on demand.
+  describe("YAML", () => {
+    const yaml = "steps:\n  - step: login\n    username: admin\n";
+    const deps = {
+      parseBlueprint: (doc) => doc,
+      validateBlueprint: valid,
+    };
+
+    it("reports a loading stage until the YAML parser is available", () => {
+      const result = createBlueprintValidationResult(yaml, deps);
+      assert.equal(result.valid, false);
+      assert.equal(result.stage, "loading");
+      assert.equal(result.format, "yaml");
+    });
+
+    it("validates YAML once the parser is available", async () => {
+      const { parseYamlBlueprint } = await import(
+        "../../src/blueprint/formats/yaml.js"
+      );
+      const result = createBlueprintValidationResult(yaml, {
+        ...deps,
+        parseYaml: parseYamlBlueprint,
+      });
+      assert.equal(result.valid, true);
+      assert.equal(result.format, "yaml");
+      assert.equal(result.message, "✓ Valid YAML blueprint · 1 step");
+      assert.deepEqual(result.blueprint, {
+        steps: [{ step: "login", username: "admin" }],
+      });
+    });
+
+    it("surfaces YAML parse errors with their position", async () => {
+      const { parseYamlBlueprint } = await import(
+        "../../src/blueprint/formats/yaml.js"
+      );
+      const result = createBlueprintValidationResult("steps: []\nx: .inf\n", {
+        ...deps,
+        parseYaml: parseYamlBlueprint,
+      });
+      assert.equal(result.stage, "json");
+      assert.match(result.message, /not a JSON number.* at line 2/u);
+    });
+
+    // Review of #439: the editor must not trim YAML (indentation, lines).
+    it("parses indented YAML and keeps line numbers of leading blank lines", async () => {
+      const { parseYamlBlueprint } = await import(
+        "../../src/blueprint/formats/yaml.js"
+      );
+      const yamlDeps = { ...deps, parseYaml: parseYamlBlueprint };
+      assert.equal(
+        createBlueprintValidationResult(
+          "  landingPage: /\n  steps: []\n",
+          yamlDeps,
+        ).format,
+        "yaml",
+      );
+      assert.match(
+        createBlueprintValidationResult("\n\n\nsteps: []\nx: .inf\n", yamlDeps)
+          .message,
+        /line 5/u,
+      );
+    });
+
+    it("never needs the YAML parser for JSON", () => {
+      const result = createBlueprintValidationResult('{"steps": []}', {
+        ...deps,
+        parseYaml: () => assert.fail("JSON must not reach the YAML parser"),
+      });
+      assert.equal(result.valid, true);
+      assert.equal(result.format, "json");
     });
   });
 

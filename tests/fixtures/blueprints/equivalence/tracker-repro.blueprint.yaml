@@ -1,0 +1,28 @@
+# Same blueprint as tracker-repro.blueprint.json, written as YAML.
+landingPage: /course/view.php?id=2
+steps:
+  - step: createCourse
+    fullname: Reproduction course
+    shortname: REPRO
+  - step: createUser
+    username: student
+    password: password
+    firstname: Test
+    lastname: Student
+    email: student@example.com
+  - step: enrolUser
+    username: student
+    course: REPRO
+    role: student
+  - step: addModule
+    module: data
+    course: REPRO
+    section: 1
+    name: DB without comments
+    comments: 0
+  # Quote values that must stay strings: an unquoted 1 would be a number.
+  - step: setConfig
+    name: enablecompletion
+    value: "1"
+  - step: login
+    username: admin
