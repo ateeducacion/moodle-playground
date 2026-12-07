@@ -124,5 +124,5 @@ as an ordinary blueprint link.
 | Explicit, deterministic tracker scenarios (constraint for every phase) | [ADR-0017](../adr/ADR-0017-tracker-scenario-blueprints.md) | Accepted |
 | YAML serialization (phase 1) | [ADR-0048](../adr/ADR-0048-yaml-blueprint-serialization.md) | Accepted |
 | Gherkin setup scenarios (phase 2) | [ADR-0049](../adr/ADR-0049-gherkin-setup-scenarios.md) | Accepted |
-| Native generators spike (phase 3) | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) | Proposed |
+| Native generators spike (phase 3) | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) | Accepted |
 | Phases 4–5 | ADR needed | — |
