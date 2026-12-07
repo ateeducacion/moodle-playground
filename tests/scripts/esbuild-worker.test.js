@@ -87,6 +87,7 @@ describe("esbuild.worker.mjs", () => {
   let result;
   let worker;
   let sw;
+  let formats;
   const plugin = (name) => worker.plugins.find((p) => p.name === name);
 
   before(async () => {
@@ -98,6 +99,9 @@ describe("esbuild.worker.mjs", () => {
     result = await runBuildScript();
     worker = result.calls.find((c) => c.entryPoints[0] === "php-worker.js");
     sw = result.calls.find((c) => c.entryPoints[0] === "sw.js");
+    formats = result.calls.find(
+      (c) => c.entryPoints[0] === "src/blueprint/formats/index.js",
+    );
   });
 
   after(() => {
@@ -106,15 +110,26 @@ describe("esbuild.worker.mjs", () => {
     delete globalThis.__fakeEsbuild;
   });
 
-  it("builds exactly the PHP worker and the service worker", () => {
+  it("builds exactly the PHP worker, the service worker and the blueprint formats", () => {
     assert.equal(result.error, null);
-    assert.equal(result.calls.length, 2);
+    assert.equal(result.calls.length, 3);
     assert.ok(worker);
     assert.ok(sw);
+    assert.ok(formats);
     assert.deepEqual(result.logs.sort(), [
+      "Built dist/blueprint-formats.js",
       `Built dist/php-worker.bundle.js (bundled PHP runtimes: ${KEEP.join(", ")})`,
       "Built sw.bundle.js",
     ]);
+  });
+
+  // #433: YAML (and later front ends) ship as their own on-demand ESM bundle,
+  // never inside the worker; see ADR-0048.
+  it("emits the blueprint formats as a standalone browser ESM bundle", () => {
+    assert.equal(formats.outfile, "dist/blueprint-formats.js");
+    assert.equal(formats.format, "esm");
+    assert.equal(formats.platform, "browser");
+    assert.equal(formats.bundle, true);
   });
 
   it("emits the PHP worker as an ESM bundle in dist/ with an app-root banner", () => {

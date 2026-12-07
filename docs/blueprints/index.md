@@ -1,6 +1,6 @@
 # Blueprints overview
 
-A **blueprint** is a JSON file that describes how a Moodle Playground instance should look at boot. It is a list of **steps** that run in order — install Moodle, log in, create a course, enrol a user, install a plugin, and so on. When the playground boots with a blueprint, it replays those steps so you land on a ready-to-use site instead of an empty install.
+A **blueprint** is a JSON (or [YAML](#yaml)) file that describes how a Moodle Playground instance should look at boot. It is a list of **steps** that run in order — install Moodle, log in, create a course, enrol a user, install a plugin, and so on. When the playground boots with a blueprint, it replays those steps so you land on a ready-to-use site instead of an empty install.
 
 This page is the hands-on tutorial. For the full list of step types and their fields, see the [reference](reference.md). For ready-made files you can open right away, see the [examples](examples.md).
 
@@ -43,7 +43,7 @@ There are four ways to get a blueprint into the playground.
 
 === "Import in the shell"
 
-    Use the shell toolbar / Settings to **import** a `.json` blueprint file from your machine — no URL needed.
+    Use the shell toolbar / Settings to **import** a `.json` or `.yaml` blueprint file from your machine — no URL needed.
 
 === "Bundled default"
 
@@ -53,6 +53,48 @@ The source precedence is: `blueprint` > `blueprint-url` > saved session > projec
 
 !!! tip "Same blueprint = same data on reload"
     Within a tab, your changes are kept on reload **for the same blueprint source**. Loading a different blueprint — or clicking **Reset Playground** — starts fresh. Closing the tab destroys everything (the runtime is fully ephemeral).
+
+## YAML
+
+A blueprint can also be written in YAML. It is the same format — the same
+fields, the same steps, the same [schema](reference.md) — only without braces,
+quotes and commas:
+
+```yaml title="demo.blueprint.yaml"
+# yaml-language-server: $schema=https://moodle-playground.com/assets/blueprints/blueprint-schema.json
+landingPage: /course/view.php?id=2
+steps:
+  - step: createCourse
+    fullname: YAML course
+    shortname: YAML1
+  - step: createUser
+    username: student1
+  - step: enrolUser
+    username: student1
+    course: YAML1
+    role: student
+  - step: login
+    username: admin
+```
+
+YAML works wherever a blueprint *file* is read: `?blueprint-url=`, **Import**
+in the shell, and the Blueprint editor. The playground converts it to JSON
+before validating and running it, so the result is exactly what the equivalent
+JSON produces — and **Export** always writes JSON, which other blueprint
+consumers such as [alpine-moodle](https://github.com/erseco/alpine-moodle) read
+unchanged. A document that starts with `{` is always read as JSON.
+
+To keep the two forms equivalent, a few YAML features are rejected with an
+error that names the line: tags (`!!binary`, `!include`…), merge keys (`<<`),
+non-string keys, `.inf`/`.nan`, duplicate keys, several documents in one file,
+and files over 1 MiB. Anchors and aliases work, with a bounded expansion.
+
+!!! tip "Quote values that must stay strings"
+    YAML guesses types: `value: 1` is a number and `value: true` a boolean.
+    Write `value: "1"` when a step expects text, exactly as you would in JSON.
+
+`?blueprint=` inline values stay JSON (plain, base64 or gzip+base64url); the
+editor's **Run** button produces one from YAML for you.
 
 ## Top-level fields
 

@@ -139,6 +139,18 @@ await Promise.all([
     ),
   ),
 
+  // Optional blueprint front ends (YAML, ...). The unbundled shell imports
+  // this on demand, only for non-JSON input; see src/blueprint/source.js.
+  build({
+    entryPoints: ["src/blueprint/formats/index.js"],
+    bundle: true,
+    outfile: "dist/blueprint-formats.js",
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    sourcemap: true,
+  }).then(() => console.log("Built dist/blueprint-formats.js")),
+
   // Bundle the Service Worker as an IIFE (classic script).
   // Firefox does not support ES module Service Workers (type: "module" + import
   // statements). Bundling inlines all imports so the SW works as a classic script

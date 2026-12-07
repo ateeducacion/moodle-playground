@@ -1,5 +1,6 @@
 import { parseBlueprintParam } from "./parser.js";
 import { validateBlueprint } from "./schema.js";
+import { parseBlueprintSource } from "./source.js";
 import { saveBlueprint } from "./storage.js";
 
 /**
@@ -12,13 +13,14 @@ import { saveBlueprint } from "./storage.js";
  *   4. defaultBlueprintUrl (fetch)
  *   5. Built-in minimal default
  *
- * @param {{ scopeId: string, location?: Location, defaultBlueprintUrl?: string }} options
+ * @param {{ scopeId: string, location?: Location, defaultBlueprintUrl?: string, loadFormats?: Function }} options
  * @returns {Promise<object>} Resolved blueprint object.
  */
 export async function resolveBlueprint({
   scopeId,
   location,
   defaultBlueprintUrl,
+  loadFormats,
 } = {}) {
   const loc =
     location || (typeof window !== "undefined" ? window.location : null);
@@ -71,7 +73,13 @@ export async function resolveBlueprint({
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
-        const blueprint = await response.json();
+        // JSON or YAML (#433); both become the same canonical object.
+        const { blueprint } = await parseBlueprintSource(
+          await response.text(),
+          {
+            loadFormats,
+          },
+        );
         const validation = validateBlueprint(blueprint);
         if (!validation.valid) {
           throw new Error(`Invalid blueprint: ${validation.errors.join(", ")}`);
@@ -99,7 +107,12 @@ export async function resolveBlueprint({
         cache: "no-store",
       });
       if (response.ok) {
-        const blueprint = await response.json();
+        const { blueprint } = await parseBlueprintSource(
+          await response.text(),
+          {
+            loadFormats,
+          },
+        );
         const validation = validateBlueprint(blueprint);
         if (!validation.valid) {
           console.warn(
