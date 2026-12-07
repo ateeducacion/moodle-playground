@@ -1,13 +1,13 @@
 ---
 id: ADR-0049
 title: "Compile standard Moodle Gherkin setup scenarios into blueprint JSON"
-status: Proposed
+status: Accepted
 date: 2026-12-07
 deciders: [erseco]
 reviewers: []
 related:
   issues: [169, 435, 436]
-  prs: []
+  prs: [440]
   sdds: [SDD-0003]
   adrs: [ADR-0017, ADR-0048]
 supersedes: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -78,7 +78,7 @@ blueprint.
   `course enrolments` requires `user`, `course`, `role`) and
   `admin/tests/behat/behat_admin.php` (config rows `| name | value | plugin |`).
 - Survey of all 1,427 `tests/behat/*.feature` files in `MOODLE_405_STABLE`
-  (5,546 scenarios, every step including UI ones): 324 (5.8 %) compile fully
+  (5,546 scenarios, every step including UI ones): 277 (5.0 %) compile fully
   with this allowlist. The top blockers are columns the blueprint steps do not
   accept (`courses.groupmode` 493, `courses.enablecompletion` 364,
   `users.idnumber` 331) and entities without a blueprint step (`question
@@ -122,8 +122,13 @@ ordinary blueprint JSON.
 ## Risks
 
 - A column that blueprint steps silently ignore would lose data, so each
-  entity has a column allowlist (activities pass extra columns to the module
-  instance, as Behat's generators do).
+  entity has a column allowlist. Activities accept only `name`, `intro`,
+  `section` and `idnumber` (stored as the course module idnumber): Behat
+  passes other columns through `add_moduleinfo()` (completion, plugin
+  settings), which `addModule` does not reproduce.
+- Categories are created and looked up by name, so a Behat category whose
+  name equals an existing site category (`Category 1`) resolves to the
+  existing one. Documented; use distinct names.
 
 ## Validation
 

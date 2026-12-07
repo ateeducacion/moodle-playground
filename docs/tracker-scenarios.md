@@ -118,7 +118,7 @@ Only this allowlist, with Moodle's own entity and column names
 | `the following "categories" exist:` | `idnumber`\*, `name`, `category` (parent idnumber, `0` = top) | `createCategories` |
 | `the following "courses" exist:` | `shortname`\*, `fullname`, `category` (idnumber), `format`, `numsections`, `summary` | `createCourses` (`fullname` defaults to `shortname`) |
 | `the following "course enrolments" exist:` | `user`\*, `course`\*, `role`\* | `enrolUsers` |
-| `the following "activities" exist:` | `activity`\*, `course`\*, `name`, `intro`, `section`, `idnumber`, any instance field | one `addModule` per row |
+| `the following "activities" exist:` | `activity`\*, `course`\*, `name`, `intro`, `section`, `idnumber` | one `addModule` per row |
 | `the following config values are set as admin:` | `| name | value | plugin |` rows | `setConfigs` |
 | `I log in as "<username>"` | — | `login` |
 
@@ -129,16 +129,80 @@ the course's `numsections`.
 ### Rules
 
 - **Setup only.** `Given` steps (with their `And`/`But`, and any
-  `Background`) are provisioned. `When`/`Then` steps are not run; the editor and
-  the shell log list them so nothing disappears silently.
+  `Background`) are provisioned. `When`/`Then` steps are not run; the shell
+  log lists them and the editor counts them, so nothing disappears silently.
 - **Unsupported means error.** A setup step, entity or column outside the
   allowlist stops the import with its line number — remove it or provision it
-  with an explicit blueprint step instead. Categories are referenced by
-  `idnumber` and must be defined earlier in the same scenario.
+  with an explicit blueprint step instead. If a URL cannot be used, the shell
+  log says why and the playground boots the default site. Categories are
+  referenced by `idnumber` and must be defined earlier in the same scenario;
+  give them names that do not already exist in the site (not `Category 1`).
 - **One scenario.** A feature with several scenarios needs one tagged
   `@moodle-playground`, or `?blueprint-scenario=<name or number>` on the URL.
   `Scenario Outline` examples count as separate scenarios.
 - English keywords only, as in Moodle's own features.
+
+### Examples
+
+**A tracker reproduction by URL.** Save the feature in a gist or a repository
+and open its raw URL:
+
+```text
+https://moodle-playground.com/?blueprint-url=https://gist.githubusercontent.com/<you>/<id>/raw/repro.feature
+```
+
+**Several scenarios in one file.** Tag the one to provision:
+
+```gherkin
+Feature: Quiz reproduction
+
+  Background:
+    Given the following "courses" exist:
+      | fullname | shortname |
+      | Course 1 | C1        |
+
+  Scenario: Teacher view
+    Given the following "users" exist:
+      | username |
+      | teacher1 |
+    And the following "course enrolments" exist:
+      | user     | course | role           |
+      | teacher1 | C1     | editingteacher |
+    And I log in as "teacher1"
+
+  @moodle-playground
+  Scenario: Student view
+    Given the following "users" exist:
+      | username |
+      | student1 |
+    And the following "course enrolments" exist:
+      | user     | course | role    |
+      | student1 | C1     | student |
+    And the following "activities" exist:
+      | activity | name   | course | idnumber |
+      | quiz     | Quiz 1 | C1     | quiz1    |
+    And I log in as "student1"
+```
+
+…or leave the tags alone and choose on the URL, by name or number:
+`?blueprint-url=…/repro.feature&blueprint-scenario=Teacher%20view` or
+`&blueprint-scenario=1`. Changing the scenario boots a clean site.
+
+**Reusing a Moodle core feature.** Core features usually mix setup with UI
+steps such as `And I am on "Course 1" course homepage`, which stop the
+import. Copy the `Given … exist:` tables (and the `Background`) into a new
+file; that is the part the playground provisions.
+
+**Reading an error.** Importing
+
+```gherkin
+    And the following "groups" exist:
+```
+
+stops with `Invalid Gherkin scenario: entity "groups" is not supported.
+Supported: users, … (line 12, column 5).` Remove the step, or load the
+feature and then add the missing data with explicit
+[blueprint steps](blueprints/reference.md).
 
 ## What the tracker button does
 

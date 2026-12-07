@@ -14,7 +14,9 @@ import { saveBlueprint } from "./storage.js";
  *   4. defaultBlueprintUrl (fetch)
  *   5. Built-in minimal default
  *
- * @param {{ scopeId: string, location?: Location, defaultBlueprintUrl?: string, loadFormats?: Function }} options
+ * @param {{ scopeId: string, location?: Location, defaultBlueprintUrl?: string, loadFormats?: Function, log?: (message: string, isError?: boolean) => void }} options
+ *   `log` receives what the user must see (the shell log): why a requested
+ *   blueprint was not used, and Gherkin steps that were not provisioned.
  * @returns {Promise<object>} Resolved blueprint object.
  */
 export async function resolveBlueprint({
@@ -22,6 +24,7 @@ export async function resolveBlueprint({
   location,
   defaultBlueprintUrl,
   loadFormats,
+  log = () => {},
 } = {}) {
   const loc =
     location || (typeof window !== "undefined" ? window.location : null);
@@ -62,6 +65,10 @@ export async function resolveBlueprint({
           "[blueprint] Failed to parse ?blueprint= param:",
           error.message,
         );
+        log(
+          `The blueprint in the URL could not be used: ${error.message} Booting the default blueprint instead.`,
+          true,
+        );
       }
     }
 
@@ -85,8 +92,8 @@ export async function resolveBlueprint({
           },
         );
         if (skipped?.length) {
-          console.info(
-            `[blueprint] Not provisioned (When/Then steps): ${skipped.join(" | ")}`,
+          log(
+            `Not provisioned (When/Then steps of the scenario): ${skipped.join(" | ")}`,
           );
         }
         const validation = validateBlueprint(blueprint);
@@ -99,6 +106,10 @@ export async function resolveBlueprint({
         console.warn(
           "[blueprint] Failed to fetch ?blueprint-url=:",
           error.message,
+        );
+        log(
+          `?blueprint-url=${blueprintUrlParam} could not be used: ${error.message} Booting the default blueprint instead.`,
+          true,
         );
       }
     }

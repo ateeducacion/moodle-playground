@@ -125,11 +125,13 @@ function selectPickle(pickles, wanted) {
     pickles.map((p, i) => `${i + 1}: ${p.name || "(unnamed)"}`).join("; ");
 
   if (wanted !== undefined && wanted !== null && wanted !== "") {
-    const index = Number(wanted);
-    const byIndex = Number.isInteger(index) ? pickles[index - 1] : undefined;
+    // An exact name wins; otherwise a plain 1-based number.
     const byName = pickles.filter((p) => p.name === String(wanted));
-    if (byIndex) return byIndex;
     if (byName.length === 1) return byName[0];
+    const byIndex = /^[1-9]\d*$/u.test(String(wanted))
+      ? pickles[Number(wanted) - 1]
+      : undefined;
+    if (byIndex) return byIndex;
     throw new FeatureError(
       `no single scenario matches '${wanted}'. Scenarios: ${list()}`,
     );
@@ -140,7 +142,7 @@ function selectPickle(pickles, wanted) {
   );
   if (tagged.length === 1) return tagged[0];
   throw new FeatureError(
-    `the feature has ${pickles.length} scenarios; tag one with ${SCENARIO_TAG} or choose it by name or number. Scenarios: ${list()}`,
+    `the feature has ${pickles.length} scenarios; tag one with ${SCENARIO_TAG}, or add ?blueprint-scenario=<name or number> to the URL. Scenarios: ${list()}`,
   );
 }
 
@@ -166,7 +168,7 @@ function compileStep(step, ctx) {
   const entity = step.text.match(ENTITY_STEP);
   if (entity) {
     const [, name, verb] = entity;
-    const convert = ENTITIES[name];
+    const convert = Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : null;
     if (!convert) {
       throw new FeatureError(
         `entity "${name}" is not supported. Supported: ${Object.keys(ENTITIES).join(", ")}`,
@@ -177,7 +179,9 @@ function compileStep(step, ctx) {
       throw new FeatureError(`"${name}" needs a data table`, location);
     }
     const records =
-      verb === "exists" ? verticalRecord(rows) : tableRecords(rows);
+      verb === "exists"
+        ? verticalRecord(rows, name, location)
+        : tableRecords(rows);
     return convert(records, ctx);
   }
 
@@ -208,8 +212,14 @@ function tableRecords(rows) {
 }
 
 // `the following "course" exists:` — one `| key | value |` row per field.
-function verticalRecord(rows) {
-  return [Object.fromEntries(rows.map(([key, value]) => [key, value]))];
+function verticalRecord(rows, entity, location) {
+  if (rows.some((row) => row.length !== 2)) {
+    throw new FeatureError(
+      `"${entity}" needs exactly two cells per row (| field | value |)`,
+      location,
+    );
+  }
+  return [Object.fromEntries(rows)];
 }
 
 function pick(records, location, entity, { required = [], allowed = [] }) {
@@ -264,6 +274,12 @@ function categoriesStep(records, ctx) {
     if (cat.category && cat.category !== "0") {
       out.parent = resolveCategory(cat.category, ctx);
     }
+    if (ctx.categories.has(cat.idnumber)) {
+      throw new FeatureError(
+        `category idnumber '${cat.idnumber}' is used twice`,
+        ctx.location,
+      );
+    }
     ctx.categories.set(cat.idnumber, name);
     return out;
   });
@@ -308,20 +324,20 @@ function enrolmentsStep(records, { location }) {
   return { step: "enrolUsers", enrolments };
 }
 
-// addModule creates one module, so each row becomes its own step.
+// addModule creates one module, so each row becomes its own step. Only the
+// columns addModule applies are accepted: Behat passes other columns through
+// add_moduleinfo() (completion, plugin settings…), which addModule does not
+// reproduce, so they would be lost silently.
 function activitiesStep(records, { location }) {
   pick(records, location, "activities", {
     required: ["activity", "course"],
-    allowed: Object.keys(Object.assign({}, ...records)),
+    allowed: ["name", "intro", "section", "idnumber"],
   });
   return records.map((record) => activityStep(record, location));
 }
 
-const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
-
 function activityStep(record, location) {
-  const { activity, course, name, intro, section, idnumber, ...fields } =
-    record;
+  const { activity, course, name, intro, section, idnumber } = record;
   const out = { step: "addModule", module: activity, course };
   if (name !== undefined) out.name = name;
   if (intro !== undefined) out.intro = intro;
@@ -330,16 +346,6 @@ function activityStep(record, location) {
   }
   // Behat's activity idnumber is the course module idnumber.
   if (idnumber !== undefined) out.cmidnumber = idnumber;
-  // Any other column is a module instance field, as in Behat's generators.
-  for (const [key, value] of Object.entries(fields)) {
-    if (!IDENTIFIER.test(key)) {
-      throw new FeatureError(
-        `"activities" column '${key}' is not a valid field name`,
-        location,
-      );
-    }
-    out[key] = value;
-  }
   return out;
 }
 

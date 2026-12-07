@@ -54,12 +54,12 @@ describe("compileFeatureToBlueprint", () => {
     ]);
   });
 
-  it("makes one addModule step per activity row and passes instance fields through", () => {
+  it("makes one addModule step per activity row", () => {
     const { blueprint } =
       compileSetup(`    Given the following "activities" exist:
-      | activity | course | name | grade |
-      | assign   | C1     | A1   | 50    |
-      | quiz     | C1     | Q1   | 10    |
+      | activity | course | name | idnumber |
+      | assign   | C1     | A1   | a1       |
+      | quiz     | C1     | Q1   | q1       |
 `);
     assert.deepEqual(blueprint.steps, [
       {
@@ -67,16 +67,30 @@ describe("compileFeatureToBlueprint", () => {
         module: "assign",
         course: "C1",
         name: "A1",
-        grade: "50",
+        cmidnumber: "a1",
       },
       {
         step: "addModule",
         module: "quiz",
         course: "C1",
         name: "Q1",
-        grade: "10",
+        cmidnumber: "q1",
       },
     ]);
+  });
+
+  it("prefers an exact scenario name over a number", () => {
+    const text =
+      'Feature: F\n  Scenario: 2\n    Given I log in as "named"\n  Scenario: B\n    Given I log in as "second"\n';
+    assert.equal(
+      compileFeatureToBlueprint(text, { scenario: "2" }).blueprint.steps[0]
+        .username,
+      "named",
+    );
+    assert.throws(
+      () => compileFeatureToBlueprint(text, { scenario: "1.0" }),
+      /no single scenario matches/u,
+    );
   });
 
   it("puts courses at the top level for category 0", () => {
@@ -175,6 +189,28 @@ describe("compileFeatureToBlueprint", () => {
       "a non-numeric section": [
         `    Given the following "activities" exist:\n      | activity | course | section |\n      | forum    | C1     | one     |\n`,
         /'section' must be a whole number/u,
+      ],
+      // Review of #440: columns addModule cannot apply, or that would
+      // replace the compiled step, must not pass through.
+      "an activity column addModule does not apply": [
+        `    Given the following "activities" exist:\n      | activity | course | completion |\n      | forum    | C1     | 2          |\n`,
+        /"activities" column 'completion' is not supported/u,
+      ],
+      "a 'step' column smuggling another step": [
+        `    Given the following "activities" exist:\n      | activity | course | step       |\n      | forum    | C1     | runPhpCode |\n`,
+        /"activities" column 'step' is not supported/u,
+      ],
+      "an inherited property used as an entity": [
+        `    Given the following "hasOwnProperty" exist:\n      | a |\n      | b |\n`,
+        /entity "hasOwnProperty" is not supported.*line 3/u,
+      ],
+      "a vertical table row with three cells": [
+        `    Given the following "course" exists:\n      | shortname | C1 | extra |\n`,
+        /needs exactly two cells per row/u,
+      ],
+      "a duplicate category idnumber": [
+        `    Given the following "categories" exist:\n      | name | idnumber |\n      | A    | X        |\n      | B    | X        |\n`,
+        /category idnumber 'X' is used twice/u,
       ],
       "encrypted config values": [
         `    Given the following config values are set as admin:\n      | secret | x | auth_x | encrypted |\n`,

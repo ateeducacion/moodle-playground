@@ -882,6 +882,7 @@ async function main() {
     scopeId,
     location: window.location,
     defaultBlueprintUrl: config.defaultBlueprintUrl,
+    log: appendLog,
   });
   updateBlueprintTextarea();
 
@@ -1104,6 +1105,7 @@ els.reset.addEventListener("click", async () => {
       scopeId,
       location: window.location,
       defaultBlueprintUrl: config.defaultBlueprintUrl,
+      log: appendLog,
     });
     updateBlueprintTextarea();
   }
