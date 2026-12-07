@@ -65,10 +65,9 @@ describe("parseYamlBlueprint", () => {
     it(`rejects the non-JSON number ${source}`, () => {
       assert.throws(
         () => parseYamlBlueprint(`steps: []\nv: ${source}\n`),
-        new RegExp(
-          `'${source.replace(/[.+]/gu, "\\$&")}' is not a JSON number.*line 2`,
-          "u",
-        ),
+        (error) =>
+          error.message.includes(`'${source}' is not a JSON number`) &&
+          error.message.includes("line 2"),
       );
     });
   }
