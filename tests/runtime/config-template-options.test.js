@@ -114,4 +114,14 @@ describe("createChdirFixPhp", () => {
     assert.match(php, /@\\glob\(\$pattern, \$flags\)/);
     assert.match(php, /fnmatch\(\$mask, \$entry\)/);
   });
+
+  // #405: php-wasm's SAPI has no getallheaders(), and Moodle runs with
+  // error_reporting(0), so the resulting fatal exited 255 without a trace.
+  it("polyfills getallheaders() and logs the fatals PHP would not report", () => {
+    const php = createChdirFixPhp();
+    assert.match(php, /if \(!function_exists\('getallheaders'\)\)/);
+    assert.match(php, /function getallheaders\(\): array/);
+    assert.match(php, /register_shutdown_function\(/);
+    assert.match(php, /error_get_last\(\)/);
+  });
 });
