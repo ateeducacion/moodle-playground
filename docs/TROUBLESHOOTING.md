@@ -218,6 +218,29 @@ File:
 
 - `src/runtime/php-compat.js`
 
+### `PHP.run() failed with exit code 255` with empty stdout and stderr
+
+Likely cause:
+
+- an engine fatal while Moodle has `error_reporting(0)`: debugging is off by
+  default, and `ABORT_AFTER_CONFIG` scripts such as `r.php` only honour a
+  `$CFG->debug` set in `config.php`, so PHP neither displays nor logs the error
+
+Where to look:
+
+- the `=== PHP error_log ===` section of the error page (and of the Sentry
+  event): the auto-prepend file logs these as `PHP Fatal error (unreported): …`
+
+Known case: `Call to undefined function GuzzleHttp\Psr7\getallheaders()` on
+`/r.php/api/rest/v2/user/current/preferences/…` (Moodle 4.5). php-wasm's SAPI has
+no `getallheaders()`, and Moodle 4.4/4.5 never load their bundled polyfill
+(mistyped path in `core\component::$composerautoloadfiles`), so the
+auto-prepend file defines it.
+
+File:
+
+- `createChdirFixPhp()` in `src/runtime/config-template.js`
+
 ### `No input file specified.` for `styles_debug.php`, `javascript.php`, `yui_combo.php`
 
 Likely cause:

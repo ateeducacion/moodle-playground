@@ -261,6 +261,36 @@ if (!empty($_SERVER['SCRIPT_FILENAME'])) {
     }
 }
 
+// php-wasm's SAPI has no getallheaders(). Moodle's router calls it (Guzzle's
+// ServerRequest::fromGlobals()), and 4.5 never loads the polyfill it bundles:
+// core\\component lists it under a mistyped path (#405).
+if (!function_exists('getallheaders')) {
+    function getallheaders(): array {
+        $headers = [];
+        foreach ($_SERVER as $key => $value) {
+            if (str_starts_with($key, 'HTTP_')) {
+                $key = substr($key, 5);
+            } else if ($key !== 'CONTENT_TYPE' && $key !== 'CONTENT_LENGTH') {
+                continue;
+            }
+            $headers[ucwords(strtolower(strtr($key, '_', '-')), '-')] = $value;
+        }
+        return $headers;
+    }
+}
+
+// Moodle calls error_reporting(0) unless debugging is on (always, for
+// ABORT_AFTER_CONFIG scripts such as r.php), so an engine fatal exits 255
+// with nothing displayed and nothing logged (#405). error_get_last() still
+// has it: log what PHP itself would not.
+register_shutdown_function(static function (): void {
+    $error = error_get_last();
+    $fatal = E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR;
+    if ($error !== null && ($error['type'] & $fatal) && !(error_reporting() & $error['type'])) {
+        error_log(sprintf('PHP Fatal error (unreported): %s in %s:%d', $error['message'], $error['file'], $error['line']));
+    }
+});
+
 // Polyfill: glob() returns [] on Emscripten's readonly WASM VFS because
 // musl's libc glob implementation doesn't go through Emscripten's
 // FS.readdir(). We override glob globally via this auto_prepend_file so

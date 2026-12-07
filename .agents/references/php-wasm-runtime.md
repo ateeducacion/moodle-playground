@@ -12,6 +12,9 @@ file outside installed skill directories. Read the section needed for the task.
 - `sodium` is unavailable; retain the OpenSSL fallback in
   `patches/shared/lib/classes/encryption.php`. Extension/ini configuration belongs
   in the loader and `src/runtime/config-template.js`; sessions use `/tmp/moodle/sessions`.
+- The auto-prepend file (`createChdirFixPhp()`) polyfills `getallheaders()`,
+  which the php-wasm SAPI lacks, and logs fatals raised under Moodle's
+  `error_reporting(0)`; without it they exit 255 with no output at all.
 - `SCRIPT_NAME`, `PHP_SELF`, and `REQUEST_URI` carry the deployment base path.
   Moodle derives FULLME/FULLSCRIPT from scheme+host plus these variables.
   Preserve PATH_INFO for theme resources and `pluginfile.php`.
