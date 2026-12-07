@@ -100,6 +100,32 @@ describe("blueprint editor edge cases", () => {
       );
     });
 
+    // #435: a Moodle .feature typed or pasted into the editor.
+    it("compiles a Gherkin scenario and counts the steps it cannot provision", async () => {
+      const { compileFeatureToBlueprint } = await import(
+        "../../src/blueprint/formats/gherkin.js"
+      );
+      const text =
+        'Feature: F\n  Scenario: S\n    Given I log in as "admin"\n    Then I should see "x"\n';
+      assert.equal(
+        createBlueprintValidationResult(text, deps).message,
+        "Loading Gherkin support…",
+      );
+      const result = createBlueprintValidationResult(text, {
+        ...deps,
+        parseGherkin: compileFeatureToBlueprint,
+      });
+      assert.equal(result.valid, true);
+      assert.equal(result.format, "gherkin");
+      assert.equal(
+        result.message,
+        "✓ Valid Gherkin blueprint · 1 step · 1 When/Then step not provisioned",
+      );
+      assert.deepEqual(result.blueprint, {
+        steps: [{ step: "login", username: "admin" }],
+      });
+    });
+
     it("never needs the YAML parser for JSON", () => {
       const result = createBlueprintValidationResult('{"steps": []}', {
         ...deps,

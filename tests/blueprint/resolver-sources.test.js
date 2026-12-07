@@ -72,6 +72,25 @@ describe("resolveBlueprint source precedence", () => {
     assert.deepEqual(saved.get("moodle-playground:blueprint:s1"), VALID);
   });
 
+  // #435: a Moodle .feature URL compiles to a blueprint; ?blueprint-scenario=
+  // picks the scenario when the feature has several.
+  it("compiles a .feature ?blueprint-url= using ?blueprint-scenario=", async () => {
+    routes.set(
+      "https://pg.test/repro.feature",
+      () =>
+        new Response(
+          'Feature: F\n  Scenario: A\n    Given I log in as "a"\n  Scenario: B\n    Given I log in as "admin"\n',
+        ),
+    );
+    const result = await resolveBlueprint({
+      scopeId: "s1",
+      location: {
+        href: "https://pg.test/?blueprint-url=repro.feature&blueprint-scenario=B",
+      },
+    });
+    assert.deepEqual(result, VALID);
+  });
+
   it("falls back to the default when a YAML ?blueprint-url= is invalid", async () => {
     routes.set("https://pg.test/bad.yaml", () => new Response("steps: !x y\n"));
     routes.set("https://pg.test/default.json", () => json(VALID));

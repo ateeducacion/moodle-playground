@@ -8,7 +8,8 @@ import { saveBlueprint } from "./storage.js";
  *
  * Precedence:
  *   1. ?blueprint= query param (inline JSON / base64 / data-URL)
- *   2. ?blueprint-url= query param (remote URL)
+ *   2. ?blueprint-url= query param (remote URL: JSON, YAML or a Moodle
+ *      .feature, with ?blueprint-scenario= to pick one of its scenarios)
  *   3. sessionStorage
  *   4. defaultBlueprintUrl (fetch)
  *   5. Built-in minimal default
@@ -73,13 +74,21 @@ export async function resolveBlueprint({
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
-        // JSON or YAML (#433); both become the same canonical object.
-        const { blueprint } = await parseBlueprintSource(
+        // JSON, YAML (#433) or a Moodle .feature (#435); all become the same
+        // canonical object. ?blueprint-scenario= picks one scenario.
+        const { blueprint, skipped } = await parseBlueprintSource(
           await response.text(),
           {
+            hint: blueprintUrlParam,
+            scenario: url.searchParams.get("blueprint-scenario") ?? undefined,
             loadFormats,
           },
         );
+        if (skipped?.length) {
+          console.info(
+            `[blueprint] Not provisioned (When/Then steps): ${skipped.join(" | ")}`,
+          );
+        }
         const validation = validateBlueprint(blueprint);
         if (!validation.valid) {
           throw new Error(`Invalid blueprint: ${validation.errors.join(", ")}`);
@@ -109,9 +118,7 @@ export async function resolveBlueprint({
       if (response.ok) {
         const { blueprint } = await parseBlueprintSource(
           await response.text(),
-          {
-            loadFormats,
-          },
+          { hint: defaultBlueprintUrl, loadFormats },
         );
         const validation = validateBlueprint(blueprint);
         if (!validation.valid) {

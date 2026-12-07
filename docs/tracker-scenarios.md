@@ -75,6 +75,71 @@ Detection is text-based and deterministic (no natural-language inference):
     typographic quotes the rich-text editor produces in normal paragraphs. The
     block content is used verbatim.
 
+## Gherkin scenarios
+
+Moodle developers already describe test setups in Behat's Gherkin syntax. The
+playground can turn the **setup** part of a standard Moodle `.feature` file
+into a blueprint — no Behat runner, no browser automation, no guessing:
+
+```gherkin title="repro.feature"
+Feature: Assignment reproduction
+
+  Scenario: A course with a teacher, a student and an assignment
+    Given the following "courses" exist:
+      | fullname            | shortname | numsections |
+      | Reproduction course | REPRO     | 3           |
+    And the following "users" exist:
+      | username | firstname | lastname |
+      | teacher1 | Teacher   | One      |
+      | student1 | Student   | One      |
+    And the following "course enrolments" exist:
+      | user     | course | role           |
+      | teacher1 | REPRO  | editingteacher |
+      | student1 | REPRO  | student        |
+    And the following "activities" exist:
+      | activity | name            | course | section |
+      | assign   | Test assignment | REPRO  | 1       |
+    And I log in as "teacher1"
+```
+
+Load it with `?blueprint-url=…/repro.feature`, **Import** the file, or paste it
+into the Blueprint editor ([example](https://moodle-playground.com/?blueprint-url=/assets/blueprints/examples/tracker-scenario.feature)).
+The playground compiles it to an ordinary blueprint and validates that before
+anything runs.
+
+### What is understood
+
+Only this allowlist, with Moodle's own entity and column names
+(`lib/behat/classes/behat_core_generator.php`):
+
+| Gherkin step | Columns | Blueprint step |
+|---|---|---|
+| `the following "users" exist:` | `username`\*, `password`, `firstname`, `lastname`, `email` | `createUsers` (password defaults to the username, as in Behat) |
+| `the following "categories" exist:` | `idnumber`\*, `name`, `category` (parent idnumber, `0` = top) | `createCategories` |
+| `the following "courses" exist:` | `shortname`\*, `fullname`, `category` (idnumber), `format`, `numsections`, `summary` | `createCourses` (`fullname` defaults to `shortname`) |
+| `the following "course enrolments" exist:` | `user`\*, `course`\*, `role`\* | `enrolUsers` |
+| `the following "activities" exist:` | `activity`\*, `course`\*, `name`, `intro`, `section`, `idnumber`, any instance field | one `addModule` per row |
+| `the following config values are set as admin:` | `| name | value | plugin |` rows | `setConfigs` |
+| `I log in as "<username>"` | — | `login` |
+
+\* required. The singular, vertical form (`the following "course" exists:` with
+`| key | value |` rows) works for the same entities. Course sections come from
+the course's `numsections`.
+
+### Rules
+
+- **Setup only.** `Given` steps (with their `And`/`But`, and any
+  `Background`) are provisioned. `When`/`Then` steps are not run; the editor and
+  the shell log list them so nothing disappears silently.
+- **Unsupported means error.** A setup step, entity or column outside the
+  allowlist stops the import with its line number — remove it or provision it
+  with an explicit blueprint step instead. Categories are referenced by
+  `idnumber` and must be defined earlier in the same scenario.
+- **One scenario.** A feature with several scenarios needs one tagged
+  `@moodle-playground`, or `?blueprint-scenario=<name or number>` on the URL.
+  `Scenario Outline` examples count as separate scenarios.
+- English keywords only, as in Moodle's own features.
+
 ## What the tracker button does
 
 On `moodle.atlassian.net/browse/<KEY>` pages the userscript adds one floating

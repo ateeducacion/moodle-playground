@@ -37,13 +37,15 @@ export function initBlueprintEditor(elements, options = {}) {
   let jar = null;
   let locked = false;
   let currentText = textarea ? textarea.value : "";
-  // YAML support (#433) arrives on demand; see revalidate().
+  // YAML (#433) and Gherkin (#435) support arrive on demand; see revalidate().
   let parseYaml = null;
-  let yamlLoading = null;
+  let parseGherkin = null;
+  let formatsLoading = null;
   const validationDeps = () => ({
     parseBlueprint,
     validateBlueprint,
     parseYaml,
+    parseGherkin,
   });
   let latestResult = createBlueprintValidationResult(
     currentText,
@@ -70,17 +72,19 @@ export function initBlueprintEditor(elements, options = {}) {
     latestResult = createBlueprintValidationResult(text, validationDeps());
     applyStatus();
     updateRunButtonState();
-    if (latestResult.stage === "loading" && !yamlLoading) {
-      yamlLoading = loadBlueprintFormats()
+    if (latestResult.stage === "loading" && !formatsLoading) {
+      formatsLoading = loadBlueprintFormats()
         .then((formats) => {
           parseYaml = formats.parseYamlBlueprint;
+          parseGherkin = formats.compileFeatureToBlueprint;
         })
         .then(
           () => revalidate(getText()),
           () => {
-            yamlLoading = null; // the next edit retries the download
+            formatsLoading = null; // the next edit retries the download
             if (statusEl) {
-              statusEl.textContent = "YAML support could not be loaded.";
+              statusEl.textContent =
+                "Blueprint format support could not be loaded.";
             }
           },
         );

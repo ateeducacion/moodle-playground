@@ -62,6 +62,7 @@ folder and keep their original lightweight format (see
 | [ADR-0046](ADR-0046-opcache-on-by-default.md) | Turn the OPcache file cache on by default | Proposed | 2026-10-19 |
 | [ADR-0047](ADR-0047-moodle-dirroot-blueprint-constant.md) | Expose the runtime web root to blueprints as `{{MOODLE_DIRROOT}}` | Proposed | 2026-10-22 |
 | [ADR-0048](ADR-0048-yaml-blueprint-serialization.md) | Accept YAML as an alternative serialization of the blueprint JSON | Accepted | 2026-12-07 |
+| [ADR-0049](ADR-0049-gherkin-setup-scenarios.md) | Compile standard Moodle Gherkin setup scenarios into blueprint JSON | Proposed | 2026-12-07 |
 
 PR #341 review follow-up: ADR-0033 clarifies production JS after purges,
 ADR-0034 qualifies warm-cache evidence and header visibility, and ADR-0035 covers

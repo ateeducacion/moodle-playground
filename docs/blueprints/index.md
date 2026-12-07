@@ -43,7 +43,7 @@ There are four ways to get a blueprint into the playground.
 
 === "Import in the shell"
 
-    Use the shell toolbar / Settings to **import** a `.json` or `.yaml` blueprint file from your machine — no URL needed.
+    Use the shell toolbar / Settings to **import** a `.json` or `.yaml` blueprint file — or a Moodle [`.feature` scenario](../tracker-scenarios.md#gherkin-scenarios) — from your machine, no URL needed.
 
 === "Bundled default"
 
