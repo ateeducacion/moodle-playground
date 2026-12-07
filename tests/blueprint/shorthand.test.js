@@ -83,6 +83,40 @@ describe("expandShorthand", () => {
     assert.equal(steps[1].enrolments[0].username, "admin");
   });
 
+  it("reads YAML numbers as text where a name is expected", () => {
+    const { steps } = expandShorthand({
+      users: [2024],
+      courses: [{ shortname: 101, numsections: "3" }],
+    });
+    assert.deepEqual(steps[0].users, [{ username: "2024" }]);
+    assert.deepEqual(steps[1].courses, [
+      { shortname: "101", numsections: 3, fullname: "101" },
+    ]);
+  });
+
+  it("does not check references that use {{constants}}", () => {
+    const bp = {
+      constants: { T: "t1" },
+      users: ["{{T}}"],
+      courses: [{ shortname: "C", enrol: { "{{T}}": "student" } }],
+    };
+    assert.deepEqual(validateBlueprint(bp).errors, []);
+  });
+
+  it("reports explicit step errors at the index the author wrote", () => {
+    const { errors } = validateBlueprint({
+      users: ["u1"],
+      categories: ["A"],
+      landingPage: "nope",
+      steps: [{ step: "bogus" }],
+    });
+    assert.ok(errors.includes("steps[0]: unknown step 'bogus'."), errors);
+    assert.ok(
+      errors.some((e) => /landingPage/u.test(e)),
+      errors,
+    );
+  });
+
   describe("reports, instead of ignoring", () => {
     const cases = {
       "an unknown course field": [
@@ -108,6 +142,33 @@ describe("expandShorthand", () => {
       "a config value that is not a scalar": [
         { config: { forum: { maxbytes: [1] } } },
         /config\.forum\.maxbytes: must be a string, number or boolean/u,
+      ],
+      // Review of #443.
+      "a wrong optional type": [
+        { courses: [{ shortname: "C1", numsections: "three" }] },
+        /courses\[0\]: 'numsections' must be a whole number/u,
+      ],
+      "a non-numeric activity section": [
+        {
+          courses: [
+            {
+              shortname: "C1",
+              activities: [{ module: "forum", section: "one" }],
+            },
+          ],
+        },
+        /activities\[0\]: 'section' must be a whole number/u,
+      ],
+      "a course category that is not declared": [
+        {
+          categories: ["Sciences"],
+          courses: [{ shortname: "C1", category: "Sciencs" }],
+        },
+        /courses\[0\]: category 'Sciencs' is not declared/u,
+      ],
+      "declaring the built-in admin": [
+        { users: ["admin"] },
+        /users\[0\]: 'admin' already exists/u,
       ],
       "a wrong top-level type": [
         { users: { u1: {} } },

@@ -1,4 +1,4 @@
-import { expandShorthand } from "./shorthand.js";
+import { expandShorthand, hasShorthand } from "./shorthand.js";
 
 const KNOWN_STEP_NAMES = new Set([
   "installMoodle",
@@ -72,13 +72,18 @@ export function validateBlueprint(input) {
     return { valid: false, errors };
   }
 
-  // Declarative shorthand is validated by expanding it (#437).
-  let bp;
+  // Declarative shorthand is validated by expanding it (#437). Everything
+  // else is checked on the author's own blueprint, so step indexes match
+  // what they wrote and one shorthand error does not hide the others.
   try {
-    bp = expandShorthand(input);
+    expandShorthand(input);
   } catch (error) {
-    return { valid: false, errors: [error.message] };
+    errors.push(error.message);
   }
+  const bp =
+    hasShorthand(input) && input.steps === undefined
+      ? { ...input, steps: [] }
+      : input;
 
   // steps — required, must be an array
   if (!Array.isArray(bp.steps)) {

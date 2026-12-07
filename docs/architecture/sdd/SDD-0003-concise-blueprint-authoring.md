@@ -125,5 +125,5 @@ as an ordinary blueprint link.
 | YAML serialization (phase 1) | [ADR-0048](../adr/ADR-0048-yaml-blueprint-serialization.md) | Accepted |
 | Gherkin setup scenarios (phase 2) | [ADR-0049](../adr/ADR-0049-gherkin-setup-scenarios.md) | Accepted |
 | Native generators spike (phase 3) | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) | Accepted |
-| Declarative shorthand (phase 4) | [ADR-0051](../adr/ADR-0051-declarative-blueprint-shorthand.md) | Proposed |
+| Declarative shorthand (phase 4) | [ADR-0051](../adr/ADR-0051-declarative-blueprint-shorthand.md) | Accepted |
 | Phase 5 | ADR needed | — |

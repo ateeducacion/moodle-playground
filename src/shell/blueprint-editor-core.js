@@ -193,7 +193,13 @@ export function createBlueprintValidationResult(rawText, deps) {
     };
   }
 
-  const stepCount = expandShorthand(blueprint).steps?.length ?? 0;
+  let stepCount = 0;
+  try {
+    const { steps } = expandShorthand(blueprint);
+    stepCount = Array.isArray(steps) ? steps.length : 0;
+  } catch {
+    /* the injected validator already reported it */
+  }
   return {
     valid: true,
     stage: "valid",

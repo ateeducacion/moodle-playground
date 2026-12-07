@@ -15,18 +15,27 @@ export const SHORTHAND_KEYS = [
   "courses",
 ];
 
-const USER_FIELDS = ["username", "password", "email", "firstname", "lastname"];
-const CATEGORY_FIELDS = ["name", "parent", "description"];
-const COURSE_FIELDS = [
-  "shortname",
-  "fullname",
-  "category",
-  "summary",
-  "format",
-  "numsections",
-];
-const PLUGIN_FIELDS = ["url", "pluginType", "pluginName"];
-// Created by installMoodle; may be enrolled without being declared.
+// Field types: "text" accepts strings (and numbers, as YAML reads `101`),
+// "int" a whole number (or its digits as a string).
+const USER_FIELDS = {
+  username: "text",
+  password: "text",
+  email: "text",
+  firstname: "text",
+  lastname: "text",
+};
+const CATEGORY_FIELDS = { name: "text", parent: "text", description: "text" };
+const COURSE_FIELDS = {
+  shortname: "text",
+  fullname: "text",
+  category: "text",
+  summary: "text",
+  format: "text",
+  numsections: "int",
+};
+const PLUGIN_FIELDS = { url: "text", pluginType: "text", pluginName: "text" };
+// Created by installMoodle; may be enrolled without being declared. A
+// renamed admin (installMoodle options.adminUser) must be declared.
 const BUILTIN_USERS = new Set(["admin"]);
 
 class ShorthandError extends Error {
@@ -35,6 +44,10 @@ class ShorthandError extends Error {
   }
 }
 
+// `{{KEY}}` values are only known after constants are substituted, at run
+// time, so references that use them are not checked here.
+const isTemplate = (value) => typeof value === "string" && value.includes("{{");
+
 /**
  * @param {object} blueprint
  * @returns {object} The same object when it has no shorthand; otherwise a
@@ -42,10 +55,7 @@ class ShorthandError extends Error {
  * @throws {Error} on invalid shorthand (message starts with the field path).
  */
 export function expandShorthand(blueprint) {
-  if (!blueprint || typeof blueprint !== "object") return blueprint;
-  if (!SHORTHAND_KEYS.some((key) => blueprint[key] !== undefined)) {
-    return blueprint;
-  }
+  if (!hasShorthand(blueprint)) return blueprint;
 
   const { plugins, config, categories, users, courses, ...rest } = blueprint;
   const steps = [];
@@ -54,11 +64,10 @@ export function expandShorthand(blueprint) {
   };
 
   for (const [i, plugin] of list("plugins", plugins).entries()) {
-    const out =
-      typeof plugin === "string"
-        ? { url: plugin }
-        : fields(`plugins[${i}]`, plugin, PLUGIN_FIELDS, ["url"]);
-    steps.push({ step: "installMoodlePlugin", ...out });
+    steps.push({
+      step: "installMoodlePlugin",
+      ...named(`plugins[${i}]`, plugin, "url", PLUGIN_FIELDS),
+    });
   }
 
   add("setConfigs", "configs", expandConfig(config));
@@ -70,7 +79,11 @@ export function expandShorthand(blueprint) {
     list("categories", categories).map((entry, i) => {
       const path = `categories[${i}]`;
       const cat = named(path, entry, "name", CATEGORY_FIELDS);
-      if (cat.parent !== undefined && !categoryNames.has(cat.parent)) {
+      if (
+        cat.parent !== undefined &&
+        !categoryNames.has(cat.parent) &&
+        !isTemplate(cat.parent)
+      ) {
         throw new ShorthandError(
           path,
           `parent '${cat.parent}' is not declared earlier in 'categories'`,
@@ -86,8 +99,15 @@ export function expandShorthand(blueprint) {
     "createUsers",
     "users",
     list("users", users).map((entry, i) => {
-      const user = named(`users[${i}]`, entry, "username", USER_FIELDS);
-      unique(`users[${i}]`, usernames, user.username, "username");
+      const path = `users[${i}]`;
+      const user = named(path, entry, "username", USER_FIELDS);
+      if (BUILTIN_USERS.has(user.username)) {
+        throw new ShorthandError(
+          path,
+          `'${user.username}' already exists; enrol it without declaring it`,
+        );
+      }
+      unique(path, usernames, user.username, "username");
       return user;
     }),
   );
@@ -103,10 +123,22 @@ export function expandShorthand(blueprint) {
       const { enrol, activities, ...course } = fields(
         path,
         entry,
-        [...COURSE_FIELDS, "enrol", "activities"],
+        { ...COURSE_FIELDS, enrol: "any", activities: "any" },
         ["shortname"],
       );
       unique(path, shortnames, course.shortname, "shortname");
+      if (
+        course.category !== undefined &&
+        !categoryNames.has(course.category) &&
+        !isTemplate(course.category)
+      ) {
+        // Blueprint steps fall back to the default category on an unknown
+        // name; a typo must not move the course silently.
+        throw new ShorthandError(
+          path,
+          `category '${course.category}' is not declared in 'categories'`,
+        );
+      }
       enrolments.push(
         ...expandEnrol(`${path}.enrol`, enrol, course.shortname, usernames),
       );
@@ -125,6 +157,14 @@ export function expandShorthand(blueprint) {
   return { ...rest, steps: [...steps, ...(rest.steps || [])] };
 }
 
+export function hasShorthand(blueprint) {
+  return (
+    !!blueprint &&
+    typeof blueprint === "object" &&
+    SHORTHAND_KEYS.some((key) => blueprint[key] !== undefined)
+  );
+}
+
 function list(key, value) {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
@@ -137,31 +177,45 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function fields(path, value, allowed, required) {
+function typed(path, key, value, type) {
+  if (type === "any") return value;
+  if (type === "int") {
+    if (Number.isInteger(value) && value >= 0) return value;
+    if (typeof value === "string" && /^\d+$/u.test(value)) return Number(value);
+    throw new ShorthandError(path, `'${key}' must be a whole number`);
+  }
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  throw new ShorthandError(path, `'${key}' must be text`);
+}
+
+function fields(path, value, spec, required) {
   if (!isPlainObject(value)) {
     throw new ShorthandError(path, "must be an object");
   }
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) {
+  const out = {};
+  for (const [key, v] of Object.entries(value)) {
+    if (!Object.hasOwn(spec, key)) {
       throw new ShorthandError(
         path,
-        `unknown field '${key}' (allowed: ${allowed.join(", ")})`,
+        `unknown field '${key}' (allowed: ${Object.keys(spec).join(", ")})`,
       );
     }
+    out[key] = typed(path, key, v, spec[key]);
   }
   for (const key of required) {
-    if (typeof value[key] !== "string" || !value[key]) {
+    if (out[key] === undefined || out[key] === "") {
       throw new ShorthandError(path, `'${key}' is required`);
     }
   }
-  return value;
+  return out;
 }
 
-// A bare string is shorthand for `{ [key]: string }`.
-function named(path, value, key, allowed) {
-  return typeof value === "string"
-    ? fields(path, { [key]: value }, allowed, [key])
-    : fields(path, value, allowed, [key]);
+// A bare string (or number) is shorthand for `{ [key]: value }`.
+function named(path, value, key, spec) {
+  return typeof value === "string" || typeof value === "number"
+    ? fields(path, { [key]: value }, spec, [key])
+    : fields(path, value, spec, [key]);
 }
 
 function unique(path, seen, value, what) {
@@ -210,7 +264,11 @@ function expandEnrol(path, enrol, course, usernames) {
     throw new ShorthandError(path, "must be an object of username: role");
   }
   return Object.entries(enrol).map(([username, role]) => {
-    if (!usernames.has(username) && !BUILTIN_USERS.has(username)) {
+    if (
+      !usernames.has(username) &&
+      !BUILTIN_USERS.has(username) &&
+      !isTemplate(username)
+    ) {
       throw new ShorthandError(path, `user '${username}' is not in 'users'`);
     }
     if (typeof role !== "string" || !role) {
@@ -224,18 +282,28 @@ function expandEnrol(path, enrol, course, usernames) {
 // an explicit addModule step.
 function expandActivities(path, activities, course) {
   return list(path, activities).map((activity, i) => {
+    const at = `${path}[${i}]`;
     if (!isPlainObject(activity)) {
-      throw new ShorthandError(`${path}[${i}]`, "must be an object");
+      throw new ShorthandError(at, "must be an object");
     }
     if (typeof activity.module !== "string" || !activity.module) {
-      throw new ShorthandError(`${path}[${i}]`, "'module' is required");
+      throw new ShorthandError(at, "'module' is required");
     }
     if (activity.course !== undefined || activity.step !== undefined) {
       throw new ShorthandError(
-        `${path}[${i}]`,
+        at,
         "'course' and 'step' come from the enclosing course",
       );
     }
-    return { step: "addModule", course, ...activity };
+    const out = { step: "addModule", course, ...activity };
+    if (activity.section !== undefined) {
+      out.section = typed(at, "section", activity.section, "int");
+    }
+    for (const key of ["name", "intro"]) {
+      if (activity[key] !== undefined) {
+        out[key] = typed(at, key, activity[key], "text");
+      }
+    }
+    return out;
   });
 }

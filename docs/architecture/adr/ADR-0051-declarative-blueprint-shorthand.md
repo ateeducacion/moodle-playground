@@ -1,13 +1,13 @@
 ---
 id: ADR-0051
 title: "Declarative blueprint shorthand expanded into steps before validation"
-status: Proposed
+status: Accepted
 date: 2026-12-07
 deciders: [erseco]
 reviewers: []
 related:
   issues: [169, 437, 438]
-  prs: []
+  prs: [443]
   sdds: [SDD-0003]
   adrs: [ADR-0005, ADR-0017, ADR-0027, ADR-0048]
 supersedes: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -70,9 +70,11 @@ function, before validation and before the blueprint leaves the shell.
 
 - `steps` is consumed by index in the worker (`bootstrap.js` checkpoints,
   `checkpoint.js` bounds), so expansion must happen once, before the blueprint
-  is saved and posted: `resolver.js` `finalize()` is the single point every
+  is saved and posted: `resolver.js` `finalize()` is the point every shell
   source (`?blueprint=`, `?blueprint-url=`, Import, the editor's Run, the
-  default blueprint) passes through.
+  default blueprint) passes through. The remote frame's cold-start fallback
+  (`src/remote/main.js`, when nothing is saved yet) fetches the default
+  blueprint itself and applies the same expansion.
 - `buildInstallConfig()` already reads the undocumented top-level `login` and
   `siteOptions`; the shorthand avoids both names.
 - `createUser` defaults and `addModule`'s pass-through of extra fields are
@@ -97,8 +99,14 @@ optional when a shorthand key is present. References are by name (category
 name, username; courses implicit by nesting); `enrol` may only name declared
 users or `admin`. Unknown fields, duplicates and wrong types are validation
 errors with their path; activity entries alone pass extra fields to the
-module record, as `addModule` does. Blueprints without shorthand are returned
-unchanged (same object).
+module record, as `addModule` does. A course's `category` must be declared
+in `categories` (blueprint steps fall back to the default category on an
+unknown name, so a typo would move the course silently). Names accept YAML
+numbers as text; `numsections` and `section` must be whole numbers. Values
+with `{{CONSTANTS}}` skip reference checks, because constants are substituted
+at run time. Explicit steps are validated as written, so error indexes match
+the author's `steps`. Blueprints without shorthand are returned unchanged
+(same object).
 
 ## Consequences
 
@@ -111,6 +119,10 @@ unchanged (same object).
 ### Negative
 
 - Two ways to write the same thing; the docs show both.
+- After Run, the editor shows the expanded steps, not the shorthand the
+  author wrote (the saved blueprint is the expanded one).
+- Existing site categories (`Category 1`) cannot be referenced from the
+  shorthand; an explicit step can.
 - alpine-moodle currently ignores the shorthand keys silently (it preserves
   unknown top-level fields) and does not yet run the batch steps they expand
   to. Until #438 settles a shared spec, shorthand blueprints are
