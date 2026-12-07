@@ -137,12 +137,140 @@ Most blueprints only need `steps`. The other fields are optional:
 
 | Field | Purpose |
 |-------|---------|
-| `steps` | **Required.** The ordered list of steps to run. |
+| `steps` | The ordered list of steps to run. Required unless the blueprint uses the [declarative shorthand](#declarative-shorthand). |
+| `plugins`, `config`, `categories`, `users`, `courses` | [Declarative shorthand](#declarative-shorthand), expanded into steps that run before `steps`. |
 | `constants` | Map of `{{KEY}}` values substituted everywhere before steps run. |
 | `runtime` | `debug` / `debugdisplay` written to the config at boot. |
 | `landingPage` | Path to open after boot (leading slash). |
 | `preferredVersions` | Preferred `php` / `moodle` — see [Runtime and versions](runtime.md). |
 | `$schema` | Informational; points at `blueprint-schema.json`. |
+
+## Declarative shorthand
+
+For the common site setup you can describe *what* should exist instead of
+listing every step. Five top-level keys are expanded into ordinary steps
+before anything runs:
+
+```yaml
+config:
+  enablecompletion: true        # core setting
+  assign: { maxbytes: 0 }       # plugin setting
+categories:
+  - Sciences
+users:
+  - username: teacher1
+    firstname: Grace
+  - student1                    # a bare string is the username
+courses:
+  - shortname: DECL1
+    fullname: Declarative course
+    category: Sciences
+    enrol:
+      teacher1: editingteacher
+      student1: student
+    activities:
+      - module: forum
+        name: Declarative forum
+        section: 1
+steps:
+  - step: login
+    username: teacher1
+```
+
+[Open this example](https://moodle-playground.com/?blueprint-url=/assets/blueprints/examples/declarative-course.blueprint.yaml).
+
+| Key | Expands to | Entries |
+|-----|------------|---------|
+| `plugins` | one `installMoodlePlugin` each | ZIP URL, or `{url, pluginType?, pluginName?}` |
+| `config` | one `setConfigs` | `name: value`; `plugin: { name: value }` for plugin settings. Booleans become `1`/`0`. |
+| `categories` | `createCategories` | name, or `{name, parent?, description?}`; a parent must be listed earlier |
+| `users` | `createUsers` | username, or `{username, password?, email?, firstname?, lastname?}` (same defaults as `createUser`) |
+| `courses` | `createCourses`, then `enrolUsers`, then one `addModule` per activity | `{shortname, fullname?, category?, summary?, format?, numsections?, enrol?, activities?}`; `fullname` defaults to `shortname` |
+
+Rules:
+
+- **Fixed order.** Expansion follows dependencies — plugins, config,
+  categories, users, courses, enrolments, activities — and always runs
+  **before** `steps`. Explicit steps can therefore use and override anything
+  the shorthand created (a later `setConfig` wins).
+- **References by name.** Categories by name, courses implicitly (activities
+  and `enrol` live inside their course), users by username. A course's
+  `category` and a category's `parent` must be declared in `categories`, and
+  `enrol` may only name users declared in `users`, or `admin` (which must not
+  be declared again). To use a category that already exists in the site, such
+  as `Category 1`, write an explicit `createCourse` step instead. Values with
+  `{{CONSTANTS}}` are not checked, since they are only known at run time.
+- **No silent fields.** An unknown field, a duplicate username, shortname or
+  category name, or a wrong type is a validation error with its path
+  (`courses[0].enrol: user 'ghost' is not in 'users'`). Activity entries are
+  the exception: like `addModule`, extra fields go to the module record.
+- **Types.** Names and texts may be written as numbers in YAML (`shortname:
+  101` is the text `"101"`); `numsections` and an activity's `section` must
+  be whole numbers.
+- Anything else — sections, roles, cohorts, themes, files, ordering between
+  operations — stays an explicit step.
+- After **Run**, the editor shows the expanded steps (what actually ran);
+  keep your shorthand file as the source.
+
+### Examples
+
+A teacher and a class of students, one course, no categories:
+
+```yaml
+users:
+  - username: teacher1
+    firstname: Ada
+  - student1
+  - student2
+  - student3
+courses:
+  - shortname: MATH1
+    fullname: Mathematics
+    enrol:
+      teacher1: editingteacher
+      student1: student
+      student2: student
+      student3: student
+steps:
+  - step: login
+    username: teacher1
+```
+
+A plugin under test with its settings, and a course that uses it:
+
+```yaml
+plugins:
+  - https://github.com/bynfrancesco/moodle-mod_board/archive/refs/heads/main.zip
+config:
+  enablecompletion: true      # core setting
+  assign:                     # plugin settings: plugin -> name: value
+    maxbytes: 0
+courses:
+  - shortname: BOARD
+    activities:
+      - module: board
+        name: Brainstorm
+```
+
+Shorthand and explicit steps together — the step runs after the shorthand
+and can override it:
+
+```yaml
+config:
+  theme: boost
+steps:
+  - step: setConfig
+    name: theme
+    value: classic        # wins: steps run after the shorthand
+  - step: createSection
+    course: MATH1
+    name: Week 1
+courses:
+  - shortname: MATH1
+```
+
+The same works in JSON (`{"users": ["student1"], "courses": [...]}`), by
+`?blueprint-url=`, **Import** or the editor.
 
 ## Constants ({{KEY}})
 

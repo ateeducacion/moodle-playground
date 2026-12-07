@@ -1,0 +1,35 @@
+# Declarative shorthand (#437): the same site as shorthand-course.expanded.json.
+landingPage: /course/view.php?name=M101
+plugins:
+  - https://github.com/brickfield/moodle-mod_board/archive/refs/heads/main.zip
+config:
+  enablecompletion: 1
+  assign:
+    maxbytes: 0
+categories:
+  - Science
+  - name: Physics
+    parent: Science
+users:
+  - teacher1
+  - username: student1
+    firstname: Ada
+    lastname: Lovelace
+courses:
+  - shortname: M101
+    fullname: Mechanics
+    category: Physics
+    numsections: 3
+    enrol:
+      teacher1: editingteacher
+      student1: student
+    activities:
+      - module: forum
+        name: Announcements
+      - module: assign
+        name: Lab report
+        section: 1
+        grade: 10
+steps:
+  - step: login
+    username: teacher1

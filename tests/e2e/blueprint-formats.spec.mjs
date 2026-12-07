@@ -39,6 +39,26 @@ test("a Gherkin ?blueprint-url= provisions the scenario's setup", async ({
   await expect(moodle.locator("body")).toContainText("Teacher One");
 });
 
+// #437: declarative shorthand is expanded into steps before it runs.
+test("a declarative shorthand blueprint provisions its course", async ({
+  page,
+}) => {
+  await page.goto(
+    "/?blueprint-url=assets/blueprints/examples/declarative-course.blueprint.yaml",
+    { waitUntil: "domcontentloaded" },
+  );
+  await waitForPlaygroundReady(page);
+  const moodle = getMoodleFrame(page);
+  // Logged in as teacher1, who is enrolled in the course.
+  await expect(moodle.locator("body")).toContainText("Declarative course");
+  await navigateWithinPlayground(page, "/course/search.php?search=DECL1");
+  await moodle
+    .getByRole("link", { name: "Declarative course" })
+    .first()
+    .click();
+  await expect(moodle.locator("body")).toContainText("Declarative forum");
+});
+
 // The shell is not bundled: YAML support is fetched on demand from
 // dist/blueprint-formats.js. Make sure that URL resolves in the served site.
 test("the shell loads YAML support on demand", async ({ page }) => {

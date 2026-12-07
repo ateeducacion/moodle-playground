@@ -115,6 +115,21 @@ describe("resolveBlueprint source precedence", () => {
     assert.equal(messages[0][1], true);
   });
 
+  // #437: shorthand is expanded once, before the blueprint is saved and run.
+  it("expands declarative shorthand from ?blueprint-url=", async () => {
+    routes.set(
+      "https://pg.test/site.yaml",
+      () => new Response("users: [teacher1]\nsteps: []\n"),
+    );
+    const result = await resolveBlueprint({
+      scopeId: "s1",
+      location: { href: "https://pg.test/?blueprint-url=site.yaml" },
+    });
+    assert.deepEqual(result, {
+      steps: [{ step: "createUsers", users: [{ username: "teacher1" }] }],
+    });
+  });
+
   it("falls back to the default when a YAML ?blueprint-url= is invalid", async () => {
     routes.set("https://pg.test/bad.yaml", () => new Response("steps: !x y\n"));
     routes.set("https://pg.test/default.json", () => json(VALID));

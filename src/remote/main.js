@@ -1,4 +1,5 @@
 import { loadBlueprint } from "../blueprint/index.js";
+import { expandShorthand } from "../blueprint/shorthand.js";
 import { parseBlueprintSource } from "../blueprint/source.js";
 import { loadPlaygroundConfig } from "../shared/config.js";
 import { buildScopedSitePath } from "../shared/paths.js";
@@ -612,6 +613,9 @@ async function bootstrapRemote() {
         ({ blueprint } = await parseBlueprintSource(await response.text(), {
           hint: config.defaultBlueprintUrl,
         }));
+        // Same expansion as the shell's resolver (ADR-0051), so checkpoints
+        // index the same step list.
+        blueprint = expandShorthand(blueprint);
         console.log("[blueprint] remote: resolved from defaultBlueprintUrl.");
       }
     } catch {
