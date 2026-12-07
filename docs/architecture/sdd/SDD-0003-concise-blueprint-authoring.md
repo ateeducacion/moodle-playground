@@ -1,14 +1,14 @@
 ---
 id: SDD-0003
 title: "Concise blueprint authoring: YAML, Gherkin and declarative shorthand"
-status: In Review
+status: Implemented
 date: 2026-12-07
 authors: [erseco]
 reviewers: []
 related:
   issues: [169, 433, 435, 436, 437, 438]
   prs: []
-  adrs: [ADR-0017, ADR-0048, ADR-0049, ADR-0050, ADR-0051]
+  adrs: [ADR-0017, ADR-0048, ADR-0049, ADR-0050, ADR-0051, ADR-0052]
   sdds: []
 supersedes: []
 superseded_by: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-In Review
+Implemented
 
 ## Summary
 
@@ -90,7 +90,7 @@ non-JSON input, because the shell is not bundled (ADR-0048).
 | 2 | #435 | `src/blueprint/formats/gherkin.js`: `@cucumber/gherkin` pickles → steps, explicit scenario selection | [ADR-0049](../adr/ADR-0049-gherkin-setup-scenarios.md) |
 | 3 | #436 | Spike: `tool_generator` / Behat generators in PHP-WASM; decision only | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) |
 | 4 | #437 | Shorthand keys expanded into steps before validation | [ADR-0051](../adr/ADR-0051-declarative-blueprint-shorthand.md) |
-| 5 | #438 | Shared, versioned specification with alpine-moodle; decision only | ADR needed |
+| 5 | #438 | Shared, versioned specification with alpine-moodle; decision only | [ADR-0052](../adr/ADR-0052-shared-blueprint-specification.md) |
 
 Phases ship as stacked pull requests in this order; each keeps the previous
 behaviour and the full unit/e2e suites green.
@@ -126,4 +126,4 @@ as an ordinary blueprint link.
 | Gherkin setup scenarios (phase 2) | [ADR-0049](../adr/ADR-0049-gherkin-setup-scenarios.md) | Accepted |
 | Native generators spike (phase 3) | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) | Accepted |
 | Declarative shorthand (phase 4) | [ADR-0051](../adr/ADR-0051-declarative-blueprint-shorthand.md) | Accepted |
-| Phase 5 | ADR needed | — |
+| Shared specification with alpine-moodle (phase 5) | [ADR-0052](../adr/ADR-0052-shared-blueprint-specification.md) | Accepted |
