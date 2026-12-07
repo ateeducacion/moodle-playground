@@ -3,6 +3,7 @@
  * `blueprint-editor.js` for CodeJar wiring). Kept free of npm dependencies so
  * they can be unit tested directly; format parsers are injected.
  */
+import { expandShorthand } from "../blueprint/shorthand.js";
 import { detectBlueprintFormat } from "../blueprint/source.js";
 
 /**
@@ -192,9 +193,7 @@ export function createBlueprintValidationResult(rawText, deps) {
     };
   }
 
-  const stepCount = Array.isArray(blueprint?.steps)
-    ? blueprint.steps.length
-    : 0;
+  const stepCount = expandShorthand(blueprint).steps?.length ?? 0;
   return {
     valid: true,
     stage: "valid",

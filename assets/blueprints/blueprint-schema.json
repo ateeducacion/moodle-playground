@@ -63,6 +63,205 @@
       },
       "additionalProperties": true
     },
+    "plugins": {
+      "description": "Shorthand (ADR-0051): installMoodlePlugin steps, run first.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "pluginType": {
+                "type": "string"
+              },
+              "pluginName": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "config": {
+      "description": "Shorthand (ADR-0051): name: value for core settings, plugin: { name: value } for plugin settings.",
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "categories": {
+      "description": "Shorthand (ADR-0051): category names or objects; parents must come first.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "parent": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "users": {
+      "description": "Shorthand (ADR-0051): usernames or user objects.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "username"
+            ],
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "firstname": {
+                "type": "string"
+              },
+              "lastname": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "courses": {
+      "description": "Shorthand (ADR-0051): courses with their enrolments and activities.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "shortname"
+        ],
+        "properties": {
+          "shortname": {
+            "type": "string"
+          },
+          "fullname": {
+            "type": "string",
+            "description": "Defaults to shortname."
+          },
+          "category": {
+            "type": "string",
+            "description": "Category name."
+          },
+          "summary": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "numsections": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enrol": {
+            "type": "object",
+            "description": "username: role. Users must be declared in 'users' (or be 'admin').",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "activities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "module"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "course"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "step"
+                    ]
+                  }
+                ]
+              },
+              "properties": {
+                "module": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "intro": {
+                  "type": "string"
+                },
+                "section": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "description": "One addModule step in the enclosing course; extra fields go to the module record."
+            }
+          }
+        }
+      }
+    },
     "steps": {
       "type": "array",
       "items": {
@@ -125,6 +324,13 @@
       }
     }
   },
-  "required": ["steps"],
+  "anyOf": [
+    { "required": ["steps"] },
+    { "required": ["plugins"] },
+    { "required": ["config"] },
+    { "required": ["categories"] },
+    { "required": ["users"] },
+    { "required": ["courses"] }
+  ],
   "additionalProperties": true
 }

@@ -8,7 +8,7 @@ reviewers: []
 related:
   issues: [169, 433, 435, 436, 437, 438]
   prs: []
-  adrs: [ADR-0017, ADR-0048, ADR-0049, ADR-0050]
+  adrs: [ADR-0017, ADR-0048, ADR-0049, ADR-0050, ADR-0051]
   sdds: []
 supersedes: []
 superseded_by: []
@@ -89,7 +89,7 @@ non-JSON input, because the shell is not bundled (ADR-0048).
 | 1 | #433 | `src/blueprint/source.js`, `src/blueprint/formats/yaml.js`, YAML in resolver/import/editor | [ADR-0048](../adr/ADR-0048-yaml-blueprint-serialization.md) |
 | 2 | #435 | `src/blueprint/formats/gherkin.js`: `@cucumber/gherkin` pickles → steps, explicit scenario selection | [ADR-0049](../adr/ADR-0049-gherkin-setup-scenarios.md) |
 | 3 | #436 | Spike: `tool_generator` / Behat generators in PHP-WASM; decision only | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) |
-| 4 | #437 | Shorthand keys expanded into steps before validation | ADR needed |
+| 4 | #437 | Shorthand keys expanded into steps before validation | [ADR-0051](../adr/ADR-0051-declarative-blueprint-shorthand.md) |
 | 5 | #438 | Shared, versioned specification with alpine-moodle; decision only | ADR needed |
 
 Phases ship as stacked pull requests in this order; each keeps the previous
@@ -125,4 +125,5 @@ as an ordinary blueprint link.
 | YAML serialization (phase 1) | [ADR-0048](../adr/ADR-0048-yaml-blueprint-serialization.md) | Accepted |
 | Gherkin setup scenarios (phase 2) | [ADR-0049](../adr/ADR-0049-gherkin-setup-scenarios.md) | Accepted |
 | Native generators spike (phase 3) | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) | Accepted |
-| Phases 4–5 | ADR needed | — |
+| Declarative shorthand (phase 4) | [ADR-0051](../adr/ADR-0051-declarative-blueprint-shorthand.md) | Proposed |
+| Phase 5 | ADR needed | — |

@@ -54,7 +54,8 @@ artifact cleanup must not discard code needed by a partially changed database.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `steps` | array | yes | Ordered list of step objects (each needs a `step` name). |
+| `steps` | array | yes¹ | Ordered list of step objects (each needs a `step` name). |
+| `plugins`, `config`, `categories`, `users`, `courses` | array / object | no | [Declarative shorthand](index.md#declarative-shorthand), expanded into steps that run before `steps`. |
 | `constants` | object | no | `{{KEY}}` → string map, substituted everywhere before steps run. |
 | `resources` | object | no | Named file descriptors referenced as `@name`. |
 | `runtime` | object | no | Boot-time `config.php` settings: `debug` (`0`/`5`/`15`/`32767`) and `debugdisplay` (`0`/`1`). See [Runtime and versions](runtime.md). |
@@ -62,6 +63,8 @@ artifact cleanup must not discard code needed by a partially changed database.
 | `landingPage` | string | no | Path opened after boot. Must start with `/`. |
 | `preferredVersions` | object | no | `{ "php": "8.3", "moodle": "5.3" }` — preferred runtime, subject to compatibility fallback. See [Runtime and versions](runtime.md). |
 | `$schema` | string | no | Informational schema reference. |
+
+¹ Optional when the blueprint uses at least one shorthand key.
 
 ## Constants
 

@@ -1,3 +1,5 @@
+import { expandShorthand } from "./shorthand.js";
+
 const KNOWN_STEP_NAMES = new Set([
   "installMoodle",
   "setAdminAccount",
@@ -62,12 +64,20 @@ const RESOURCE_TYPE_KEYS = new Set([
  * @param {*} bp
  * @returns {{valid: boolean, errors: string[]}}
  */
-export function validateBlueprint(bp) {
+export function validateBlueprint(input) {
   const errors = [];
 
-  if (!bp || typeof bp !== "object" || Array.isArray(bp)) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
     errors.push("Blueprint must be a non-null object.");
     return { valid: false, errors };
+  }
+
+  // Declarative shorthand is validated by expanding it (#437).
+  let bp;
+  try {
+    bp = expandShorthand(input);
+  } catch (error) {
+    return { valid: false, errors: [error.message] };
   }
 
   // steps — required, must be an array

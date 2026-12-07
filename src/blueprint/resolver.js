@@ -1,5 +1,6 @@
 import { parseBlueprintParam } from "./parser.js";
 import { validateBlueprint } from "./schema.js";
+import { expandShorthand } from "./shorthand.js";
 import { parseBlueprintSource } from "./source.js";
 import { saveBlueprint } from "./storage.js";
 
@@ -38,7 +39,11 @@ export async function resolveBlueprint({
     : null;
   const contextConstants = deriveContextConstants(loc, blueprintUrlParam);
 
-  const finalize = (blueprint) => {
+  const finalize = (input) => {
+    // Shorthand becomes ordinary steps here, before the blueprint is saved
+    // and sent to the worker, so step indexes (crash-recovery checkpoints)
+    // always refer to the expanded list. See ADR-0051.
+    const blueprint = expandShorthand(input);
     const merged =
       contextConstants && Object.keys(contextConstants).length
         ? {

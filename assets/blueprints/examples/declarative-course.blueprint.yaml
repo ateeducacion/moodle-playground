@@ -1,0 +1,28 @@
+# Declarative shorthand: describe the site, the playground expands it into
+# createCategories / createUsers / createCourses / enrolUsers / addModule
+# before any explicit `steps`. See docs/blueprints/index.md#declarative-shorthand.
+landingPage: /my/courses.php
+config:
+  enablecompletion: true
+categories:
+  - Sciences
+users:
+  - username: teacher1
+    firstname: Grace
+    lastname: Hopper
+  - student1
+courses:
+  - shortname: DECL1
+    fullname: Declarative course
+    category: Sciences
+    numsections: 2
+    enrol:
+      teacher1: editingteacher
+      student1: student
+    activities:
+      - module: forum
+        name: Declarative forum
+        section: 1
+steps:
+  - step: login
+    username: teacher1

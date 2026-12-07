@@ -1,0 +1,63 @@
+{
+  "landingPage": "/course/view.php?name=M101",
+  "steps": [
+    {
+      "step": "installMoodlePlugin",
+      "url": "https://github.com/brickfield/moodle-mod_board/archive/refs/heads/main.zip"
+    },
+    {
+      "step": "setConfigs",
+      "configs": [
+        { "name": "enablecompletion", "value": "1" },
+        { "name": "maxbytes", "value": "0", "plugin": "assign" }
+      ]
+    },
+    {
+      "step": "createCategories",
+      "categories": [
+        { "name": "Science" },
+        { "name": "Physics", "parent": "Science" }
+      ]
+    },
+    {
+      "step": "createUsers",
+      "users": [
+        { "username": "teacher1" },
+        { "username": "student1", "firstname": "Ada", "lastname": "Lovelace" }
+      ]
+    },
+    {
+      "step": "createCourses",
+      "courses": [
+        {
+          "shortname": "M101",
+          "fullname": "Mechanics",
+          "category": "Physics",
+          "numsections": 3
+        }
+      ]
+    },
+    {
+      "step": "enrolUsers",
+      "enrolments": [
+        { "username": "teacher1", "course": "M101", "role": "editingteacher" },
+        { "username": "student1", "course": "M101", "role": "student" }
+      ]
+    },
+    {
+      "step": "addModule",
+      "course": "M101",
+      "module": "forum",
+      "name": "Announcements"
+    },
+    {
+      "step": "addModule",
+      "course": "M101",
+      "module": "assign",
+      "name": "Lab report",
+      "section": 1,
+      "grade": 10
+    },
+    { "step": "login", "username": "teacher1" }
+  ]
+}
