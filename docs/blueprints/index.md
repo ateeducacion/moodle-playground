@@ -84,10 +84,34 @@ JSON produces — and **Export** always writes JSON, which other blueprint
 consumers such as [alpine-moodle](https://github.com/erseco/alpine-moodle) read
 unchanged. A document that starts with `{` is always read as JSON.
 
+### Try it
+
+- **By URL** — put the file anywhere it can be fetched (a GitHub repository, a
+  gist, your own server) and pass its raw URL:
+
+    ```text
+    https://moodle-playground.com/?blueprint-url=https://raw.githubusercontent.com/<you>/<repo>/main/demo.blueprint.yaml
+    ```
+
+    Or open the bundled example:
+    [`?blueprint-url=/assets/blueprints/examples/yaml-course.blueprint.yaml`](https://moodle-playground.com/?blueprint-url=/assets/blueprints/examples/yaml-course.blueprint.yaml).
+
+- **Import** — in the shell, **Import** a `.yaml` / `.yml` file from your
+  machine. The playground restarts with it.
+- **Editor** — open the Blueprint panel, paste the YAML over the JSON and press
+  **Run**. The status line says `✓ Valid YAML blueprint · N steps`, or shows
+  the line and column of the first problem.
+
+Converting an existing JSON blueprint is mechanical: drop the braces and
+commas, keep one key per line, and quote any value that must stay text
+(`"0042"`, `"1"`, `"true"`).
+
 To keep the two forms equivalent, a few YAML features are rejected with an
 error that names the line: tags (`!!binary`, `!include`…), merge keys (`<<`),
-non-string keys, `.inf`/`.nan`, duplicate keys, several documents in one file,
-and files over 1 MiB. Anchors and aliases work, with a bounded expansion.
+non-string keys, numbers JSON cannot write (`.inf`, `0042`, `+1`, `0x1F`, `.5`
+— quote them), duplicate keys and several documents in one file. Anchors and
+aliases work, with a bounded expansion, but an alias may not point back to
+its own anchor. Files over 1 MiB are rejected too (that error has no line).
 
 !!! tip "Quote values that must stay strings"
     YAML guesses types: `value: 1` is a number and `value: true` a boolean.

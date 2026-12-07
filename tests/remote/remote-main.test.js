@@ -261,6 +261,7 @@ function createHarness({
       ok: blueprintResponse.ok,
       status: blueprintResponse.ok ? 200 : 404,
       json: async () => structuredClone(blueprintResponse.body),
+      text: async () => JSON.stringify(blueprintResponse.body),
     };
   };
 

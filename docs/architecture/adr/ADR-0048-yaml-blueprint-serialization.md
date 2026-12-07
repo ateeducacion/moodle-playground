@@ -1,7 +1,7 @@
 ---
 id: ADR-0048
 title: "Accept YAML as an alternative serialization of the blueprint JSON"
-status: Proposed
+status: Accepted
 date: 2026-12-07
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -90,9 +90,11 @@ built and served for one feature. Rejected.
 We will accept YAML wherever a blueprint *document* is read
 (`?blueprint-url=`, shell **Import**, the Blueprint editor), parsed with
 `yaml` under the YAML 1.2 core schema and reduced to the object the equivalent
-JSON would produce. Tags, merge keys, non-string keys, non-finite numbers,
-duplicate keys, multiple documents and documents over 1 MiB are rejected with
-the line and column; aliases are bounded. JSON remains the canonical format:
+JSON would produce. Tags, merge keys, non-string keys, numbers JSON cannot
+write (non-finite, leading zeros, `+`, hex/octal, `.5`), duplicate keys and
+multiple documents are rejected with the line and column; documents over
+1 MiB are rejected before parsing; aliases are bounded and may not form a
+cycle. JSON remains the canonical format:
 it is what is validated, persisted, encoded in links, exported and executed.
 
 The YAML front end lives in `src/blueprint/formats/` and is built to

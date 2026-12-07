@@ -55,8 +55,35 @@ describe("parseYamlBlueprint", () => {
 
   it("keeps YAML 1.1 lookalikes as strings (core schema)", () => {
     assert.deepEqual(
-      parseYamlBlueprint("steps: []\nyes: on\nzip: 0123\nd: 2024-01-01\n"),
-      { steps: [], yes: "on", zip: 123, d: "2024-01-01" },
+      parseYamlBlueprint("steps: []\nyes: on\nd: 2024-01-01\nn: -1.5e3\n"),
+      { steps: [], yes: "on", d: "2024-01-01", n: -1500 },
+    );
+  });
+
+  // Review of #439: these would silently change value instead of failing.
+  for (const source of ["0042", "+34123456789", "0x1F", "0o17", ".5", "1."]) {
+    it(`rejects the non-JSON number ${source}`, () => {
+      assert.throws(
+        () => parseYamlBlueprint(`steps: []\nv: ${source}\n`),
+        new RegExp(
+          `'${source.replace(/[.+]/gu, "\\$&")}' is not a JSON number.*line 2`,
+          "u",
+        ),
+      );
+    });
+  }
+
+  it("rejects an alias that refers to its own anchor", () => {
+    assert.throws(
+      () => parseYamlBlueprint("steps:\n  - &s\n    step: login\n    me: *s\n"),
+      /alias refers to its own anchor/u,
+    );
+  });
+
+  it("ends syntax errors with a period, not the library's colon", () => {
+    assert.throws(
+      () => parseYamlBlueprint("steps: []\nsteps: []\n"),
+      /line 2, column 1\.$/u,
     );
   });
 

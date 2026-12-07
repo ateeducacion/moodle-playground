@@ -119,7 +119,8 @@ as an ordinary blueprint link.
 
 ## ADRs required or referenced
 
-- [ADR-0017](../adr/ADR-0017-tracker-scenario-blueprints.md) — explicit,
-  deterministic tracker scenarios (constraint for every phase).
-- [ADR-0048](../adr/ADR-0048-yaml-blueprint-serialization.md) — YAML (phase 1).
-- Phases 2–5: ADR needed; added with each phase.
+| Decision | ADR | Status |
+|---|---|---|
+| Explicit, deterministic tracker scenarios (constraint for every phase) | [ADR-0017](../adr/ADR-0017-tracker-scenario-blueprints.md) | Accepted |
+| YAML serialization (phase 1) | [ADR-0048](../adr/ADR-0048-yaml-blueprint-serialization.md) | Accepted |
+| Phases 2–5 | ADR needed | — |

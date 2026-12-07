@@ -75,12 +75,15 @@ export function initBlueprintEditor(elements, options = {}) {
         .then((formats) => {
           parseYaml = formats.parseYamlBlueprint;
         })
-        .catch(() => {
-          parseYaml = () => {
-            throw new Error("YAML support could not be loaded.");
-          };
-        })
-        .then(() => revalidate(getText()));
+        .then(
+          () => revalidate(getText()),
+          () => {
+            yamlLoading = null; // the next edit retries the download
+            if (statusEl) {
+              statusEl.textContent = "YAML support could not be loaded.";
+            }
+          },
+        );
     }
     return latestResult;
   }

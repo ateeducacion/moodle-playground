@@ -77,7 +77,27 @@ describe("blueprint editor edge cases", () => {
         parseYaml: parseYamlBlueprint,
       });
       assert.equal(result.stage, "json");
-      assert.match(result.message, /not a JSON number at line 2/u);
+      assert.match(result.message, /not a JSON number.* at line 2/u);
+    });
+
+    // Review of #439: the editor must not trim YAML (indentation, lines).
+    it("parses indented YAML and keeps line numbers of leading blank lines", async () => {
+      const { parseYamlBlueprint } = await import(
+        "../../src/blueprint/formats/yaml.js"
+      );
+      const yamlDeps = { ...deps, parseYaml: parseYamlBlueprint };
+      assert.equal(
+        createBlueprintValidationResult(
+          "  landingPage: /\n  steps: []\n",
+          yamlDeps,
+        ).format,
+        "yaml",
+      );
+      assert.match(
+        createBlueprintValidationResult("\n\n\nsteps: []\nx: .inf\n", yamlDeps)
+          .message,
+        /line 5/u,
+      );
     });
 
     it("never needs the YAML parser for JSON", () => {

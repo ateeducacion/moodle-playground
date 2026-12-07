@@ -156,7 +156,8 @@ export function createBlueprintValidationResult(rawText, deps) {
     return invalid("loading", "Loading YAML support…");
   } else {
     try {
-      parsedDocument = parseYaml(trimmed);
+      // Untrimmed: YAML indentation and line numbers must match the editor.
+      parsedDocument = parseYaml(rawText);
     } catch (error) {
       return invalid("json", error.message);
     }

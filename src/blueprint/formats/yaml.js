@@ -6,6 +6,9 @@ import { isScalar, LineCounter, parseDocument, visit } from "yaml";
 // docs/architecture/adr/ADR-0048-yaml-blueprint-serialization.md.
 export const MAX_YAML_BYTES = 1024 * 1024;
 const MAX_ALIAS_COUNT = 100;
+// Plain scalars the core schema reads as numbers must also be JSON numbers:
+// `0042`, `+1`, `0x1F`, `.5` would otherwise lose digits or signs silently.
+const JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/u;
 
 function fail(message, node, lineCounter) {
   const offset = node?.range?.[0];
@@ -45,7 +48,7 @@ export function parseYamlBlueprint(text) {
   });
   if (doc.errors.length > 0) {
     throw new Error(
-      `Invalid YAML blueprint: ${doc.errors[0].message.split("\n")[0]}`,
+      `Invalid YAML blueprint: ${doc.errors[0].message.split("\n")[0].replace(/:$/u, "")}.`,
     );
   }
 
@@ -57,9 +60,13 @@ export function parseYamlBlueprint(text) {
       if (
         isScalar(node) &&
         typeof node.value === "number" &&
-        !Number.isFinite(node.value)
+        !JSON_NUMBER.test(node.source)
       ) {
-        fail(`'${node.source}' is not a JSON number`, node, lineCounter);
+        fail(
+          `'${node.source}' is not a JSON number; quote it to keep it as text`,
+          node,
+          lineCounter,
+        );
       }
     },
     Pair(_key, pair) {
@@ -74,9 +81,17 @@ export function parseYamlBlueprint(text) {
 
   let value;
   try {
-    value = doc.toJS({ maxAliasCount: MAX_ALIAS_COUNT });
+    // The JSON round trip rejects aliases that point back to their own
+    // anchor (a cycle JSON cannot express) and unshares repeated aliases.
+    value = JSON.parse(
+      JSON.stringify(doc.toJS({ maxAliasCount: MAX_ALIAS_COUNT })),
+    );
   } catch (error) {
-    throw new Error(`Invalid YAML blueprint: ${error.message}`);
+    throw new Error(
+      /circular/iu.test(error.message)
+        ? "Invalid YAML blueprint: an alias refers to its own anchor."
+        : `Invalid YAML blueprint: ${error.message}`,
+    );
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(

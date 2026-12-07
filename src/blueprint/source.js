@@ -27,9 +27,14 @@ let formatsModule = null;
  * @returns {Promise<{parseYamlBlueprint: (text: string) => object}>}
  */
 export function loadBlueprintFormats() {
-  formatsModule ||= globalThis.process?.versions?.node
-    ? import("./formats/index.js")
-    : import(new URL("../../dist/blueprint-formats.js", import.meta.url).href);
+  formatsModule ||= (
+    globalThis.process?.versions?.node
+      ? import("./formats/index.js")
+      : import(new URL("../../dist/blueprint-formats.js", import.meta.url).href)
+  ).catch((error) => {
+    formatsModule = null; // a failed download must not disable YAML for good
+    throw error;
+  });
   return formatsModule;
 }
 
