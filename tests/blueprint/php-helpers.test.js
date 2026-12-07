@@ -293,6 +293,22 @@ describe("PHP helpers: addModule", () => {
     assert.ok(script.includes("course_add_cm_to_section"));
   });
 
+  // Review of #440: cmidnumber reaches course_modules and does not switch
+  // assign to the generic path (which would drop grade = 100).
+  it("stores cmidnumber on the course module and keeps assign defaults", () => {
+    const script = phpAddModule({
+      module: "assign",
+      course: "C1",
+      name: "A",
+      cmidnumber: "as'1",
+    });
+    assert.ok(script.includes("$moduleInfo->cmidnumber = 'as\\'1';"));
+    assert.ok(
+      script.includes("$cm->idnumber = $moduleInfo->cmidnumber ?? '';"),
+    );
+    assert.ok(script.includes("$moduleInfo->grade = 100;"));
+  });
+
   it("generates assign module code", () => {
     const script = phpAddModule({
       module: "assign",

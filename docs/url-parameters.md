@@ -17,7 +17,8 @@ For everyday workflows, see [Basic usage](usage.md). To build your own setups, s
 | `moodle` | `?moodle=4.4` or `?moodle=MOODLE_500_STABLE` | Selects the Moodle version or branch to boot. |
 | `php` | `?php=8.3` | Selects the PHP version. Must be compatible with the Moodle branch, otherwise it falls back to a supported version. |
 | `blueprint` | `?blueprint=<inline>` | Loads an inline blueprint. Accepts raw JSON, base64, gzip+base64url, or a `data:` URL. Highest precedence. |
-| `blueprint-url` | `?blueprint-url=/assets/blueprints/examples/minimal.blueprint.json` | Fetches a blueprint from a relative or absolute URL. |
+| `blueprint-url` | `?blueprint-url=/assets/blueprints/examples/minimal.blueprint.json` | Fetches a blueprint from a relative or absolute URL: JSON, [YAML](blueprints/index.md#yaml), or a Moodle [`.feature` scenario](tracker-scenarios.md#gherkin-scenarios). |
+| `blueprint-scenario` | `?blueprint-url=repro.feature&blueprint-scenario=2` | With a `.feature` URL, picks the scenario to provision, by name or 1-based number. Not needed when the feature has one scenario or one tagged `@moodle-playground`. |
 | `debug` | `?debug=true` | Enables verbose runtime tracing and logs (any truthy value). |
 | `profile` | `?profile=runtime-selection` | Profiles one or more subsystems (comma-separated list). Advanced. |
 | `addonProxyUrl` | `?addonProxyUrl=https://proxy.example/` | Proxy base URL for browser-side plugin/theme ZIP downloads (works around CORS). |

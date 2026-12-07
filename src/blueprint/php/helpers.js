@@ -159,6 +159,7 @@ try {
     $cm->visible = $moduleInfo->visible ?? 1;
     $cm->groupmode = $moduleInfo->groupmode ?? 0;
     $cm->groupingid = $moduleInfo->groupingid ?? 0;
+    $cm->idnumber = $moduleInfo->cmidnumber ?? '';
     $cm->added = time();
     $cmid = $DB->insert_record('course_modules', $cm);
 
@@ -901,6 +902,7 @@ export function phpAddModule(mod, fileSpecs = []) {
     "name",
     "intro",
     "files",
+    "cmidnumber",
   ]);
   const customFields = {};
   for (const [k, v] of Object.entries(mod)) {
@@ -909,6 +911,28 @@ export function phpAddModule(mod, fileSpecs = []) {
     }
   }
 
+  // The course module idnumber is set on every path (it is not an instance
+  // field), so it does not cost a module its type-specific defaults.
+  const code = phpAddModuleCode(mod, fileSpecs, customFields, {
+    course,
+    section,
+    name,
+    intro,
+  });
+  return mod.cmidnumber === undefined
+    ? code
+    : code.replace(
+        "$moduleInfo->cmidnumber = '';",
+        `$moduleInfo->cmidnumber = '${escapePhp(String(mod.cmidnumber))}';`,
+      );
+}
+
+function phpAddModuleCode(
+  mod,
+  fileSpecs,
+  customFields,
+  { course, section, name, intro },
+) {
   // When files or custom fields are present, always use the generic handler
   // (it supports custom fields AND file attachment in one pass).
   if (fileSpecs.length > 0 || Object.keys(customFields).length > 0) {

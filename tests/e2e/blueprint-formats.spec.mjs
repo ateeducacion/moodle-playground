@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.mjs";
 import {
   getMoodleFrame,
+  navigateWithinPlayground,
   specTimeoutMs,
   waitForPlaygroundReady,
 } from "./helpers.mjs";
@@ -19,6 +20,23 @@ test("a YAML ?blueprint-url= provisions the course it describes", async ({
   const moodle = getMoodleFrame(page);
   await expect(moodle.locator("body")).toContainText("YAML course");
   await expect(moodle.locator("body")).toContainText("YAML forum");
+});
+
+// #435: a Moodle .feature loaded by URL provisions its Given steps.
+test("a Gherkin ?blueprint-url= provisions the scenario's setup", async ({
+  page,
+}) => {
+  await page.goto(
+    "/?blueprint-url=assets/blueprints/examples/tracker-scenario.feature",
+    { waitUntil: "domcontentloaded" },
+  );
+  await waitForPlaygroundReady(page);
+  await navigateWithinPlayground(page, "/course/search.php?search=REPRO");
+  const moodle = getMoodleFrame(page);
+  await expect(moodle.locator("body")).toContainText("Reproduction course");
+  // The scenario logs in as teacher1, not as the default admin.
+  await navigateWithinPlayground(page, "/user/profile.php");
+  await expect(moodle.locator("body")).toContainText("Teacher One");
 });
 
 // The shell is not bundled: YAML support is fetched on demand from

@@ -1,8 +1,9 @@
 /**
  * Pure helpers for the editable Blueprint panel (no DOM access here — see
- * `blueprint-editor.js` for CodeJar wiring). Kept dependency-free so they can
- * be unit tested directly.
+ * `blueprint-editor.js` for CodeJar wiring). Kept free of npm dependencies so
+ * they can be unit tested directly; format parsers are injected.
  */
+import { detectBlueprintFormat } from "../blueprint/source.js";
 
 /**
  * Escape a string for safe insertion into HTML text content.
@@ -119,20 +120,21 @@ function describeBlueprintErrors(errors) {
  * schema validation pipeline, mapping the result to a single user-facing
  * status. Never throws.
  *
- * The editor accepts JSON or YAML (#433). JSON is parsed here; YAML needs the
- * optional `parseYaml` dependency, loaded on demand: until it is available a
- * YAML document reports the "loading" stage and the caller revalidates once
- * it arrives. Parse errors keep the "json" stage name for compatibility.
+ * The editor accepts JSON, YAML (#433) and Moodle Gherkin scenarios (#435).
+ * JSON is parsed here; the other formats need the optional `parseYaml` /
+ * `parseGherkin` dependencies, loaded on demand: until they are available
+ * such a document reports the "loading" stage and the caller revalidates once
+ * they arrive. Parse errors keep the "json" stage name for compatibility.
  *
  * @param {string} rawText
- * @param {{parseBlueprint: Function, validateBlueprint: Function, parseYaml?: Function}} deps
- * @returns {{valid: boolean, stage: "json"|"loading"|"schema"|"valid", message: string, errors: string[], blueprint: object|null, format: "json"|"yaml"}}
+ * @param {{parseBlueprint: Function, validateBlueprint: Function, parseYaml?: Function, parseGherkin?: Function}} deps
+ * @returns {{valid: boolean, stage: "json"|"loading"|"schema"|"valid", message: string, errors: string[], blueprint: object|null, format: "json"|"yaml"|"gherkin"}}
  */
 export function createBlueprintValidationResult(rawText, deps) {
-  const { parseBlueprint, validateBlueprint, parseYaml } = deps;
+  const { parseBlueprint, validateBlueprint, parseYaml, parseGherkin } = deps;
 
   const trimmed = typeof rawText === "string" ? rawText.trim() : "";
-  const format = trimmed.startsWith("{") || !trimmed ? "json" : "yaml";
+  const format = trimmed ? detectBlueprintFormat(trimmed) : "json";
   const invalid = (stage, message) => ({
     valid: false,
     stage,
@@ -145,19 +147,27 @@ export function createBlueprintValidationResult(rawText, deps) {
     return invalid("json", "Blueprint cannot be empty.");
   }
 
+  const parser = { yaml: parseYaml, gherkin: parseGherkin }[format];
   let parsedDocument;
+  let skipped = [];
   if (format === "json") {
     try {
       parsedDocument = JSON.parse(trimmed);
     } catch (error) {
       return invalid("json", `Invalid JSON: ${error.message}`);
     }
-  } else if (typeof parseYaml !== "function") {
-    return invalid("loading", "Loading YAML support…");
+  } else if (typeof parser !== "function") {
+    return invalid(
+      "loading",
+      `Loading ${format === "yaml" ? "YAML" : "Gherkin"} support…`,
+    );
   } else {
     try {
-      // Untrimmed: YAML indentation and line numbers must match the editor.
-      parsedDocument = parseYaml(rawText);
+      // Untrimmed: indentation and line numbers must match the editor.
+      const parsed = parser(rawText);
+      // The Gherkin compiler also reports the When/Then steps it skipped.
+      parsedDocument = format === "gherkin" ? parsed.blueprint : parsed;
+      skipped = format === "gherkin" ? parsed.skipped : [];
     } catch (error) {
       return invalid("json", error.message);
     }
@@ -188,7 +198,7 @@ export function createBlueprintValidationResult(rawText, deps) {
   return {
     valid: true,
     stage: "valid",
-    message: `✓ Valid ${format === "yaml" ? "YAML " : ""}blueprint · ${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
+    message: `✓ Valid ${{ json: "", yaml: "YAML ", gherkin: "Gherkin " }[format]}blueprint · ${stepCount} ${stepCount === 1 ? "step" : "steps"}${skipped.length ? ` · ${skipped.length} When/Then ${skipped.length === 1 ? "step" : "steps"} not provisioned` : ""}`,
     errors: [],
     blueprint,
     format,

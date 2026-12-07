@@ -72,6 +72,49 @@ describe("resolveBlueprint source precedence", () => {
     assert.deepEqual(saved.get("moodle-playground:blueprint:s1"), VALID);
   });
 
+  // #435: a Moodle .feature URL compiles to a blueprint; ?blueprint-scenario=
+  // picks the scenario when the feature has several.
+  it("compiles a .feature ?blueprint-url= using ?blueprint-scenario=", async () => {
+    routes.set(
+      "https://pg.test/repro.feature",
+      () =>
+        new Response(
+          'Feature: F\n  Scenario: A\n    Given I log in as "a"\n  Scenario: B\n    Given I log in as "admin"\n',
+        ),
+    );
+    const result = await resolveBlueprint({
+      scopeId: "s1",
+      location: {
+        href: "https://pg.test/?blueprint-url=repro.feature&blueprint-scenario=B",
+      },
+    });
+    assert.deepEqual(result, VALID);
+  });
+
+  // Review of #440: a feature that cannot be used must say why in the
+  // shell log, not only in the console.
+  it("reports why a ?blueprint-url= was not used through log()", async () => {
+    routes.set(
+      "https://pg.test/two.feature",
+      () =>
+        new Response(
+          'Feature: F\n  Scenario: A\n    Given I log in as "a"\n  Scenario: B\n    Given I log in as "b"\n',
+        ),
+    );
+    const messages = [];
+    await resolveBlueprint({
+      scopeId: "s1",
+      location: { href: "https://pg.test/?blueprint-url=two.feature" },
+      log: (message, isError) => messages.push([message, isError]),
+    });
+    assert.equal(messages.length, 1);
+    assert.match(
+      messages[0][0],
+      /two\.feature could not be used: .*tag one with @moodle-playground/u,
+    );
+    assert.equal(messages[0][1], true);
+  });
+
   it("falls back to the default when a YAML ?blueprint-url= is invalid", async () => {
     routes.set("https://pg.test/bad.yaml", () => new Response("steps: !x y\n"));
     routes.set("https://pg.test/default.json", () => json(VALID));

@@ -537,10 +537,18 @@ function updateBlueprintTextarea() {
 }
 
 async function importPayload(file) {
-  // A blueprint file may be JSON or YAML (#433); snapshots are always JSON.
-  const { blueprint: rawPayload } = await parseBlueprintSource(
+  // A blueprint file may be JSON, YAML (#433) or a Moodle .feature (#435);
+  // snapshots are always JSON. A feature with several scenarios must tag the
+  // one to use with @moodle-playground.
+  const { blueprint: rawPayload, skipped } = await parseBlueprintSource(
     await file.text(),
+    { hint: file.name },
   );
+  if (skipped?.length) {
+    appendLog(
+      `Gherkin When/Then steps are not provisioned:\n${skipped.join("\n")}`,
+    );
+  }
 
   // Check if this is a snapshot payload (old format)
   if (rawPayload?.version === SNAPSHOT_VERSION) {
@@ -874,6 +882,7 @@ async function main() {
     scopeId,
     location: window.location,
     defaultBlueprintUrl: config.defaultBlueprintUrl,
+    log: appendLog,
   });
   updateBlueprintTextarea();
 
@@ -1096,6 +1105,7 @@ els.reset.addEventListener("click", async () => {
       scopeId,
       location: window.location,
       defaultBlueprintUrl: config.defaultBlueprintUrl,
+      log: appendLog,
     });
     updateBlueprintTextarea();
   }

@@ -88,7 +88,9 @@ export function blueprintSourceKey(href = window.location.href) {
   const params = new URL(href).searchParams;
   const url = params.get("blueprint-url");
   if (url) {
-    return `url:${url}`;
+    // A different scenario of the same .feature is a different blueprint.
+    const scenario = params.get("blueprint-scenario");
+    return scenario === null ? `url:${url}` : `url:${url}#${scenario}`;
   }
   const inline = params.get("blueprint") ?? params.get("blueprint-data");
   if (inline) {

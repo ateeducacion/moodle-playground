@@ -125,6 +125,13 @@ describe("base paths", () => {
     setWindow("https://app.test/?blueprint-url=https://x.test/b.json");
     assert.equal(blueprintSourceKey(), "url:https://x.test/b.json");
   });
+
+  // Review of #440: another scenario of the same feature is another source,
+  // so switching it boots clean instead of replaying the old scenario.
+  it("includes ?blueprint-scenario= in the source key", () => {
+    setWindow("https://app.test/?blueprint-url=r.feature&blueprint-scenario=2");
+    assert.equal(blueprintSourceKey(), "url:r.feature#2");
+  });
 });
 
 describe("createWorkerRequestId", () => {

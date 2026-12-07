@@ -4,17 +4,28 @@
 // other formats load dist/blueprint-formats.js on demand.
 // See docs/architecture/adr/ADR-0048-yaml-blueprint-serialization.md.
 
+const FEATURE_HINT = /\.feature(?:[?#]|$)/iu;
+
 /**
  * Decide how to parse a blueprint document. A document starting with `{` is
- * JSON, so every existing blueprint keeps its exact behaviour; anything else
- * is read as YAML, which is a superset of JSON.
+ * JSON, so every existing blueprint keeps its exact behaviour. A Moodle
+ * `.feature` file (#435) is recognised by its `Feature:` line — after any
+ * comments and tags — or by a `.feature` name. Anything else is read as YAML,
+ * which is a superset of JSON.
  *
  * @param {string} text
- * @returns {"json"|"yaml"}
+ * @param {string} [hint] File name or URL.
+ * @returns {"json"|"yaml"|"gherkin"}
  */
-export function detectBlueprintFormat(text) {
+export function detectBlueprintFormat(text, hint = "") {
   const trimmed = typeof text === "string" ? text.trimStart() : "";
-  return trimmed.startsWith("{") ? "json" : "yaml";
+  if (trimmed.startsWith("{")) return "json";
+  if (FEATURE_HINT.test(hint || "")) return "gherkin";
+  const firstLine = trimmed
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line && !line.startsWith("#") && !line.startsWith("@"));
+  return firstLine?.startsWith("Feature:") ? "gherkin" : "yaml";
 }
 
 let formatsModule = null;
@@ -24,7 +35,7 @@ let formatsModule = null;
  * is not bundled, so it cannot resolve npm packages); Node — the unit tests —
  * imports the sources directly.
  *
- * @returns {Promise<{parseYamlBlueprint: (text: string) => object}>}
+ * @returns {Promise<{parseYamlBlueprint: Function, compileFeatureToBlueprint: Function}>}
  */
 export function loadBlueprintFormats() {
   formatsModule ||= (
@@ -42,15 +53,16 @@ export function loadBlueprintFormats() {
  * Parse a blueprint document into its canonical JSON object.
  *
  * @param {string} text
- * @param {{loadFormats?: typeof loadBlueprintFormats}} [options]
- * @returns {Promise<{blueprint: object, format: "json"|"yaml"}>}
+ * @param {{hint?: string, scenario?: string|number, loadFormats?: typeof loadBlueprintFormats}} [options]
+ *   `hint` is a file name or URL; `scenario` picks one scenario of a feature.
+ * @returns {Promise<{blueprint: object, format: "json"|"yaml"|"gherkin", scenario?: string, skipped?: string[]}>}
  */
 export async function parseBlueprintSource(text, options = {}) {
-  const { loadFormats = loadBlueprintFormats } = options;
+  const { hint = "", scenario, loadFormats = loadBlueprintFormats } = options;
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("Blueprint document is empty.");
   }
-  const format = detectBlueprintFormat(text);
+  const format = detectBlueprintFormat(text, hint);
   if (format === "json") {
     try {
       return { blueprint: JSON.parse(text), format };
@@ -58,6 +70,9 @@ export async function parseBlueprintSource(text, options = {}) {
       throw new Error(`Invalid JSON blueprint: ${error.message}`);
     }
   }
-  const { parseYamlBlueprint } = await loadFormats();
-  return { blueprint: parseYamlBlueprint(text), format };
+  const formats = await loadFormats();
+  if (format === "gherkin") {
+    return { ...formats.compileFeatureToBlueprint(text, { scenario }), format };
+  }
+  return { blueprint: formats.parseYamlBlueprint(text), format };
 }

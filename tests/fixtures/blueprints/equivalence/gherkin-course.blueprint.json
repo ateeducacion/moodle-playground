@@ -1,0 +1,64 @@
+{
+  "steps": [
+    {
+      "step": "createCategories",
+      "categories": [
+        { "name": "Department" },
+        { "name": "Engineering", "parent": "Department" }
+      ]
+    },
+    {
+      "step": "createCourses",
+      "courses": [
+        {
+          "fullname": "Course 1",
+          "shortname": "C1",
+          "category": "Engineering",
+          "numsections": 3
+        }
+      ]
+    },
+    {
+      "step": "createUsers",
+      "users": [
+        {
+          "username": "teacher1",
+          "password": "teacher1",
+          "firstname": "Teacher",
+          "lastname": "One",
+          "email": "teacher1@example.com"
+        },
+        {
+          "username": "student1",
+          "password": "student1",
+          "firstname": "Student",
+          "lastname": "One",
+          "email": "student1@example.com"
+        }
+      ]
+    },
+    {
+      "step": "enrolUsers",
+      "enrolments": [
+        { "username": "teacher1", "course": "C1", "role": "editingteacher" },
+        { "username": "student1", "course": "C1", "role": "student" }
+      ]
+    },
+    {
+      "step": "addModule",
+      "module": "forum",
+      "course": "C1",
+      "name": "Test forum",
+      "section": 1,
+      "cmidnumber": "forum1"
+    },
+    {
+      "step": "setConfigs",
+      "configs": [
+        { "name": "enablecompletion", "value": "1" },
+        { "name": "maxbytes", "value": "0", "plugin": "assign" }
+      ]
+    },
+    { "step": "login", "username": "teacher1" }
+  ]
+}
