@@ -11,25 +11,42 @@ step is [ADR-0052](../architecture/adr/ADR-0052-shared-blueprint-specification.m
 ## Write portable blueprints
 
 - Use **JSON** and **explicit steps** from the ✅ rows on both sides below.
-- Prefer the singular steps (`createCourse`, `enrolUser`, `createCategory`):
-  alpine-moodle does not run the batch forms yet.
+- Use `createCategory`, `createCourse` and `enrolUser` rather than
+  `createCategories`, `createCourses` and `enrolUsers`, which alpine-moodle
+  does not run yet (`createUsers` and `setConfigs` are fine). There is no
+  portable way to add activities yet (`addModule` is planned there).
+- Set the admin account with `setAdminAccount`, not with `installMoodle`
+  `options` or the top-level `login`/`siteOptions`: alpine-moodle skips
+  `installMoodle` (the container installs Moodle), so those values would be
+  ignored and the image's admin password would stay.
+- Refer to categories by **name** (`parent`, `category`) and make sure the
+  name exists: alpine-moodle also accepts an `idnumber` and fails on an
+  unknown category, while the playground ignores `idnumber` and silently uses
+  the top level (categories) or the default category (courses).
+- Errors behave differently: the playground keeps going after a failed step
+  unless it has `critical: true` (ADR-0005); alpine-moodle stops at the first
+  failure and ignores `critical`.
 - [YAML](index.md#yaml), [Gherkin scenarios](../tracker-scenarios.md#gherkin-scenarios)
   and the [declarative shorthand](index.md#declarative-shorthand) are
-  **playground front ends**. They become ordinary JSON steps inside the
-  playground; alpine-moodle reads JSON only, and today it *ignores* unknown
-  top-level keys such as `courses` instead of rejecting them.
+  **playground front ends**. They become JSON steps inside the playground, but
+  those steps are the batch forms and `addModule`, so the result is not
+  portable yet either. alpine-moodle reads JSON only; with `steps` present it
+  ignores shorthand keys such as `courses`, and a shorthand-only blueprint
+  fails there with *must contain a "steps" array*.
 - `preferredVersions` and `landingPage` are hints there: the image fixes the
-  Moodle version, and no browser is opened. `vfs` resources are browser-only.
+  Moodle version, and no browser is opened. `vfs` resources and the built-in
+  `{{MOODLE_DIRROOT}}` constant are playground-only.
 
 ## Step support
 
 Inventory of 2026-12-07: playground `src/blueprint/steps/index.js`,
-alpine-moodle `rootfs/usr/local/lib/moodle-blueprint/StepRegistry.php`.
+alpine-moodle `rootfs/usr/local/lib/moodle-blueprint/StepRegistry.php` at
+[`eabf292`](https://github.com/erseco/alpine-moodle/tree/eabf292b3b93).
 
 | Step | Playground | alpine-moodle | Notes |
 |------|------------|---------------|-------|
 | **Install and auth** | | | |
-| `installMoodle` | ✅ | ➖ no-op (installed at container start) |  |
+| `installMoodle` | ✅ | ➖ no-op (installed at container start) | its `options` (admin, site name, locale) are playground-only |
 | `setAdminAccount` | ✅ | ✅ supported |  |
 | `login` | ✅ | ➖ no-op (browser-only) |  |
 | **Configuration** | | | |
@@ -37,14 +54,14 @@ alpine-moodle `rootfs/usr/local/lib/moodle-blueprint/StepRegistry.php`.
 | `setConfigs` | ✅ | ✅ supported | alpine also accepts `values: {name: value}` |
 | `setConfigFile` | ✅ | 🕓 planned (fails clearly) |  |
 | `setConfigFiles` | ✅ | 🕓 planned (fails clearly) |  |
-| `setTheme` | ✅ | ✅ supported |  |
+| `setTheme` | ✅ | ✅ supported | alpine also accepts `theme` for `name` |
 | `setLandingPage` | ✅ | 🕓 planned (fails clearly) |  |
 | **Users, categories, courses** | | | |
 | `createUser` | ✅ | ✅ supported | alpine is idempotent by `username` |
 | `createUsers` | ✅ | ✅ supported |  |
-| `createCategory` | ✅ | ✅ supported | alpine is idempotent by `idnumber` or name + parent |
+| `createCategory` | ✅ | ✅ supported | `idnumber` is alpine-only; `parent` by name on both (alpine also by idnumber, and fails if missing) |
 | `createCategories` | ✅ | 🕓 planned (fails clearly) |  |
-| `createCourse` | ✅ | ✅ supported | alpine is idempotent by `shortname` |
+| `createCourse` | ✅ | ✅ supported | `category` by name; the playground falls back to the default category, alpine fails |
 | `createCourses` | ✅ | 🕓 planned (fails clearly) |  |
 | `createSection` | ✅ | 🕓 planned (fails clearly) |  |
 | `createSections` | ✅ | 🕓 planned (fails clearly) |  |
@@ -62,7 +79,7 @@ alpine-moodle `rootfs/usr/local/lib/moodle-blueprint/StepRegistry.php`.
 | `createCohort` | ✅ | 🕓 planned (fails clearly) |  |
 | `createCohorts` | ✅ | 🕓 planned (fails clearly) |  |
 | **Plugins and languages** | | | |
-| `installMoodlePlugin` | ✅ | ✅ supported | alpine also accepts `source` (resource) and `zipUrl` |
+| `installMoodlePlugin` | ✅ | ✅ supported | alpine also accepts `source` (resource), `zipUrl` and `bundled` |
 | `installTheme` | ✅ | ✅ supported |  |
 | `installLanguagePack` | ✅ | 🕓 planned (fails clearly) |  |
 | **Files, code and maintenance** | | | |
@@ -88,10 +105,11 @@ does not have.
 
 | Field | Playground | alpine-moodle |
 |-------|------------|---------------|
-| `steps` | ✅ | ✅ (required) |
-| `constants` | ✅ | ✅ |
-| `resources` | ✅ (`url`, `base64`, `data-url`, `bundled`, `vfs`, `literal`) | ✅ except `vfs` |
+| `steps` | ✅ (optional with shorthand) | ✅ (required) |
+| `constants` | ✅ (plus built-in `{{MOODLE_DIRROOT}}`) | ✅ |
+| `resources` | ✅ (`url`, `base64`, `data-url`, `bundled`, `vfs`, `literal`) | ✅ except `vfs`; also `{resource: …}` forms, `dataUrl`/`data_url` |
 | `preferredVersions` | ✅ | hint only |
 | `landingPage` | ✅ | logged as a hint |
 | `runtime`, `phpConstants` | ✅ | preserved, not applied |
-| `plugins`, `config`, `categories`, `users`, `courses` (shorthand) | ✅ | ignored silently — see ADR-0052 |
+| `login`, `siteOptions` (read at install) | ✅ | ignored |
+| `plugins`, `config`, `categories`, `users`, `courses` (shorthand) | ✅ | ignored when `steps` is present; without `steps` the blueprint is rejected — see ADR-0052 |

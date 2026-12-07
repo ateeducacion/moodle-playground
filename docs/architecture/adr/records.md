@@ -65,7 +65,7 @@ folder and keep their original lightweight format (see
 | [ADR-0049](ADR-0049-gherkin-setup-scenarios.md) | Compile standard Moodle Gherkin setup scenarios into blueprint JSON | Accepted | 2026-12-07 |
 | [ADR-0050](ADR-0050-native-moodle-generators-spike.md) | Moodle's own Behat generators run in PHP-WASM; widen the Gherkin compiler first | Accepted | 2026-12-07 |
 | [ADR-0051](ADR-0051-declarative-blueprint-shorthand.md) | Declarative blueprint shorthand expanded into steps before validation | Accepted | 2026-12-07 |
-| [ADR-0052](ADR-0052-shared-blueprint-specification.md) | Canonical JSON blueprint as the shared contract with alpine-moodle; no separate repository yet | Proposed | 2026-12-07 |
+| [ADR-0052](ADR-0052-shared-blueprint-specification.md) | Canonical JSON blueprint as the shared contract with alpine-moodle; no separate repository yet | Accepted | 2026-12-07 |
 
 PR #341 review follow-up: ADR-0033 clarifies production JS after purges,
 ADR-0034 qualifies warm-cache evidence and header visibility, and ADR-0035 covers

@@ -1,7 +1,7 @@
 ---
 id: SDD-0003
 title: "Concise blueprint authoring: YAML, Gherkin and declarative shorthand"
-status: In Review
+status: Implemented
 date: 2026-12-07
 authors: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-In Review
+Implemented
 
 ## Summary
 
@@ -126,4 +126,4 @@ as an ordinary blueprint link.
 | Gherkin setup scenarios (phase 2) | [ADR-0049](../adr/ADR-0049-gherkin-setup-scenarios.md) | Accepted |
 | Native generators spike (phase 3) | [ADR-0050](../adr/ADR-0050-native-moodle-generators-spike.md) | Accepted |
 | Declarative shorthand (phase 4) | [ADR-0051](../adr/ADR-0051-declarative-blueprint-shorthand.md) | Accepted |
-| Shared specification with alpine-moodle (phase 5) | [ADR-0052](../adr/ADR-0052-shared-blueprint-specification.md) | Proposed |
+| Shared specification with alpine-moodle (phase 5) | [ADR-0052](../adr/ADR-0052-shared-blueprint-specification.md) | Accepted |

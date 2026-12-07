@@ -1,13 +1,13 @@
 ---
 id: ADR-0052
 title: "Canonical JSON blueprint as the shared contract with alpine-moodle; no separate repository yet"
-status: Proposed
+status: Accepted
 date: 2026-12-07
 deciders: [erseco]
 reviewers: []
 related:
   issues: [169, 438]
-  prs: []
+  prs: [444]
   sdds: [SDD-0003]
   adrs: [ADR-0048, ADR-0049, ADR-0050, ADR-0051]
 supersedes: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -64,7 +64,7 @@ steps only the playground runs, shorthand keys alpine-moodle ignores.
 
 ## Evidence
 
-Inventory (2026-12-07), in full in
+Inventory (2026-12-07; alpine-moodle at `eabf292b3b93`), in full in
 [Portability with alpine-moodle](../../blueprints/portability.md):
 
 - Playground: 46 steps (`src/blueprint/steps/index.js`).
@@ -79,8 +79,11 @@ Inventory (2026-12-07), in full in
   only there.
 - alpine-moodle preserves unknown top-level fields, so it silently ignores
   the ADR-0051 shorthand keys.
-- Both already share the field names of the implemented steps and the
-  resource descriptors (except browser-only `vfs`).
+- Both share the core field names of the implemented steps and the resource
+  descriptors (except browser-only `vfs`), but not all semantics:
+  alpine-moodle resolves categories by idnumber or name and fails on a
+  missing one; the playground ignores `idnumber` and falls back silently.
+  Both ignore unknown top-level fields; alpine-moodle requires `steps`.
 
 ## Decision
 
@@ -91,23 +94,39 @@ Inventory (2026-12-07), in full in
    but is only required to read canonical JSON. A PHP consumer never needs
    JavaScript.
 2. **Schema location and URL.** The JSON Schema stays in this repository
-   (`assets/blueprints/blueprint-schema.json`), which owns it. It is also
-   published at a versioned, stable URL,
-   `https://moodle-playground.com/schemas/blueprint/v1.json`, when this ADR is
-   accepted; the current path keeps working.
+   (`assets/blueprints/blueprint-schema.json`), which owns it and remains the
+   single hand-edited source. A versioned copy,
+   `https://moodle-playground.com/schemas/blueprint/v1.json`, is **generated**
+   from it at build time with its own `$id` (follow-up 1), and a test keeps
+   the two equivalent; the current path keeps working.
 3. **Versioning.** `v1` is today's format. Within a major version, changes are
-   additive only (new steps, new optional fields, new front ends). A removal
-   or a change of meaning needs `v2` at a new URL. Blueprints may name the
-   version through `$schema`; consumers treat a missing `$schema` as `v1`.
+   additive only (new steps, new optional fields, new front ends). A removal,
+   a change of meaning, or a new top-level key that changes what a blueprint
+   does needs `v2` at a new URL. Blueprints may name the version through
+   `$schema`. Consumers read as `v1`: a missing `$schema`, the versioned `v1`
+   URL, and the legacy values already in use — any path or URL ending in
+   `blueprint-schema.json` (`../blueprint-schema.json`, the
+   `ateeducacion.github.io` `$id`, `moodle-playground.com/assets/…`, the
+   `raw.githubusercontent.com/…/main/…` URL alpine-moodle documents). A newer
+   major or an unknown versioned URL must fail clearly.
 4. **Compatibility rules for consumers.** Unknown or unsupported steps fail
-   clearly (both already do). Reserved top-level keys that a consumer does
-   not implement (today the shorthand keys) must fail clearly instead of
-   being ignored — the one change requested from alpine-moodle. Field aliases
-   (`values`, `source`, `zipUrl`) are consumer extensions, not part of `v1`.
-5. **Shared fixtures.** `tests/fixtures/blueprints/` is the shared suite:
-   `equivalence/` (already: YAML ≡ JSON, Gherkin ≡ JSON, shorthand ≡ JSON) and,
-   added with the versioned schema, `valid/` and `invalid/` canonical JSON
-   cases. alpine-moodle consumes them by URL at a pinned commit.
+   clearly (both already do). The schema lists the **reserved top-level keys**
+   (`properties`); a consumer that does not implement one with a behavioural
+   effect must fail clearly instead of ignoring it. Today that is the
+   shorthand keys, `phpConstants` and `runtime` on alpine-moodle — the one
+   change requested from it (it may keep treating `preferredVersions` and
+   `landingPage` as hints, which they are). Field aliases are consumer
+   extensions, not part of `v1`: on alpine-moodle `setConfigs.values`,
+   `installMoodlePlugin.source`/`zipUrl`/`bundled`, `setTheme.theme`, the
+   `{resource: …}` descriptor forms and `dataUrl`/`data_url`.
+5. **Shared fixtures.** `tests/fixtures/blueprints/` is the shared suite, in
+   two parts. `equivalence/` (YAML ≡ JSON, Gherkin ≡ JSON, shorthand ≡ JSON)
+   tests the playground's front ends only: its JSON uses batch steps and
+   `addModule`, which alpine-moodle reports as planned. The conformance set
+   for every consumer is `valid/` and `invalid/` canonical JSON (follow-up 1),
+   each case with the expected verdict per consumer — including "fails
+   clearly" for steps a consumer has not implemented. alpine-moodle runs it at
+   a pinned commit.
 6. **No separate repository now.** Extract the schema and fixtures into their
    own repository/package only when a consumer outside these two appears, or
    when alpine-moodle needs to pin spec releases independently of playground
@@ -123,8 +142,14 @@ Inventory (2026-12-07), in full in
 
 ### Negative
 
-- Shorthand, YAML and Gherkin blueprints are not portable until alpine-moodle
-  implements them or the playground offers an "export as JSON" for authors.
+- Shorthand, YAML and Gherkin blueprints are not portable today, even
+  exported as JSON: their expansion uses `createCategories`, `createCourses`,
+  `enrolUsers` and `addModule`, which alpine-moodle has not implemented. They
+  become portable when alpine-moodle implements those steps; a singular-step
+  export would still stop at `addModule`.
+- Two runners keep different error models (the playground continues after a
+  failed step unless `critical: true`; alpine-moodle stops) — documented, not
+  unified by this ADR.
 
 ### Neutral
 
@@ -133,8 +158,10 @@ Inventory (2026-12-07), in full in
 
 ## Risks
 
-- The `main` raw URL in alpine-moodle's docs drifts with every playground
-  change; the versioned URL (decision 2) removes that.
+- The `main` raw URL in alpine-moodle's docs follows every playground change;
+  pointing it at the generated `v1` (decision 2) limits it to additive
+  changes. Generation plus the equivalence test keep the two schema files
+  from drifting.
 
 ## Validation
 
@@ -146,12 +173,15 @@ Inventory (2026-12-07), in full in
 
 Migration, none of which breaks an existing URL, file or consumer:
 
-1. Publish `/schemas/blueprint/v1.json` (copy of the current schema) and add
-   `valid/` + `invalid/` fixtures; keep `assets/blueprints/blueprint-schema.json`.
-2. alpine-moodle: point `$schema` at `v1`, run the shared fixtures in CI,
-   reject reserved shorthand keys clearly.
-3. Playground: an "export as JSON" action in the Blueprint editor so YAML,
-   Gherkin and shorthand authors can hand canonical JSON to alpine-moodle.
+1. Generate `/schemas/blueprint/v1.json` from
+   `assets/blueprints/blueprint-schema.json` with its own `$id`, test their
+   equivalence, and add `valid/` + `invalid/` fixtures with per-consumer
+   verdicts; keep the current path.
+2. alpine-moodle: point `$schema` at `v1`, run the conformance fixtures in
+   CI, fail clearly on reserved keys it does not implement, and implement the
+   batch steps and `addModule` the front ends produce.
+3. Playground: an "export as JSON" action in the Blueprint editor, useful
+   once step 2 lands.
 4. Re-evaluate extraction (decision 6) at the next consumer.
 
 ## References
