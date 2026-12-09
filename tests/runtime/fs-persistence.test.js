@@ -44,6 +44,10 @@ test("SQLite temp files of the .sq3.php database are not journaled (#372)", () =
   for (const suffix of ["-journal", "-wal", "-shm"]) {
     assert.equal(isJournaledPersistPath(`${db}${suffix}`), false, suffix);
   }
+  assert.equal(
+    isJournaledPersistPath("/persist/moodledata/filedir/ab/cd/x-wal.txt"),
+    true,
+  );
   assert.equal(isJournaledPersistPath("/persist/moodledata/cache/x"), false);
   assert.equal(
     isJournaledPersistPath("/persist/moodledata/filedir/ab/cd/abcd"),

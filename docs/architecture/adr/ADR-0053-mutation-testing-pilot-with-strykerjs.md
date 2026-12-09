@@ -105,7 +105,11 @@ checked" gap invisible.
 
 We will pilot StrykerJS with the `tap` runner (`@stryker-mutator/core` and
 `@stryker-mutator/tap-runner` as dev dependencies), configured in `stryker.config.json`
-to mutate `src/shared/**` and `src/blueprint/**` only. It runs by hand through
+to mutate `src/shared/**` and `src/blueprint/**`, and the runtime modules that guard
+the persistence and recovery invariants (`fs-persistence.js`, `crash-recovery.js`,
+`php-compat.js`, `config-template.js`, `manifest.js`). The scope grows a few files at a
+time; `bootstrap.js`, `sw.js`, `php-worker.js` and the DOM-heavy shell/remote code are
+not in it yet. It runs by hand through
 `make test-mutation` / `npm run test:mutation`, in incremental mode, with no score
 threshold (`thresholds.break: null`). It is not part of CI.
 
@@ -152,6 +156,12 @@ that leads to new assertions or fixes. Revisit when:
 - Triage the survivors of the first full run, starting with the lowest-scoring modules
   and the two real gaps listed in Evidence.
 - Decide on a scheduled job and on the sibling playgrounds after that triage.
+- Extending to the runtime modules (stacked PR after #450) added 1,453 mutants in
+  under 3 minutes incrementally; first scores: `crash-recovery.js` 72.2 %,
+  `php-compat.js` 79.8 %, `config-template.js` 81.8 %, `fs-persistence.js` 82.2 %,
+  `manifest.js` 87.5 %. Its survivors showed that nothing checked the anchoring of
+  the `phpConstants` name check (the only thing keeping a blueprint from writing PHP
+  into `config.php`) or that restored crash snapshots recreate parent directories.
 
 ## References
 

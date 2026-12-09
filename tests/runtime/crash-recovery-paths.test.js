@@ -272,6 +272,50 @@ describe("snapshot manager filedir checkpoint", () => {
     assert.deepEqual(result, { captured: false, reason: "size-limit" });
   });
 
+  it("keeps a filedir fallback that fills the byte bound exactly", async () => {
+    const raw = memFs({
+      [DB]: bytes(1),
+      [`${FILEDIR}/a/one`]: bytes(500),
+      [`${FILEDIR}/a/two`]: bytes(500),
+    });
+    const { snapshots } = manager({ maxCrashFiledirBytes: 1000 });
+    const result = await snapshots.hydrate({ _php: raw }, DB);
+    assert.equal(result.captured, true);
+  });
+
+  it("creates parent directories before writing restored files", async () => {
+    const raw = memFs({
+      [DB]: bytes(1),
+      [`${FILEDIR}/aa/bb/hash1`]: bytes(2),
+      [`${FILEDIR}/aa/cc/hash2`]: bytes(2),
+    });
+    const { snapshots } = manager();
+    await snapshots.hydrate({ _php: raw }, DB);
+
+    // Like MEMFS: writing into a directory that does not exist fails.
+    const mkdirs = [];
+    const target = memFs(
+      {},
+      {
+        dirs: ["/persist/moodledata"],
+        fail: {
+          write: (p) => !target.isDir(p.slice(0, p.lastIndexOf("/"))),
+        },
+      },
+    );
+    const mkdirTree = target.mkdirTree;
+    target.mkdirTree = (d) => {
+      mkdirs.push(d);
+      mkdirTree(d);
+    };
+    const result = await snapshots.restore({ _php: target });
+    assert.equal(result.restored, true);
+    assert.ok(target.store.has(`${FILEDIR}/aa/bb/hash1`));
+    assert.ok(target.store.has(`${FILEDIR}/aa/cc/hash2`));
+    // One mkdirTree per new parent directory.
+    assert.deepEqual(mkdirs, [`${FILEDIR}/aa/bb`, `${FILEDIR}/aa/cc`]);
+  });
+
   it("counts failed filedir fallback writes", async () => {
     const raw = memFs({ [DB]: bytes(1), [`${FILEDIR}/x/h`]: bytes(1) });
     const { snapshots, text } = manager();
