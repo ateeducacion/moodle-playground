@@ -24,7 +24,7 @@ check-php:
 	fi
 	@echo "Using PHP 8.3: $(PHP_BIN)"
 
-.PHONY: deps build-version build-worker bundle bundle-all bundle-all-pretty bundle-legacy prepare prepare-dev prepare-dev-pretty prepare-all serve up up-local clean reset check-php test coverage test-e2e test-e2e-chrome test-e2e-firefox lint format
+.PHONY: deps build-version build-worker bundle bundle-all bundle-all-pretty bundle-legacy prepare prepare-dev prepare-dev-pretty prepare-all serve up up-local clean reset check-php test coverage test-mutation test-e2e test-e2e-chrome test-e2e-firefox lint format
 .PHONY: bundle-MOODLE_404_STABLE bundle-MOODLE_405_STABLE bundle-MOODLE_500_STABLE bundle-MOODLE_501_STABLE bundle-MOODLE_502_STABLE bundle-MOODLE_503_STABLE bundle-main
 
 deps:
@@ -113,6 +113,11 @@ coverage: build-version
 		--exclude='src/generated/**' --exclude='**/*.config.*' --exclude='sw.bundle.js' \
 		--reporter=lcovonly --reporter=text-summary --report-dir=coverage \
 		node --test tests/**/*.test.js
+
+# Mutation testing (StrykerJS, ADR-0053): incremental, scoped to src/shared and
+# src/blueprint in stryker.config.json. Report in reports/mutation/index.html.
+test-mutation: build-version
+	npx stryker run
 
 test-e2e:
 	npm run test:e2e

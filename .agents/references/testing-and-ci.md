@@ -64,6 +64,17 @@ The dev server auto-starts on port 8085. Workers: 2 in CI, 3 locally.
 work in Firefox thanks to the IIFE-bundled Service Worker. Shell-only tests (toolbar,
 panels, settings) work in all browsers without the runtime.
 
+### Mutation testing (StrykerJS)
+
+`make test-mutation` mutates `src/shared/**` and `src/blueprint/**` and reruns the unit
+tests that cover each change ([ADR-0053](../../docs/architecture/adr/ADR-0053-mutation-testing-pilot-with-strykerjs.md)).
+A surviving mutant is code the tests execute but never check. It is slow and not part
+of CI: run it by hand after changing those modules. Runs are incremental (only changed
+code and tests are retested; state in `reports/mutation/stryker-incremental.json`),
+the report is `reports/mutation/index.html`, and no score threshold fails the run.
+Scope and exclusions live in `stryker.config.json`; the `tap` runner counts each test
+file as one test, so it cannot tell which test in a file killed a mutant.
+
 ## Linting and Formatting
 
 The project uses [Biome](https://biomejs.dev/) for linting and formatting. Configuration is in `biome.json`.
