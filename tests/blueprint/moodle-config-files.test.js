@@ -128,8 +128,68 @@ describe("setConfigFile / setConfigFiles steps", () => {
       });
       await assert.rejects(
         () => handler(validStep(), { php, resources: createResources() }),
-        /boom/,
+        { message: "setConfigFile 'logo' failed: boom" },
       );
+    });
+
+    it("rejects empty and null data", async () => {
+      for (const data of ["", null]) {
+        await assert.rejects(
+          () => handler(validStep({ data }), { php: {} }),
+          /'data' is required/,
+        );
+      }
+    });
+
+    it("reports the start of the output when PHP fails without an error field", async () => {
+      const { php } = createPhpMock({ text: `{"ok":false}${"x".repeat(300)}` });
+      await assert.rejects(
+        () => handler(validStep(), { php, resources: createResources() }),
+        {
+          message: `setConfigFile 'logo' failed: {"ok":false}${"x".repeat(188)}`,
+        },
+      );
+    });
+
+    it("tolerates a PHP result without text", async () => {
+      for (const runResult of [undefined, {}]) {
+        const { php } = createPhpMock(runResult);
+        await handler(validStep(), { php, resources: createResources() });
+      }
+    });
+
+    it("replaces the area and keeps caches by default", async () => {
+      const { php, runs } = createPhpMock();
+      await handler(validStep(), { php, resources: createResources() });
+      assert.ok(runs[0].includes("$fs->delete_area_files("));
+      assert.ok(!runs[0].includes("purge_all_caches()"));
+      assert.ok(runs[0].includes("$itemid = 0;"));
+      assert.ok(runs[0].includes("$filepath = '/';"));
+      assert.ok(runs[0].includes("'userid'    => ($admin ? $admin->id : 2),"));
+      assert.ok(!runs[0].includes("'author'"));
+    });
+
+    it("passes explicit area and file metadata to PHP", async () => {
+      const { php, runs } = createPhpMock();
+      await handler(
+        validStep({
+          replace: false,
+          itemid: 5,
+          filepath: "/img/",
+          author: "Ana",
+          license: "cc",
+          source: "web",
+          userid: 7,
+        }),
+        { php, resources: createResources() },
+      );
+      assert.ok(!runs[0].includes("delete_area_files"));
+      assert.ok(runs[0].includes("$itemid = 5;"));
+      assert.ok(runs[0].includes("$filepath = '/img/';"));
+      assert.ok(runs[0].includes("'userid'    => 7,"));
+      assert.ok(runs[0].includes("'author'    => 'Ana',"));
+      assert.ok(runs[0].includes("'license'   => 'cc',"));
+      assert.ok(runs[0].includes("'source'    => 'web',"));
     });
   });
 
@@ -198,6 +258,79 @@ describe("setConfigFile / setConfigFiles steps", () => {
       assert.ok(runs[0].includes("'count' => $stored"));
       // filearea defaults to the setting name
       assert.ok(runs[0].includes("$filearea = 'adaptablemarkettingimages';"));
+    });
+
+    it("uses area defaults: replace, set the config value, keep caches", async () => {
+      const { php, runs } = createPhpMock();
+      await handler(validStep(), { php, resources: createResources() });
+      assert.ok(runs[0].includes("$fs->delete_area_files("));
+      assert.ok(runs[0].includes("set_config('adaptablemarkettingimages'"));
+      assert.ok(!runs[0].includes("purge_all_caches()"));
+      assert.ok(runs[0].includes("$itemid = 0;"));
+      assert.ok(runs[0].includes("'filename'=>'m1.jpg','filepath'=>'/'"));
+      assert.ok(!runs[0].includes("'author'=>"));
+    });
+
+    it("applies area options and lets each file override the step metadata", async () => {
+      const { php, runs } = createPhpMock();
+      await handler(
+        validStep({
+          replace: false,
+          setConfigValue: false,
+          purgeCaches: true,
+          itemid: 3,
+          filepath: "/gallery/",
+          author: "Ana",
+          license: "cc",
+          source: "web",
+          userid: 7,
+          files: [
+            { filename: "m1.jpg", data: "@m1" },
+            {
+              filename: "m2.jpg",
+              data: "@m2",
+              filepath: "/hero/",
+              author: "Bea",
+              license: "pd",
+              source: "cam",
+              userid: 9,
+            },
+          ],
+        }),
+        { php, resources: createResources() },
+      );
+      const code = runs[0];
+      assert.ok(!code.includes("delete_area_files"));
+      assert.ok(!code.includes("set_config("));
+      assert.ok(code.includes("purge_all_caches()"));
+      assert.ok(code.includes("$itemid = 3;"));
+      assert.ok(code.includes("'filename'=>'m1.jpg','filepath'=>'/gallery/',"));
+      assert.ok(
+        code.includes(
+          "'userid'=>7,'author'=>'Ana','license'=>'cc','source'=>'web']",
+        ),
+      );
+      assert.ok(code.includes("'filename'=>'m2.jpg','filepath'=>'/hero/',"));
+      assert.ok(
+        code.includes(
+          "'userid'=>9,'author'=>'Bea','license'=>'pd','source'=>'cam']",
+        ),
+      );
+    });
+
+    it("rejects an entry with empty data and names the step on PHP failure", async () => {
+      await assert.rejects(
+        () =>
+          handler(validStep({ files: [{ filename: "m1.jpg", data: "" }] }), {
+            php: {},
+          }),
+        /files\[0\]: 'data' is required/,
+      );
+      const { php } = createPhpMock({ text: '{"ok":false,"error":"nope"}' });
+      await assert.rejects(
+        () => handler(validStep(), { php, resources: createResources() }),
+        { message: "setConfigFiles 'adaptablemarkettingimages' failed: nope" },
+      );
     });
   });
 });
