@@ -822,9 +822,32 @@ describe("remote host shell integration", () => {
     );
   });
 
-  it("surfaces php-worker load errors", async () => {
+  it("fails boot once when the php-worker script fails to load", async () => {
     const harness = createHarness();
     await harness.boot();
+
+    harness.worker.emit("error", {});
+    await flush();
+    harness.clock.tick(15000);
+    await flush();
+
+    // One failure, one report: the readiness timeout must not fire on top of
+    // the load error 15 s later (it used to open a second Sentry issue).
+    const errors = harness.shellMessages().filter((m) => m.kind === "error");
+    assert.equal(errors.length, 1);
+    assert.equal(
+      errors[0].summary,
+      "php-worker failed before signalling readiness.",
+    );
+    assert.equal(
+      harness.status(),
+      "php-worker failed before signalling readiness.",
+    );
+  });
+
+  it("surfaces php-worker errors after readiness", async () => {
+    const harness = createHarness();
+    await bootUntilWorkerReady(harness);
 
     harness.worker.emit("error", {
       message: "Unexpected token",
@@ -878,6 +901,11 @@ describe("remote host shell integration", () => {
       harness.status(),
       `Timed out while waiting for php-worker readiness for ${RUNTIME_ID}.`,
     );
+    // The timeout says whether the worker script ever arrived, so the Sentry
+    // event can tell a slow download from a worker that loaded and hung.
+    const error = harness.shellMessages().find((m) => m.kind === "error");
+    assert.equal(error.diagnostics.workerScript, "not downloaded");
+    assert.equal(error.diagnostics.visibility, "visible");
   });
 });
 
