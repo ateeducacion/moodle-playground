@@ -33,6 +33,11 @@ describe("decodeHtmlAttributeEntities", () => {
     assert.strictEqual(decodeHtmlAttributeEntities("&amp;quot;"), "&quot;");
   });
 
+  it("decodes &lt; and &gt;, but only once", () => {
+    assert.strictEqual(decodeHtmlAttributeEntities("&lt;b&gt;"), "<b>");
+    assert.strictEqual(decodeHtmlAttributeEntities("&amp;lt;"), "&lt;");
+  });
+
   it("decodes &amp;", () => {
     assert.strictEqual(decodeHtmlAttributeEntities("a&amp;b"), "a&b");
   });
@@ -257,6 +262,18 @@ describe("rewriteHtmlDocument (attribute re-encoding)", () => {
     runtimeId: "php83-moodle50",
     appBasePath: "/moodle-playground",
   };
+
+  it("keeps &lt; and &gt; from htmlspecialchars() single-encoded", () => {
+    // The value is decoded, rewritten and encoded again: an entity the
+    // decoder skipped would come back as &amp;lt;. A rewritten absolute URL
+    // goes through new URL(), which percent-encodes < and > (same query).
+    const html =
+      '<a href="search.php?q=&lt;b&gt;">x</a><a href="/moodle-playground/course/view.php?id=2&amp;q=&lt;b&gt;">y</a>';
+    assert.strictEqual(
+      rewriteHtmlDocument(html, scope),
+      '<a href="search.php?q=&lt;b&gt;">x</a><a href="/moodle-playground/playground/main/php83-moodle50/course/view.php?id=2&amp;q=%3Cb%3E">y</a>',
+    );
+  });
 
   it("re-encodes & in rewritten query strings for attribute context", () => {
     // Moodle emits &amp; in attributes; rewriteHtmlAttributeUrl decodes it,

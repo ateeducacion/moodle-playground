@@ -126,19 +126,25 @@ export function buildScopedCacheKey(origin, scopeId, runtimeId, requestPath) {
 }
 
 export function decodeHtmlAttributeEntities(value) {
-  return value
-    .replace(/&#x([0-9a-f]+);/giu, (_, hex) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#([0-9]+);/gu, (_, dec) =>
-      String.fromCodePoint(Number.parseInt(dec, 10)),
-    )
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&apos;", "'")
-    .replaceAll("&sol;", "/")
-    .replaceAll("&colon;", ":")
-    .replaceAll("&amp;", "&");
+  return (
+    value
+      .replace(/&#x([0-9a-f]+);/giu, (_, hex) =>
+        String.fromCodePoint(Number.parseInt(hex, 16)),
+      )
+      .replace(/&#([0-9]+);/gu, (_, dec) =>
+        String.fromCodePoint(Number.parseInt(dec, 10)),
+      )
+      .replaceAll("&quot;", '"')
+      .replaceAll("&#39;", "'")
+      .replaceAll("&apos;", "'")
+      .replaceAll("&sol;", "/")
+      .replaceAll("&colon;", ":")
+      // Everything htmlspecialchars() emits must decode: rewriteHtmlDocument
+      // re-encodes the result, so a skipped &lt; would come back as &amp;lt;.
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">")
+      .replaceAll("&amp;", "&")
+  );
 }
 
 export function rewriteHtmlAttributeUrl(rawValue, scope) {
