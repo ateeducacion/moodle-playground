@@ -7,9 +7,9 @@ deciders: [erseco]
 reviewers: []
 related:
   issues: []
-  prs: []
+  prs: [446]
   sdds: []
-  adrs: []
+  adrs: [ADR-0048, ADR-0049, ADR-0050, ADR-0051]
 supersedes: []
 superseded_by: []
 ai_assistance:
