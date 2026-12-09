@@ -309,6 +309,9 @@ export function runtimeErrorExtra(message) {
       extra[key] = message[key];
     }
   }
+  if (message?.diagnostics) {
+    extra.diagnostics = message.diagnostics;
+  }
   return extra;
 }
 

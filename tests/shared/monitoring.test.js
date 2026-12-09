@@ -246,6 +246,17 @@ describe("runtimeErrorExtra", () => {
     );
   });
 
+  it("forwards boot diagnostics outside the grouping message", () => {
+    const diagnostics = {
+      workerScript: "not downloaded",
+      visibility: "hidden",
+    };
+    assert.deepStrictEqual(runtimeErrorExtra({ detail: "x", diagnostics }), {
+      source: "runtime",
+      diagnostics,
+    });
+  });
+
   it("omits the heap fields when the worker could not read them", () => {
     assert.deepStrictEqual(
       runtimeErrorExtra({ detail: "x", requests: null, heapBytes: null }),
