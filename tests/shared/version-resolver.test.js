@@ -17,6 +17,7 @@ import {
   resolveRuntimeConfig,
   resolveRuntimeSelection,
   resolveVersions,
+  shouldTraceRuntimeSelection,
 } from "../../src/shared/version-resolver.js";
 
 describe("getBranchMetadata", () => {
@@ -322,6 +323,78 @@ describe("resolveRuntimeConfig", () => {
   });
 });
 
+describe("resolveRuntimeConfig fallbacks", () => {
+  const first = { id: "php83-moodle50", mountStrategy: "first" };
+  const marked = {
+    id: "php84-moodle53",
+    mountStrategy: "marked",
+    default: true,
+  };
+
+  it("returns null without runtimes", () => {
+    assert.strictEqual(resolveRuntimeConfig(null), null);
+    assert.strictEqual(resolveRuntimeConfig({ runtimes: [] }), null);
+  });
+
+  it("uses the runtime marked default, else the first one", () => {
+    assert.strictEqual(
+      resolveRuntimeConfig({ runtimes: [first, marked] }),
+      marked,
+    );
+    assert.strictEqual(resolveRuntimeConfig({ runtimes: [first] }), first);
+  });
+
+  it("resolves a bare runtimeId selection", () => {
+    const runtime = resolveRuntimeConfig(
+      { runtimes: [first] },
+      { runtimeId: "php82-moodle45" },
+    );
+    assert.strictEqual(runtime.id, "php82-moodle45");
+    assert.strictEqual(runtime.phpVersionLabel, "8.2");
+    assert.strictEqual(runtime.label, "PHP 8.2 + Moodle 4.5.x (LTS)");
+  });
+
+  it("borrows an equivalent entry written with the branch name", () => {
+    const equivalent = {
+      id: "php82-MOODLE_405_STABLE",
+      mountStrategy: "equivalent",
+    };
+    const runtime = resolveRuntimeConfig(
+      { runtimes: [first, equivalent] },
+      resolveRuntimeSelection({ php: "8.2", moodle: "4.5" }),
+    );
+    assert.strictEqual(runtime.mountStrategy, "equivalent");
+    assert.strictEqual(runtime.id, "php82-moodle45");
+  });
+});
+
+describe("shouldTraceRuntimeSelection", () => {
+  it("follows ?debug= unless it is an explicit off value", () => {
+    for (const debug of ["1", "true", "TRUE", "verbose"]) {
+      assert.strictEqual(shouldTraceRuntimeSelection({ debug }), true, debug);
+    }
+    for (const debug of ["0", "false", "Off", " no "]) {
+      assert.strictEqual(shouldTraceRuntimeSelection({ debug }), false, debug);
+    }
+  });
+
+  it("follows a runtime entry in ?profile=", () => {
+    assert.strictEqual(
+      shouldTraceRuntimeSelection({ profile: "boot, Runtime" }),
+      true,
+    );
+    assert.strictEqual(
+      shouldTraceRuntimeSelection({ profile: "runtime-selection" }),
+      true,
+    );
+    assert.strictEqual(
+      shouldTraceRuntimeSelection({ profile: "runtimes" }),
+      false,
+    );
+    assert.strictEqual(shouldTraceRuntimeSelection(), false);
+  });
+});
+
 describe("buildRuntimeId", () => {
   it("builds correct ID for stable branch", () => {
     assert.strictEqual(
@@ -375,6 +448,27 @@ describe("parseRuntimeId", () => {
     assert.strictEqual(parseRuntimeId("garbage"), null);
     assert.strictEqual(parseRuntimeId(null), null);
     assert.strictEqual(parseRuntimeId(""), null);
+    assert.strictEqual(parseRuntimeId(83), null);
+  });
+
+  it("rejects ids with extra text or unknown versions", () => {
+    for (const id of [
+      "xphp83-moodle50",
+      "php83-xmoodle50",
+      "php83-moodle50x",
+      "php83-moodle99",
+      "xphp83-cgi",
+      "php83-cgix",
+    ]) {
+      assert.strictEqual(parseRuntimeId(id), null, id);
+    }
+  });
+
+  it("accepts a branch name after the PHP part", () => {
+    assert.deepStrictEqual(parseRuntimeId("php83-MOODLE_405_STABLE"), {
+      phpVersion: "8.3",
+      moodleBranch: "MOODLE_405_STABLE",
+    });
   });
 
   it("roundtrips with buildRuntimeId", () => {

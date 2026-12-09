@@ -448,6 +448,14 @@ describe("markExternalAnchorsBlank", () => {
     );
   });
 
+  it("re-targets plain http links as well", () => {
+    const html = '<a href="http://example.org/">x</a>';
+    assert.strictEqual(
+      markExternalAnchorsBlank(html, origin),
+      '<a href="http://example.org/" target="_blank" rel="noopener noreferrer">x</a>',
+    );
+  });
+
   it("leaves same-origin links untouched", () => {
     const html =
       '<a href="https://ateeducacion.github.io/admin/index.php">Home</a>';
@@ -584,6 +592,26 @@ describe("rewriteHtmlAttributeUrl edge cases", () => {
         scope,
       ),
       "/moodle-playground/assets/x.css",
+    );
+  });
+
+  it("keeps cross-origin URLs on a root deployment too", () => {
+    // With appBasePath "/" no base-path check hides a missing origin check.
+    assert.strictEqual(
+      rewriteHtmlAttributeUrl("https://moodle.org/plugins", {
+        ...scope,
+        appBasePath: "/",
+      }),
+      "https://moodle.org/plugins",
+    );
+  });
+
+  it("keeps the scoped base itself and scopes the bare app root", () => {
+    const scoped = "/moodle-playground/playground/main/php83-moodle50";
+    assert.strictEqual(rewriteHtmlAttributeUrl(scoped, scope), scoped);
+    assert.strictEqual(
+      rewriteHtmlAttributeUrl("/moodle-playground", scope),
+      `${scoped}/`,
     );
   });
 

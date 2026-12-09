@@ -96,6 +96,15 @@ describe("buildEvent", () => {
     assert.ok(exception.stacktrace.frames.length > 0);
   });
 
+  it("stamps the event in seconds and omits empty optional fields", (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_700_000_000_500 });
+    const event = buildEvent({ message: "hi", tags: {}, extra: {} });
+    assert.strictEqual(event.timestamp, 1_700_000_000.5);
+    for (const key of ["release", "tags", "extra"]) {
+      assert.ok(!(key in event), key);
+    }
+  });
+
   it("builds a message event with the given level", () => {
     const event = buildEvent({ message: "hello", level: "warning" });
     assert.strictEqual(event.level, "warning");
