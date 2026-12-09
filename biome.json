@@ -25,6 +25,6 @@
     }
   },
   "files": {
-    "includes": ["src/**", "tests/**", "scripts/**"]
+    "includes": ["src/**", "tests/**", "scripts/**", "!!**/.stryker-tmp"]
   }
 }
