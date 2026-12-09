@@ -115,7 +115,8 @@ coverage: build-version
 		node --test tests/**/*.test.js
 
 # Mutation testing (StrykerJS, ADR-0053): incremental, scoped in
-# stryker.config.json (src/shared, src/blueprint, persistence/recovery runtime). Report in reports/mutation/index.html.
+# stryker.config.json (src/shared, src/blueprint, persistence/recovery runtime,
+# sw.js, php-worker.js). Report in reports/mutation/index.html.
 test-mutation: build-version
 	npx stryker run
 

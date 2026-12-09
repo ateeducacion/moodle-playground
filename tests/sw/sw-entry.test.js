@@ -251,6 +251,10 @@ describe("sw.js messages", () => {
 
   it("clears the scoped static cache on request", async () => {
     await caches.open(SCOPED_CACHE);
+    listeners.message({ data: { kind: "something-else" } });
+    listeners.message({ data: null });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(cacheStore.has(SCOPED_CACHE), true);
     listeners.message({ data: { kind: "clear-scoped-static-cache" } });
     await new Promise((r) => setTimeout(r, 0));
     assert.equal(cacheStore.has(SCOPED_CACHE), false);
@@ -527,6 +531,23 @@ describe("sw.js fetch routing", () => {
     assert.equal(await json.response.text(), '{"a":"/x"}');
   });
 
+  it("does not rewrite attribute-like text in non-HTML bodies", async () => {
+    const script = "el.innerHTML = '<img src=\"/pix/x.png\">';";
+    answerPhp("sJ", {
+      kind: "http-response",
+      response: {
+        body: script,
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "application/javascript" },
+      },
+    });
+    const { response } = await dispatchFetch(
+      makeRequest(`${BASE}/playground/sJ/rJ/lib/javascript.php/x.js`),
+    );
+    assert.equal(await response.text(), script);
+  });
+
   it("buffers POST bodies and forwards them to PHP", async () => {
     answerPhp("sC", htmlReply("ok"));
     const { response } = await dispatchFetch(
@@ -598,6 +619,29 @@ describe("sw.js fetch routing", () => {
       bridge("sF").posted[0].request.url,
       `${ORIGIN}/lib/ajax/service.php?info=x`,
     );
+  });
+
+  it("keeps static paths and cross-origin referrers out of a scope", async () => {
+    answerPhp("sR", htmlReply("php"));
+    // A static host path stays on the network even from a scoped page.
+    const asset = await dispatchFetch(
+      makeRequest(
+        `${BASE}/index.html`,
+        { method: "POST", body: "x" },
+        { referrer: `${BASE}/playground/sR/rR/my/` },
+      ),
+    );
+    assert.equal(await asset.response.text(), "network");
+    // A scoped-looking referrer on another origin must not pick the scope.
+    const foreign = await dispatchFetch(
+      makeRequest(
+        `${BASE}/lib/ajax/service.php`,
+        {},
+        { referrer: "https://other.test/moodle-playground/playground/sR/rR/" },
+      ),
+    );
+    assert.equal(await foreign.response.text(), "network");
+    assert.equal(bridge("sR")?.posted.length ?? 0, 0);
   });
 
   it("redirects unscoped navigations into the client's scope", async () => {

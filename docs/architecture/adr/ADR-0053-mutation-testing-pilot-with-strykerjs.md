@@ -107,9 +107,9 @@ We will pilot StrykerJS with the `tap` runner (`@stryker-mutator/core` and
 `@stryker-mutator/tap-runner` as dev dependencies), configured in `stryker.config.json`
 to mutate `src/shared/**` and `src/blueprint/**`, and the runtime modules that guard
 the persistence and recovery invariants (`fs-persistence.js`, `crash-recovery.js`,
-`php-compat.js`, `config-template.js`, `manifest.js`). The scope grows a few files at a
-time; `bootstrap.js`, `sw.js`, `php-worker.js` and the DOM-heavy shell/remote code are
-not in it yet. It runs by hand through
+`php-compat.js`, `config-template.js`, `manifest.js`) and the two request entry points,
+`sw.js` and `php-worker.js`. The scope grows a few files at a time; `bootstrap.js` and
+the DOM-heavy shell/remote code are not in it yet. It runs by hand through
 `make test-mutation` / `npm run test:mutation`, in incremental mode, with no score
 threshold (`thresholds.break: null`). It is not part of CI.
 
@@ -162,6 +162,11 @@ that leads to new assertions or fixes. Revisit when:
   `manifest.js` 87.5 %. Its survivors showed that nothing checked the anchoring of
   the `phpConstants` name check (the only thing keeping a blueprint from writing PHP
   into `config.php`) or that restored crash snapshots recreate parent directories.
+- Adding `sw.js` and `php-worker.js` (1,188 mutants, about 2 minutes incrementally)
+  scored 79.3 % and 59.6 %. Much of `php-worker.js` is shell trace text and branches
+  that are equivalent in practice; the real gaps were the escaping of PHP output in
+  the worker error page and, in `sw.js`, routing of static paths and cross-origin
+  referrers, non-HTML bodies, and which messages may clear the scoped cache.
 
 ## References
 

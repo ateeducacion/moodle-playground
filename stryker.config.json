@@ -13,7 +13,9 @@
     "src/runtime/crash-recovery.js",
     "src/runtime/php-compat.js",
     "src/runtime/config-template.js",
-    "src/runtime/manifest.js"
+    "src/runtime/manifest.js",
+    "sw.js",
+    "php-worker.js"
   ],
   "ignorePatterns": [
     "/.claude",
