@@ -12,7 +12,7 @@
   </a>
 </p>
 
-[Live demo](https://moodle-playground.com/) · [Documentation](https://moodle-playground.com/docs/) · [Blueprints](https://moodle-playground.com/docs/blueprints/reference/)
+[Live demo](https://moodle-playground.com/) · [Documentation](https://ateeducacion.github.io/moodle-playground/docs/) · [Blueprints](https://ateeducacion.github.io/moodle-playground/docs/blueprints/reference/)
 
 > Run a full Moodle site in the browser — no server required.
 
