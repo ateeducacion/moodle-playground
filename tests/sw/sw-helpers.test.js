@@ -35,6 +35,15 @@ describe("decodeHtmlAttributeEntities", () => {
 
   it("decodes &lt; and &gt;, but only once", () => {
     assert.strictEqual(decodeHtmlAttributeEntities("&lt;b&gt;"), "<b>");
+    assert.strictEqual(
+      decodeHtmlAttributeEntities("&#38;lt;&#x26;#62;"),
+      "&lt;&#62;",
+    );
+    assert.strictEqual(decodeHtmlAttributeEntities("&#X10FFFF;"), "\u{10ffff}");
+    assert.strictEqual(
+      decodeHtmlAttributeEntities("&#x110000;&#1114112;&amp;"),
+      "&#x110000;&#1114112;&",
+    );
     assert.strictEqual(decodeHtmlAttributeEntities("&amp;lt;"), "&lt;");
   });
 
