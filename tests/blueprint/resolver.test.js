@@ -30,7 +30,11 @@ describe("resolver: parseBlueprint integration", () => {
 describe("resolver: context constants (REPO/REF) from URL", () => {
   // A committed blueprint authored with defaults that should be overridable.
   const authored = JSON.stringify({
-    constants: { REPO: "ateeducacion/mod_exelearning", REF: "main" },
+    constants: {
+      REPO: "ateeducacion/mod_exelearning",
+      REF: "main",
+      PLUGIN: "mod_exelearning",
+    },
     steps: [{ step: "login", username: "admin" }],
   });
   const inlineHref = (qs) =>
@@ -43,6 +47,8 @@ describe("resolver: context constants (REPO/REF) from URL", () => {
     assert.equal(bp.constants.OWNER, "fork-owner");
     assert.equal(bp.constants.REF, "feat/x");
     assert.equal(bp.constants.BRANCH, "feat/x");
+    // Authored constants the URL does not set are kept.
+    assert.equal(bp.constants.PLUGIN, "mod_exelearning");
   });
 
   it("derives REPO/REF from a github-proxy ?blueprint-url= (slash-safe ref)", async () => {

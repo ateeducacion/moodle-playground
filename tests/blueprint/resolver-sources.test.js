@@ -41,13 +41,21 @@ describe("resolveBlueprint source precedence", () => {
 
   it("falls back from a broken ?blueprint= to ?blueprint-url= and persists the result", async () => {
     routes.set("https://pg.test/bp.json", () => json(VALID));
+    const messages = [];
     const result = await resolveBlueprint({
       scopeId: "s1",
       location: {
         href: "https://pg.test/?blueprint=%7Bnot-json&blueprint-url=bp.json",
       },
+      log: (message, isError) => messages.push([message, isError]),
     });
     assert.equal(result.steps[0].step, "login");
+    assert.equal(messages.length, 1);
+    assert.match(
+      messages[0][0],
+      /^The blueprint in the URL could not be used: .+ Booting the default blueprint instead\.$/u,
+    );
+    assert.equal(messages[0][1], true);
     assert.deepEqual(requested, [
       { url: "https://pg.test/bp.json", cache: "no-store" },
     ]);
@@ -145,15 +153,45 @@ describe("resolveBlueprint source precedence", () => {
     routes.set("https://pg.test/missing.json", () => json({}, 404));
     routes.set("https://pg.test/invalid.json", () => json({ steps: "nope" }));
     routes.set("https://pg.test/default.json", () => json(VALID));
+    const messages = [];
     for (const bad of ["missing.json", "invalid.json"]) {
       const result = await resolveBlueprint({
         scopeId: "s",
         location: { href: `https://pg.test/?blueprint-url=${bad}` },
         defaultBlueprintUrl: "default.json",
+        log: (message) => messages.push(message),
       });
       assert.deepEqual(result.steps, VALID.steps);
     }
     assert.equal(requested.at(-1).url, "https://pg.test/default.json");
+    assert.match(
+      messages[0],
+      /^\?blueprint-url=missing\.json could not be used: HTTP 404 /u,
+    );
+    assert.match(messages[1], /could not be used: Invalid blueprint: /u);
+  });
+
+  it("logs the When/Then steps a .feature cannot provision", async () => {
+    routes.set(
+      "https://pg.test/repro.feature",
+      () =>
+        new Response(
+          'Feature: F\n  Scenario: A\n    Given I log in as "admin"\n    When I follow "Home"\n    Then I should see "Hi"\n',
+        ),
+    );
+    const messages = [];
+    const result = await resolveBlueprint({
+      scopeId: "s1",
+      location: { href: "https://pg.test/?blueprint-url=repro.feature" },
+      log: (message, isError) => messages.push([message, isError]),
+    });
+    assert.deepEqual(result, VALID);
+    assert.deepEqual(messages, [
+      [
+        'Not provisioned (When/Then steps of the scenario): I follow "Home" | I should see "Hi"',
+        undefined,
+      ],
+    ]);
   });
 
   it("returns an invalid default blueprint as-is (warn only)", async () => {
