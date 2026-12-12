@@ -4,6 +4,7 @@ import {
   escapePhp,
   phpAddModule,
   phpCreateCategory,
+  phpCreateCohorts,
   phpCreateCourse,
   phpCreateRoles,
   phpCreateUser,
@@ -134,8 +135,10 @@ describe("PHP helpers: createUser", () => {
 
   it("sets default values for optional fields", () => {
     const script = phpCreateUser({ username: "test" });
-    assert.ok(script.includes("password")); // default password
-    assert.ok(script.includes("test@example.com")); // default email
+    assert.ok(script.includes("$u0->password = 'password';"));
+    assert.ok(script.includes("$u0->email = 'test@example.com';"));
+    assert.ok(script.includes("$u0->firstname = 'test';"));
+    assert.ok(script.includes("$u0->lastname = 'User';"));
   });
 });
 
@@ -198,6 +201,18 @@ describe("PHP helpers: enrolUser", () => {
     assert.ok(script.includes("enrol_try_internal_enrol"));
     assert.ok(script.includes("student1"));
     assert.ok(script.includes("PHYS101"));
+  });
+
+  it("enrols as student unless a role is given", () => {
+    const byDefault = phpEnrolUser({ username: "u", course: "c" });
+    assert.ok(byDefault.includes("['shortname' => 'student']"));
+    const teacher = phpEnrolUser({
+      username: "u",
+      course: "c",
+      role: "editingteacher",
+    });
+    assert.ok(teacher.includes("['shortname' => 'editingteacher']"));
+    assert.ok(!teacher.includes("'student'"));
   });
 });
 
@@ -275,6 +290,21 @@ describe("PHP helpers: setAdminAccount", () => {
   it("returns no-op when no fields provided", () => {
     const script = phpSetAdminAccount({});
     assert.ok(script.includes("'changed' => false"));
+  });
+
+  it("updates only the profile fields provided", () => {
+    const script = phpSetAdminAccount({
+      email: "a@b.c",
+      firstname: "Ana",
+      lastname: "Ruiz",
+    });
+    assert.ok(script.includes("$admin->email = 'a@b.c';"));
+    assert.ok(script.includes("$admin->firstname = 'Ana';"));
+    assert.ok(script.includes("$admin->lastname = 'Ruiz';"));
+    assert.ok(!script.includes("hash_internal_user_password"));
+    const emailOnly = phpSetAdminAccount({ email: "a@b.c" });
+    assert.ok(!emailOnly.includes("$admin->firstname"));
+    assert.ok(!emailOnly.includes("$admin->lastname"));
   });
 });
 
@@ -663,5 +693,80 @@ describe("phpAddModule folder and phpCreateRoles extras", () => {
     ]);
     assert.match(code, /reset_role_capabilities\(\$roleid\);/);
     assert.match(code, /set_role_contextlevels\(\$roleid, \[50, 70\]\);/);
+  });
+});
+
+describe("phpCreateRoles permissions and relationships", () => {
+  it("maps permission names to Moodle CAP_* values and skips unknown ones", () => {
+    const code = phpCreateRoles([
+      {
+        shortname: "r1",
+        capabilities: {
+          "moodle/a:x": "allow",
+          "moodle/b:x": "Prevent",
+          "moodle/c:x": "prohibit",
+          "moodle/d:x": "inherit",
+          "moodle/e:x": "bogus",
+        },
+      },
+    ]);
+    const assigned = (cap, perm) =>
+      code.includes(`assign_capability('${cap}', ${perm}, $roleid,`);
+    assert.ok(assigned("moodle/a:x", 1));
+    assert.ok(assigned("moodle/b:x", -1));
+    assert.ok(assigned("moodle/c:x", -1000));
+    assert.ok(assigned("moodle/d:x", 0));
+    assert.ok(!code.includes("moodle/e:x"));
+  });
+
+  it("only resets, sets context levels or grants relationships when asked", () => {
+    const code = phpCreateRoles([
+      { shortname: "r1", archetype: "teacher", contextlevels: [] },
+      { shortname: "r2", resetToArchetype: true },
+    ]);
+    assert.ok(!code.includes("reset_role_capabilities"));
+    assert.ok(!code.includes("set_role_contextlevels"));
+    assert.ok(!code.includes("assign_capability("));
+    assert.ok(!code.includes("$tid = "));
+    // name defaults to the shortname
+    assert.ok(code.includes("create_role('r1', $shortname, '', 'teacher')"));
+  });
+
+  it("grants assign, override, switch and view relationships by shortname", () => {
+    const code = phpCreateRoles([
+      {
+        shortname: "r1",
+        allowAssign: ["student"],
+        allowOverride: ["teacher"],
+        allowSwitch: ["guest"],
+        allowView: ["manager"],
+      },
+    ]);
+    for (const [target, helper] of [
+      ["student", "core_role_set_assign_allowed"],
+      ["teacher", "core_role_set_override_allowed"],
+      ["guest", "core_role_set_switch_allowed"],
+      ["manager", "core_role_set_view_allowed"],
+    ]) {
+      assert.ok(
+        code.includes(
+          `$tid = $DB->get_field('role', 'id', ['shortname' => '${target}']); if ($tid) { ${helper}($roleid, (int)$tid); }`,
+        ),
+        helper,
+      );
+    }
+  });
+});
+
+describe("phpCreateCohorts visibility", () => {
+  it("creates visible cohorts unless visible is false", () => {
+    assert.ok(
+      phpCreateCohorts([{ name: "A" }]).includes("$existing->visible = 1;"),
+    );
+    assert.ok(
+      phpCreateCohorts([{ name: "A", visible: false }]).includes(
+        "$existing->visible = 0;",
+      ),
+    );
   });
 });

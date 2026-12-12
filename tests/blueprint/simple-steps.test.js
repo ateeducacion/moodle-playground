@@ -69,6 +69,24 @@ describe("checkPhpResult", () => {
     checkPhpResult({ text: '{"ok":true}', errors: "Notice" }, "demo");
     checkPhpResult(undefined, "demo");
   });
+
+  it("warns about PHP errors with the step name, and only when there are some", (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    checkPhpResult({ text: '{"ok":true}' }, "demo");
+    assert.equal(warn.mock.callCount(), 0);
+    checkPhpResult({ text: '{"ok":true}', errors: "Notice: x" }, "demo");
+    assert.deepEqual(warn.mock.calls[0].arguments, [
+      "[blueprint] demo PHP errors:",
+      "Notice: x",
+    ]);
+  });
+
+  it("keeps the first 500 characters of a failed output", () => {
+    const text = `{"ok":false}${"x".repeat(600)}`;
+    assert.throws(() => checkPhpResult({ text }, "demo"), {
+      message: `demo: PHP returned failure: ${text.slice(0, 500)}`,
+    });
+  });
 });
 
 describe("Moodle data steps", () => {
