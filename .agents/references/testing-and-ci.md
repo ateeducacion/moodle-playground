@@ -67,7 +67,8 @@ panels, settings) work in all browsers without the runtime.
 ### Mutation testing (StrykerJS)
 
 `make test-mutation` mutates `src/shared/**`, `src/blueprint/**` and the persistence and
-recovery modules of `src/runtime/` (list in `stryker.config.json`) and reruns the unit
+recovery modules of `src/runtime/`, `sw.js` and `php-worker.js` (list in
+`stryker.config.json`) and reruns the unit
 tests that cover each change ([ADR-0053](../../docs/architecture/adr/ADR-0053-mutation-testing-pilot-with-strykerjs.md)).
 A surviving mutant is code the tests execute but never check. It is slow and not part
 of CI: run it by hand after changing those modules. Runs are incremental (only changed

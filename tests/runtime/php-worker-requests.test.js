@@ -318,6 +318,13 @@ describe("php-worker request bridge", () => {
     state.errorLog = "   ";
     const noLog = await send("/broken.php");
     assert.doesNotMatch(noLog.text, /PHP error_log/);
+    // The error page is HTML: PHP output must be escaped, not dropped.
+    state.errorLog = new TextEncoder().encode(`<script>a&b"c'</script>`);
+    const markup = await send("/broken.php");
+    assert.match(
+      markup.text,
+      /&lt;script&gt;a&amp;b&quot;c&#39;&lt;\/script&gt;/,
+    );
     state.errorLog = new Error("EACCES");
     const unreadable = await send("/broken.php");
     assert.equal(unreadable.status, 500);
