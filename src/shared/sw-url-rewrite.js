@@ -125,26 +125,32 @@ export function buildScopedCacheKey(origin, scopeId, runtimeId, requestPath) {
   return new URL(`${scopedPath}${searchPart}`, origin).toString();
 }
 
+const NAMED_HTML_ENTITIES = {
+  amp: "&",
+  quot: '"',
+  lt: "<",
+  gt: ">",
+  apos: "'",
+  sol: "/",
+  colon: ":",
+};
+
 export function decodeHtmlAttributeEntities(value) {
-  return (
-    value
-      .replace(/&#x([0-9a-f]+);/giu, (_, hex) =>
-        String.fromCodePoint(Number.parseInt(hex, 16)),
-      )
-      .replace(/&#([0-9]+);/gu, (_, dec) =>
-        String.fromCodePoint(Number.parseInt(dec, 10)),
-      )
-      .replaceAll("&quot;", '"')
-      .replaceAll("&#39;", "'")
-      .replaceAll("&apos;", "'")
-      .replaceAll("&sol;", "/")
-      .replaceAll("&colon;", ":")
-      // Everything htmlspecialchars() emits must decode: rewriteHtmlDocument
-      // re-encodes the result, so a skipped &lt; would come back as &amp;lt;.
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&amp;", "&")
-  );
+  // Decode every entity in a single left-to-right pass. Doing it in one pass
+  // (rather than chained .replace/.replaceAll calls) prevents double-unescaping:
+  // a "&" produced by decoding one entity must not be reinterpreted as the
+  // start of another entity in a later pass.
+  return value.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu, (match, body) => {
+    const lower = body.toLowerCase();
+    if (lower.startsWith("#")) {
+      const hex = lower.startsWith("#x");
+      const point = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return point <= 0x10ffff ? String.fromCodePoint(point) : match;
+    }
+    return Object.hasOwn(NAMED_HTML_ENTITIES, body)
+      ? NAMED_HTML_ENTITIES[body]
+      : match;
+  });
 }
 
 export function rewriteHtmlAttributeUrl(rawValue, scope) {
