@@ -47,6 +47,7 @@ commits `vendor/`. See [local development](docs/local-development.md) for setup.
 | Prepare and serve | `make up` |
 | Run patched native Moodle | `make up-local` |
 | Unit tests | `make test` or `npm run test:blueprint` |
+| Mutation tests (incremental, slow) | `make test-mutation` |
 | Browser tests | `make test-e2e` |
 | Browser-specific tests | `make test-e2e-chrome` / `make test-e2e-firefox` |
 | Lint / format | `make lint` / `make format` |

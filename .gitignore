@@ -18,3 +18,7 @@ playwright-artifacts/
 .omc/
 .claude/projects/
 coverage/
+
+# Mutation testing (StrykerJS): reports and sandboxes
+reports/
+.stryker-tmp/
