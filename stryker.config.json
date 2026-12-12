@@ -8,7 +8,12 @@
   },
   "mutate": [
     "src/shared/**/*.js",
-    "src/blueprint/**/*.js"
+    "src/blueprint/**/*.js",
+    "src/runtime/fs-persistence.js",
+    "src/runtime/crash-recovery.js",
+    "src/runtime/php-compat.js",
+    "src/runtime/config-template.js",
+    "src/runtime/manifest.js"
   ],
   "ignorePatterns": [
     "/.claude",

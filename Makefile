@@ -114,8 +114,8 @@ coverage: build-version
 		--reporter=lcovonly --reporter=text-summary --report-dir=coverage \
 		node --test tests/**/*.test.js
 
-# Mutation testing (StrykerJS, ADR-0053): incremental, scoped to src/shared and
-# src/blueprint in stryker.config.json. Report in reports/mutation/index.html.
+# Mutation testing (StrykerJS, ADR-0053): incremental, scoped in
+# stryker.config.json (src/shared, src/blueprint, persistence/recovery runtime). Report in reports/mutation/index.html.
 test-mutation: build-version
 	npx stryker run
 

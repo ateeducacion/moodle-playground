@@ -47,6 +47,19 @@ describe("createMoodleConfigPhp phpConstants", () => {
       assert.equal(createMoodleConfigPhp({ ...base, phpConstants }), plain);
     }
   });
+
+  it("rejects names that only start like a constant (no PHP injection)", () => {
+    // The name is interpolated into define('NAME', ...); only the full-name
+    // match keeps a blueprint from writing code into config.php.
+    const plain = createMoodleConfigPhp(base);
+    for (const name of ["FOO'); phpinfo(); //", "FOO BAR", "FOO\nBAR"]) {
+      assert.equal(
+        createMoodleConfigPhp({ ...base, phpConstants: { [name]: 1 } }),
+        plain,
+        name,
+      );
+    }
+  });
 });
 
 describe("createMoodleConfigPhp debug display and paths", () => {

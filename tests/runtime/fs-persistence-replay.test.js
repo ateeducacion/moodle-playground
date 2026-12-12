@@ -253,6 +253,24 @@ describe("flushPendingOps edge cases", () => {
     assert.equal(pendingOps.length, 1);
   });
 
+  it("flushes a batch that fills maxBytes exactly and refuses one byte more", async () => {
+    const run = (maxBytes) =>
+      flushPendingOps({
+        rawPhp: { readFileAsBuffer: () => new Uint8Array(1) },
+        pendingOps: [
+          { operation: "WRITE", path: "/persist/f", nodeType: "file" },
+        ],
+        loadPersistedOps: async () => [],
+        replacePersistedOps: async () => {},
+        maxBytes,
+        getFileSize: () => 100,
+      });
+    assert.equal((await run(100)).ok, true);
+    const refused = await run(99);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.reason, "size-limit");
+  });
+
   it("counts only WRITE payload bytes and treats unknown sizes as zero", async () => {
     let persisted;
     const result = await flushPendingOps({
@@ -287,6 +305,24 @@ describe("operationTouchesPathPrefix", () => {
     );
     assert.equal(
       operationTouchesPathPrefix({ path: "/persist/" }, "/persist/"),
+      true,
+    );
+  });
+
+  it("matches the prefix directory itself but not a sibling with the same start", () => {
+    assert.equal(
+      operationTouchesPathPrefix({ path: "/persist" }, "/persist/"),
+      true,
+    );
+    assert.equal(
+      operationTouchesPathPrefix({ path: "/persistent/x" }, "/persist"),
+      false,
+    );
+    assert.equal(
+      operationTouchesPathPrefix(
+        { operation: "RENAME", path: "/tmp/a", toPath: "/persist/b" },
+        "/persist",
+      ),
       true,
     );
   });
