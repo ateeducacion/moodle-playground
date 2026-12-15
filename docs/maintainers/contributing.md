@@ -173,7 +173,7 @@ Significant technical decisions must be recorded as
 specialist agent skills under `.agents/skills/`. Consult it for domain-deep conventions,
 checklists, and known pitfalls before working in an unfamiliar area.
 
-Third-party skills (for example Cloudflare's `security-audit`) are vendored into that same
+Third-party skills are vendored into that same
 directory with the GitHub CLI (`gh skill add`) and refreshed by the `update-agent-skills`
 workflow, which runs `gh skill update --all` weekly and opens a pull request when upstream
 changed. Claude Code discovers every skill through the symlinks under `.claude/skills/`.

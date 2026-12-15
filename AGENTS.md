@@ -117,7 +117,6 @@ not every checklist to every edit.
 | Node unit tests | [unit-testing](.agents/skills/unit-testing/SKILL.md) |
 | Authoring or debugging `tests/e2e/` | [e2e-playwright](.agents/skills/e2e-playwright/SKILL.md) |
 | Driving a browser from the terminal | [playwright-cli](.agents/skills/playwright-cli/SKILL.md) |
-| Application vulnerability audits | [security-audit](.agents/skills/security-audit/SKILL.md) |
 | Writing/reviewing `.github/workflows/*.yml` | [github-actions-hardening](.agents/skills/github-actions-hardening/SKILL.md) |
 
 Check [upstream projects](.agents/references/upstream-projects.md) before inventing
@@ -133,11 +132,9 @@ those directories. Keep one copy. `gh skills` is an alias of `gh skill`.
 ```bash
 gh skill list --scope project
 gh skill update --dir .agents/skills --dry-run
-gh skill add cloudflare/security-audit-skill security-audit --agent github-copilot
-ln -s ../../.agents/skills/security-audit .claude/skills/security-audit
 ```
 
-- `security-audit`, `github-actions-hardening`, and `playwright-cli` are vendored.
+- `github-actions-hardening` and `playwright-cli` are vendored.
   Keep them verbatim, including `metadata.github-*` provenance. Fix upstream and
   reinstall instead of editing the local copy. The domain skills stay local. The four technical
   skills are maintained here as the shared source for sibling playgrounds.
