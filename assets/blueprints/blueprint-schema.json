@@ -59,6 +59,11 @@
           "enum": [0, 1],
           "default": 0,
           "description": "Whether to display debug messages on page (1) or only log them (0)."
+        },
+        "cron": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run Moodle scheduled and ad hoc tasks in the browser while the tab is visible and idle. The cron URL parameter overrides it."
         }
       },
       "additionalProperties": true

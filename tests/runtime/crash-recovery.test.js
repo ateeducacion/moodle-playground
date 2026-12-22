@@ -37,6 +37,21 @@ describe("isFatalWasmError", () => {
     assert.strictEqual(isFatalWasmError(error), true);
   });
 
+  it("detects a stack overflow, but not one quoted in PHP output", () => {
+    for (const message of [
+      "Maximum call stack size exceeded",
+      "too much recursion",
+    ]) {
+      assert.strictEqual(isFatalWasmError(new RangeError(message)), true);
+      assert.strictEqual(
+        isFatalWasmError(
+          new Error(`PHP.run() failed with exit code 255.\n${message}`),
+        ),
+        false,
+      );
+    }
+  });
+
   it("detects 'No file descriptors available'", () => {
     const error = new Error(
       "Failed to open stream: No file descriptors available",

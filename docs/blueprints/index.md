@@ -140,7 +140,7 @@ Most blueprints only need `steps`. The other fields are optional:
 | `steps` | The ordered list of steps to run. Required unless the blueprint uses the [declarative shorthand](#declarative-shorthand). |
 | `plugins`, `config`, `categories`, `users`, `courses` | [Declarative shorthand](#declarative-shorthand), expanded into steps that run before `steps`. |
 | `constants` | Map of `{{KEY}}` values substituted everywhere before steps run. |
-| `runtime` | `debug` / `debugdisplay` written to the config at boot. |
+| `runtime` | `debug` / `debugdisplay` written to the config at boot, and `cron` to run scheduled tasks in the browser. |
 | `landingPage` | Path to open after boot (leading slash). |
 | `preferredVersions` | Preferred `php` / `moodle` — see [Runtime and versions](runtime.md). |
 | `$schema` | Informational; points at `blueprint-schema.json`. |

@@ -46,6 +46,7 @@ describe("resolveRemoteUrl", () => {
         debug: "true",
         profile: "runtime",
         opcache: "1",
+        cron: "1",
       });
 
       assert.strictEqual(url.pathname, "/moodle-playground/remote.html");
@@ -68,6 +69,7 @@ describe("resolveRemoteUrl", () => {
       assert.strictEqual(url.searchParams.get("debug"), "true");
       assert.strictEqual(url.searchParams.get("profile"), "runtime");
       assert.strictEqual(url.searchParams.get("opcache"), "1");
+      assert.strictEqual(url.searchParams.get("cron"), "1");
     } finally {
       globalThis.window = originalWindow;
     }

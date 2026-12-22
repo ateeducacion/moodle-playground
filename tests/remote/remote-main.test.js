@@ -397,6 +397,7 @@ describe("remote host boot", () => {
         debug: "true",
         profile: "boot",
         opcache: "0",
+        cron: "1",
       },
     });
     await harness.boot();
@@ -438,6 +439,7 @@ describe("remote host boot", () => {
     assert.deepEqual(configure.blueprint, DEFAULT_BLUEPRINT);
     assert.equal(configure.runtimeParams.forceCleanBoot, false);
     assert.equal(configure.runtimeParams.instanceId, "inst-1");
+    assert.equal(configure.runtimeParams.cron, "1");
 
     const traces = harness
       .shellMessages()

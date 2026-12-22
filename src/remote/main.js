@@ -630,6 +630,7 @@ async function bootstrapRemote() {
   const debug = url.searchParams.get("debug") || null;
   const profile = url.searchParams.get("profile") || null;
   const opcache = url.searchParams.get("opcache") || null;
+  const cron = url.searchParams.get("cron") || null;
   activePath = requestedPath;
   const config = await loadPlaygroundConfig();
   let blueprint = loadBlueprint(scopeId);
@@ -787,9 +788,18 @@ async function bootstrapRemote() {
       debug,
       profile,
       opcache,
+      cron,
       forceCleanBoot: cleanBoot,
     },
   });
+  // The worker cannot see tab visibility, and cron only runs in a visible tab.
+  const postVisibility = () =>
+    phpWorker?.postMessage({
+      kind: "page-visibility",
+      visible: document.visibilityState !== "hidden",
+    });
+  document.addEventListener("visibilitychange", postVisibility);
+  if (document.visibilityState === "hidden") postVisibility();
   const workerReadyMessage = await workerReadyPromise;
   // Errors before readiness fail the boot inside waitForPhpWorkerReady().
   phpWorker.addEventListener("error", (event) => {

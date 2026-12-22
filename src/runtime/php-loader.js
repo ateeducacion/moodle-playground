@@ -3,6 +3,7 @@ import {
   PHP,
   setPhpIniEntries,
 } from "@php-wasm/universal";
+import { createSpawnHandler } from "@php-wasm/util";
 import {
   certificateToPEM,
   generateCertificate,
@@ -107,6 +108,17 @@ function writeOpcacheBlacklist(php, FS) {
   php.writeFile(OPCACHE_BLACKLIST_PATH, OPCACHE_BLACKLIST);
 }
 
+// There are no processes to start. Without a handler, exec(), system() and
+// popen() never return in php-wasm and block every later request. Exit code 127
+// is what a shell answers when a command does not exist (exec() reports it as 1),
+// so callers use their normal error handling. See ADR-0054.
+const rejectCommand = createSpawnHandler(async (_command, processApi) => {
+  // PHP needs a tick to attach to the pipes before the process ends.
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  processApi.stderr("Processes are not available in the playground.\n");
+  processApi.exit(127);
+});
+
 export const __testing = {
   buildPhpIniEntries,
   getTcpOverFetchOptions,
@@ -164,6 +176,7 @@ export function createPhpRuntime(
         },
       });
       const php = new PHP(runtimeId);
+      await php.setSpawnHandler(rejectCommand);
       if (opcache) {
         // Must precede the first request: PHP reads the SAPI name once at
         // startup. php-wasm re-applies it on runtime hot-swap. See ADR-0039.

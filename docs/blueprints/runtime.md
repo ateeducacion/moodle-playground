@@ -62,7 +62,9 @@ The two runtimes are complementary. Pick one per task:
 !!! warning "Browser state is ephemeral"
     The browser runtime keeps everything in memory. State is lost when the tab
     closes; it is not a place to store real data. Use the Docker runtime when you
-    need persistence, cron, or outbound services.
+    need persistence, unattended cron, or outbound services. The browser runtime can
+    run cron only while the tab is open and visible (`?cron=1` or
+    `"runtime": { "cron": true }`).
 
 ## Write portable blueprints
 

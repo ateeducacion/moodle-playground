@@ -26,6 +26,7 @@
  */
 
 const FILEDIR_PATH = "/persist/moodledata/filedir";
+const SESSIONS_PATH = "/persist/moodledata/sessions";
 const DEFAULT_MAX_CRASH_FILEDIR_BYTES = 16 * 1024 * 1024;
 
 /**
@@ -68,6 +69,9 @@ export function isFatalWasmError(error) {
   return (
     message.includes("memory access out of bounds") ||
     message.includes("table index is out of bounds") ||
+    // Stack overflow (Chromium/Safari, Firefox). Anchored: a failed PHP run
+    // quotes the page output in its message.
+    /^(Maximum call stack size exceeded|too much recursion)/u.test(message) ||
     message.includes("null function or function signature mismatch") ||
     // Match "unreachable" as a WASM trap keyword
     /\bunreachable\b/u.test(message) ||
@@ -159,6 +163,7 @@ export function createSnapshotManager({
   let savedDbSnapshot = null;
   let savedPluginFiles = null;
   let savedFiledirFiles = null;
+  let savedSession = null;
   /** Paths of plugin directories installed during this session. */
   const installedPluginDirs = new Set();
 
@@ -166,6 +171,7 @@ export function createSnapshotManager({
     savedDbSnapshot = null;
     savedPluginFiles = null;
     savedFiledirFiles = null;
+    savedSession = null;
   }
 
   /**
@@ -511,6 +517,35 @@ export function createSnapshotManager({
       }
 
       return { restored, pluginsRestored, restoredPluginDirs };
+    },
+
+    /**
+     * Keep the browser session (cookie jar and PHP session files) as well. Call
+     * it after hydrate(), and only when the crashed request did not own that
+     * session, so its file cannot be half-written.
+     *
+     * @param {object} php - The php-compat wrapper of the crashed runtime.
+     */
+    saveSession(php) {
+      savedSession = {
+        cookies: php.exportCookies(),
+        files: collectFiles(php._php, SESSIONS_PATH),
+      };
+    },
+
+    /**
+     * Put the saved session in place of the one bootstrap created.
+     *
+     * @param {object} php - The php-compat wrapper of the new runtime.
+     */
+    restoreSession(php) {
+      restoreFiles(php._php, savedSession.files);
+      php.importCookies(savedSession.cookies);
+      savedSession = null;
+    },
+
+    get hasSavedSession() {
+      return savedSession !== null;
     },
 
     /** Whether there is a saved snapshot waiting to be restored. */
