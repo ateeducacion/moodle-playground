@@ -7,7 +7,7 @@ when investigating bugs, understanding API surfaces, or looking for implementati
 
 - **Repository**: https://github.com/WordPress/wordpress-playground
 - **What it provides**: The PHP WebAssembly runtime (`@php-wasm/web`, `@php-wasm/universal`)
-  that powers the PHP execution layer. This includes the WASM-compiled PHP 8.3 binary,
+  that powers the PHP execution layer. This includes the WASM-compiled PHP 8.1–8.5 binaries,
   the `PHP` class API (`php.run()`, `php.writeFile()`, `php.readFileAsBuffer()`,
   `php.mkdir()`, `php.isDir()`, `setPhpIniEntries()`, etc.), and the web worker
   infrastructure for running PHP in the browser.
@@ -39,9 +39,8 @@ when investigating bugs, understanding API surfaces, or looking for implementati
   - Finding patterns that were proven in Omeka S before being adapted for Moodle
   - Debugging service worker or iframe communication issues — the pattern originated there
 - **Key differences from Moodle Playground**:
-  - Omeka S uses MySQL via PGlite; Moodle uses SQLite (deprecated PDO driver)
+  - Both use SQLite in MEMFS; Moodle needs an experimental PDO driver patch
   - Omeka S has a simpler install flow; Moodle requires a pre-built install snapshot
-  - Moodle Playground adds blueprints, crash recovery, and plugin installation support
   - Moodle's codebase is significantly larger, requiring more aggressive caching and
     memory management strategies
 

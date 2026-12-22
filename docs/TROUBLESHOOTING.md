@@ -45,7 +45,7 @@ Reset Playground clears site data, not worker code.
 
 ### Slow JavaScript navigation or a missing RequireJS combine
 
-Moodle owns `jsrev`; generated config.php must not pin it to1. New seeds announce
+Moodle owns `jsrev`; generated config.php must not pin it to 1. New seeds announce
 `snapshot.jsrev` and contain `requirejs/<sha1(revision)>` plus `requirejs/revision`.
 An advertised mismatch fails during extraction. Legacy seeds and changed revisions
 use the existing per-module fallback; rebuild the snapshot/seed to regain a matching
@@ -93,9 +93,9 @@ still require that code. Skipped arbitrary PHP warns about unrestored volatile f
 If the browser is failing during install or first load, inspect these in order:
 
 1. browser console
-2. network requests for `/playground/main/php83-cgi/...`
+2. network requests for `/playground/<scope>/<runtime>/...` (for example `/playground/tab-…/php83-moodle53/`)
 3. shell progress log
-4. `PHP Info` panel
+4. **PHP** tab of the side panel
 5. rerun with `?debug=true` if the page is hiding PHP/Moodle errors
 
 The most useful files for runtime debugging are:
@@ -290,7 +290,7 @@ Files:
 Immediate actions:
 
 1. hard reload
-2. `Reset`
+2. **Reset Playground**
 3. check shell log for the last bootstrap step reached
 4. retry with `?debug=true` to surface hidden PHP/bootstrap errors
 
@@ -404,6 +404,54 @@ Files:
 - `src/blueprint/php/helpers.js` (`phpRestoreCourse`)
 - `docs/architecture/adr/ADR-0007-course-restore-step.md`
 
+### Scheduled or ad hoc tasks do not run
+
+Likely cause:
+
+- cron is off by default. Turn it on with `?cron=1` or `"runtime": { "cron": true }`;
+  `?cron=0` overrides the blueprint.
+- the tab is hidden, or pages are loading. Tasks run only while the tab is visible
+  and PHP has been idle for a second.
+- Moodle's own `cron_enabled` setting is off, or the site needs an upgrade.
+- cron stopped after a crash or three failed runs in a row. The log says
+  `Cron stopped until the playground is reloaded.`
+
+Where to look:
+
+- lines starting with `[cron]` in the **Logs** tab. A failed task then waits for
+  Moodle's usual retry delay.
+
+Notes:
+
+- `/admin/cron.php` is not an alternative: Moodle blocks it over HTTP by default
+  (`cronclionly`).
+- after a plugin install, `build_installed_themes_task` is removed from the queue on
+  purpose. Theme CSS is compiled on first use.
+
+Files:
+
+- `src/runtime/cron-scheduler.js`
+- `php-worker.js`
+- `docs/architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md`
+
+### An H5P activity is empty and its assets return 404
+
+Likely cause:
+
+- the H5P iframe is not controlled by the Service Worker. Chromium never controls
+  `about:blank` iframes, so the Service Worker patches Moodle's H5P scripts to load
+  a real page first. A stale Service Worker, or an H5P script that changed upstream,
+  leaves the iframe unpatched.
+- the activity belongs to `mod_hvp`, which is not patched (see
+  [Known issues](KNOWN-ISSUES.md#7-mod_hvp-activities-may-stay-empty-in-chromium)).
+
+Files:
+
+- `src/shared/sw-h5p-iframe.js`
+- `sw.js`
+- `tests/e2e/h5p.spec.mjs`
+- `docs/architecture/adr/ADR-0055-controlled-h5p-iframes.md`
+
 ### `PHP worker bridge timed out`
 
 Likely cause:
@@ -465,7 +513,7 @@ Defaults currently seeded:
 If the error originates from the DML/DDL layer (`sqlite3_pdo_moodle_database.php` or
 `sqlite_sql_generator.php`), it is a driver bug that must be fixed in **two places**:
 
-1. The upstream fork [ateeducacion/moodle](https://github.com/ateeducacion/moodle) (3 maintained branches for Moodle tracker PRs)
+1. The upstream fork [ateeducacion/moodle](https://github.com/ateeducacion/moodle) (one branch and PR per supported Moodle version)
 2. The **local patch copies** in this repository under `patches/shared/lib/dml/` and `patches/shared/lib/ddl/`
 
 This repository maintains its own independent copies of the SQLite driver files.
@@ -474,8 +522,8 @@ NOT pull from the `ateeducacion/moodle` fork. Fixing only the fork will NOT fix 
 
 **Workflow:**
 
-1. Reproduce and fix on the `mdl-88218-workbench` branch using `make up` (local PHP + SQLite)
-2. Replicate the fix to all three maintained upstream branches
+1. Reproduce and fix on the `mdl-88218-workbench` branch of the fork using its own `make up` (local PHP + SQLite)
+2. Replicate the fix to all maintained upstream branches
 3. **Also** apply the fix to `patches/shared/lib/dml/` or `patches/shared/lib/ddl/` in this repo
 4. Trigger a manual rebuild via [GitHub Actions](https://github.com/ateeducacion/moodle-playground/actions/workflows/ci.yml) (Run workflow → select `main`)
 

@@ -1,7 +1,7 @@
 # Quick start
 
-The fastest way to a running Moodle is to open the hosted app — no install, no
-server, nothing leaves your browser.
+The fastest way to a running Moodle is to open the hosted app — no install and no
+server: Moodle runs in your browser.
 
 ## Try it online
 
@@ -15,13 +15,13 @@ server, nothing leaves your browser.
    | `admin`  | `password` |
 
 !!! warning "State is ephemeral"
-    Everything runs in memory. A reload keeps your data within the same tab
-    session, but **closing the tab destroys it** and clicking **Reset Playground**
-    starts fresh. Do not use it to store real data.
+    A reload keeps your data within the same tab, but **a new tab starts a new
+    site** and **Reset Playground** starts fresh. There is no supported way back to
+    the site of a closed tab. Do not use it to store real data.
 
 ## Load a blueprint
 
-A blueprint is a JSON file that provisions an instance at boot (courses, users,
+A blueprint is a JSON or YAML file that provisions an instance at boot (courses, users,
 plugins, and more). Load one by adding `?blueprint-url=` to the app URL:
 
 ```text
@@ -34,8 +34,8 @@ and learn how to write your own in the [Blueprints overview](blueprints/index.md
 ## Run it locally in 3 commands
 
 You only need a local copy to develop or contribute. Install Node.js 24+, Git,
-and PHP 8.3 with `pdo_sqlite` (`make bundle` runs PHP to build the install
-snapshot), then:
+PHP 8.3 with `pdo_sqlite` (`make bundle` runs PHP to build the install snapshot)
+and Composer (the default Moodle 5.3 needs it), then:
 
 ```bash
 npm install

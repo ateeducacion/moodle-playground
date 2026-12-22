@@ -11,8 +11,10 @@ metadata:
 ## Architecture overview
 
 ```
-Blueprint JSON
+Blueprint JSON, YAML or Gherkin
+  → source.js + formats/ (YAML and Gherkin → JSON)
   → parser.js (parse JSON / base64 / data-URL / object)
+  → shorthand.js (expand declarative keys into steps)
   → schema.js (validate structure, steps, resources)
   → constants.js (substitute {{KEY}} placeholders)
   → resources.js (resolve resource references)

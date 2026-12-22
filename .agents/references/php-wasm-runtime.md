@@ -21,6 +21,12 @@ file outside installed skill directories. Read the section needed for the task.
 - Keep `tcpOverFetch`, `openssl.cafile`, and `curl.cainfo` aligned. The generated
   CA avoids explicit keyUsage, nsCertType, and SAN IP extensions because of the
   upstream ASN.1 encoder issue. Preserve the current CA profile.
+- `php-loader.js` registers a spawn handler that rejects every command. Without it,
+  `exec()`, `system()` and `popen()` never return and block the request queue.
+- There is one PHP instance; `php-worker.js` serialises requests in `requestQueue`.
+  Cron (`src/runtime/cron-scheduler.js`, off by default) runs one task per queue slot
+  through `php.request()`, not `php.run()`, which would discard the OPcache file
+  cache. See [ADR 0054](../../docs/architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md).
 - `addonProxyUrl` is for browser downloads; `phpCorsProxyUrl` is for PHP fallback.
   `MOODLE_PLAYGROUND_PROXY_URL` stays scope-aware; the SW `__playground_proxy__`
   endpoint preserves the query string. For request-body compatibility see
@@ -44,5 +50,8 @@ file outside installed skill directories. Read the section needed for the task.
   restart guards, and plugin registration through alternative_component_cache.
   Read [ADR 0027](../../docs/architecture/adr/ADR-0027-selective-crash-recovery-snapshots.md)
   and `php-worker.js` for the current flow.
+- Chromium does not let the SW control an `about:blank` iframe. `src/shared/sw-h5p-iframe.js`
+  patches Moodle's H5P scripts to load `__playground_blank__` first; reuse that page for
+  similar iframes. See [ADR 0055](../../docs/architecture/adr/ADR-0055-controlled-h5p-iframes.md).
 - `npm run build-worker` builds both workers, including blueprint imports.
   `sw.bundle.js` stays at the app root. Use `?debug=true` for browser debugging.

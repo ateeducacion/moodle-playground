@@ -1,8 +1,7 @@
 # Runtime and versions
 
 By default a blueprint runs in the **browser/WASM runtime**: it boots a fresh,
-in-memory Moodle and applies the blueprint at startup, with nothing stored on
-disk. The *same* `blueprint.json` can also run in the sibling Docker runtime,
+in-memory Moodle and applies the blueprint at startup. The *same* `blueprint.json` can also run in the sibling Docker runtime,
 [`alpine-moodle`](https://github.com/erseco/alpine-moodle), which runs a real
 PHP + Nginx Moodle server in a container.
 
@@ -54,14 +53,16 @@ The two runtimes are complementary. Pick one per task:
 | Reproduce a bug quickly in the browser | Moodle Playground |
 | Validate blueprint syntax and scenario flow | Moodle Playground |
 | Create a public link for reviewers | Moodle Playground |
+| Try a scheduled or ad hoc task | Moodle Playground with `?cron=1` |
 | Develop a plugin with mounted code | alpine-moodle |
 | Run CI against a real PHP/Moodle container | alpine-moodle |
-| Test persistence, cron, mail, database behavior | alpine-moodle |
+| Test persistence, unattended cron, mail, database behavior | alpine-moodle |
 | Restore large MBZ backups or use heavier data | alpine-moodle |
 
 !!! warning "Browser state is ephemeral"
-    The browser runtime keeps everything in memory. State is lost when the tab
-    closes; it is not a place to store real data. Use the Docker runtime when you
+    The browser runtime keeps your data across reloads of the same tab, but there is
+    no supported way back to it after the tab closes. It is not a place to store real
+    data. Use the Docker runtime when you
     need persistence, unattended cron, or outbound services. The browser runtime can
     run cron only while the tab is open and visible (`?cron=1` or
     `"runtime": { "cron": true }`).

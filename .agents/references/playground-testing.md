@@ -5,7 +5,7 @@ section; this file is not part of the remotely installed skill package.
 
 ## Unit tests
 
-- Tests are `tests/{blueprint,runtime,shared,sw}/*.test.js`; use `make test`,
+- Tests are `tests/{blueprint,remote,runtime,scripts,shared,shell,sw}/*.test.js`; use `make test`,
   `npm run test:blueprint`, or `node --test` with a specific file.
 - For generated PHP, use actual exports in `src/blueprint/php/helpers.js` and
   `steps/check-result.js`. The result convention is `ok`/`error`; provisioning

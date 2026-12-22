@@ -258,6 +258,49 @@ Main files involved:
 - `scripts/build-moodle-bundle.sh`
 - `docs/architecture/adr/ADR-0014-production-require-of-tests-files-patch.md`
 
+## 7. `mod_hvp` activities may stay empty in Chromium
+
+Status:
+
+- open
+
+Impact:
+
+- low — it affects only the third-party `mod_hvp` plugin. Moodle's own H5P
+  activities work in Chromium and Firefox
+
+Chromium does not let the Service Worker control an `about:blank` iframe, so the
+files that H5P requests from its iframe return 404. The Service Worker patches the
+H5P library included in Moodle to avoid this
+([ADR-0055](architecture/adr/ADR-0055-controlled-h5p-iframes.md)). `mod_hvp` ships
+its own copy under another path, which is not patched. Any other plugin that writes
+assets into an `about:blank` iframe has the same problem.
+
+Workaround:
+
+- use Moodle's own H5P activity, or open the site in Firefox
+
+Where to continue:
+
+- `src/shared/sw-h5p-iframe.js`
+
+## 8. Cron runs only in an open, visible tab
+
+Status:
+
+- expected limitation
+
+Impact:
+
+- low — cron is off by default (`?cron=1` or `"runtime": { "cron": true }`)
+
+There is one PHP instance, so a long task blocks navigation until it finishes, and a
+task that never ends needs a page reload. A task that crashes PHP restarts the
+runtime and stops cron until reload; in Firefox and Safari a failed network call can
+cause this. `build_installed_themes_task` is removed from the queue instead of run,
+because it blocks PHP for close to a minute. See
+[ADR-0054](architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md).
+
 ## Shared scopes
 
 Only one active tab may own a scope. A second tab using the same `?scope=`
@@ -265,10 +308,13 @@ is rejected before PHP starts or storage is reset. Close the owner and reload
 the rejected tab, or use a different scope. Web Locks are required; unsupported
 or denied access fails closed. See [ADR-0041](architecture/adr/ADR-0041-exclusive-scope-ownership.md).
 
-## Current top priority
+## Where work is tracked
 
-If continuing work from here, the next priority should be:
-
-1. verify all newly-available extensions work correctly with Moodle
-2. benchmark navigation performance with caching enabled vs disabled
-3. evaluate spawn handler integration for PHP CLI support (see issue #2)
+Planned work and open bugs are in the
+[issue tracker](https://github.com/ateeducacion/moodle-playground/issues). Related to
+this page: PHP CLI support
+([#469](https://github.com/ateeducacion/moodle-playground/issues/469)), MariaDB as an
+alternative to SQLite
+([#466](https://github.com/ateeducacion/moodle-playground/issues/466)), and PHP
+exiting 255 on the ESM route with a theme installed at runtime
+([#405](https://github.com/ateeducacion/moodle-playground/issues/405)).

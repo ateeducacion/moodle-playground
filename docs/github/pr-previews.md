@@ -80,7 +80,7 @@ requires `actions/checkout` first:
 
 ```yaml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Post Moodle Playground preview button
         uses: ateeducacion/action-moodle-playground-pr-preview@v1
         with:
@@ -164,11 +164,14 @@ The job must grant:
 
 ## Limitations
 
-- **Ephemeral runtime.** The preview holds no data after the tab closes — it is
-  for review, not storage.
-- **Outbound network.** Plugin/theme/language downloads happen in the browser;
-  Firefox and Safari cannot make outbound calls from WASM PHP, so Chromium is
-  the most reliable browser for previews. A proxy may be needed for ZIP fetches.
+- **Ephemeral runtime.** There is no supported way back to the preview's data after
+  the tab closes — it is for review, not storage.
+- **Outbound network.** Plugin, theme and language downloads happen in the browser,
+  through a proxy when the host does not allow cross-origin requests. A plugin that
+  sends data to an external service can fail in Firefox and Safari, so Chromium is
+  the most reliable browser for previews.
+- **Scheduled tasks are off.** If the PR changes a scheduled or ad hoc task, add
+  `"runtime": { "cron": true }` to the blueprint.
 - **Branch must be pushed.** The plugin install URL points at the PR's remote
   branch, so the branch has to exist on the remote (not just locally).
 - **Core overlay fidelity.** See the warning above.

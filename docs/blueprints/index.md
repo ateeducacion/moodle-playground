@@ -43,7 +43,7 @@ There are four ways to get a blueprint into the playground.
 
 === "Import in the shell"
 
-    Use the shell toolbar / Settings to **import** a `.json` or `.yaml` blueprint file — or a Moodle [`.feature` scenario](../tracker-scenarios.md#gherkin-scenarios) — from your machine, no URL needed.
+    Use **Import** in the **Blueprint** tab of the side panel to load a `.json` or `.yaml` blueprint file — or a Moodle [`.feature` scenario](../tracker-scenarios.md#gherkin-scenarios) — from your machine, no URL needed.
 
 === "Bundled default"
 
@@ -52,7 +52,7 @@ There are four ways to get a blueprint into the playground.
 The source precedence is: `blueprint` > `blueprint-url` > saved session > project default > built-in minimal. See [URL parameters](../url-parameters.md) for the full parameter list.
 
 !!! tip "Same blueprint = same data on reload"
-    Within a tab, your changes are kept on reload **for the same blueprint source**. Loading a different blueprint — or clicking **Reset Playground** — starts fresh. Closing the tab destroys everything (the runtime is fully ephemeral).
+    Within a tab, your changes are kept on reload **for the same blueprint source**. Loading a different blueprint — or clicking **Reset Playground** — starts fresh. A new tab starts a new site, and there is no supported way back to the site of a closed tab.
 
 ## YAML
 
@@ -387,7 +387,7 @@ Use a **GitHub archive ZIP URL** (`/archive/refs/heads/<branch>.zip` or `/archiv
 - **Invalid JSON.** A trailing comma or missing quote stops the whole blueprint. Validate the file (most editors flag this) before loading it.
 - **Wrong step name.** An unknown `step` value fails with `Unknown step type`. Check spelling against the [reference](reference.md).
 - **Bad plugin URL.** `installMoodlePlugin` / `installTheme` need a real GitHub **archive** ZIP URL, and the branch or tag in the URL must exist on the remote — a not-yet-pushed branch returns 404.
-- **Outbound download blocked.** Firefox and Safari cannot make outbound network calls from WASM PHP, so plugin and language-pack downloads may need a proxy (`addonProxyUrl` / `phpCorsProxyUrl`). Chromium works best. See [URL parameters](../url-parameters.md).
+- **Outbound download blocked.** The host of the file must allow cross-origin requests, or the configured proxy must accept it (`addonProxyUrl` / `phpCorsProxyUrl`, see [URL parameters](../url-parameters.md)). Downloads work in Chromium, Firefox and Safari. PHP code that *sends* data to an external service can still fail in Firefox and Safari.
 - **Out of memory.** Very large plugins, courses, or backups can exhaust WASM memory and crash the runtime. Keep blueprints lean and split big restores.
 
 ## Next steps
