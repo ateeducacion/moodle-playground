@@ -2,7 +2,7 @@
 // the Service Worker control an about:blank iframe, so every asset requested
 // from it goes to the static host and fails. The patches below load a real,
 // controlled page into the iframe before H5P writes to it.
-// See docs/architecture/adr/ADR-0054-controlled-h5p-iframes.md
+// See docs/architecture/adr/ADR-0055-controlled-h5p-iframes.md
 
 export const BLANK_PAGE_PATH = "/__playground_blank__";
 

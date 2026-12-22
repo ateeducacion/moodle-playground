@@ -1,5 +1,5 @@
 ---
-id: ADR-0054
+id: ADR-0055
 title: "Load a controlled blank page into H5P iframes before H5P writes to them"
 status: Proposed
 date: 2026-12-22
@@ -17,7 +17,7 @@ ai_assistance:
   model: "Claude Opus 5.6"
 ---
 
-# ADR-0054: Load a controlled blank page into H5P iframes before H5P writes to them
+# ADR-0055: Load a controlled blank page into H5P iframes before H5P writes to them
 
 ## Status
 
