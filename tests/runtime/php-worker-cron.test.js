@@ -121,6 +121,15 @@ describe("php-worker cron", () => {
     await settle();
   };
 
+  // Cron goes off first: a timer that outlives its mock breaks the next test.
+  const stopMockedCron = () => {
+    configure({
+      kind: "configure-blueprint",
+      runtimeParams: { scopeId: "s1", cron: null },
+    });
+    mock.timers.reset();
+  };
+
   it("runs only when enabled, between page requests, and survives a crash", async () => {
     mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
     try {
@@ -193,23 +202,19 @@ describe("php-worker cron", () => {
       assert.equal(cronRequests().length, count);
       assert.equal((await send("/index.php")).status, 200);
     } finally {
-      mock.timers.reset();
+      stopMockedCron();
       state.handler = null;
-      configure({
-        kind: "configure-blueprint",
-        runtimeParams: { scopeId: "s1", cron: null },
-      });
     }
   });
 
   // Boots a runtime with cron on and only two page requests, then crashes the
   // next cron slice once.
-  const crashCron = async (slicesBefore) => {
+  const crashCron = async (slicesBefore, error = new Error(FATAL)) => {
     let slices = 0;
     state.handler = (r, q) => {
       if (!q.url.includes("cron")) return defaultHandler(r, q);
       slices += 1;
-      if (slices > slicesBefore) throw new Error(FATAL);
+      if (slices > slicesBefore) throw error;
       return slice({ task: `t${slices}` });
     };
     await boot("1");
@@ -230,8 +235,90 @@ describe("php-worker cron", () => {
         details(shellSince(before.shell)).some((d) => /Cron stopped/.test(d)),
       );
     } finally {
-      mock.timers.reset();
+      stopMockedCron();
       state.handler = null;
+    }
+  });
+
+  const withCrash = async (slicesBefore, error, check) => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+    try {
+      await check(await crashCron(slicesBefore, error));
+    } finally {
+      stopMockedCron();
+      state.handler = null;
+      state.rawFiles.clear();
+    }
+  };
+
+  for (const [name, error] of [
+    ["an early crash", new Error(FATAL)],
+    ["a stack overflow", new RangeError("Maximum call stack size exceeded")],
+    ["an error nobody has seen before", new TypeError("x is not a function")],
+  ]) {
+    it(`always restarts and stops cron after ${name}`, () =>
+      withCrash(0, error, async (before) => {
+        assert.equal(state.runtimes.length, before.runtimes + 1);
+        const messages = shellSince(before.shell);
+        assert.ok(!details(messages).some((d) => /Not restarting/.test(d)));
+        assert.ok(details(messages).some((d) => /Cron stopped/.test(d)));
+        assert.equal((await send("/index.php")).status, 200);
+      }));
+  }
+
+  it("keeps the runtime when a task only makes PHP exit with an error", () =>
+    withCrash(
+      0,
+      Object.assign(
+        new Error("PHP.run() failed with exit code 255. unreachable"),
+        {
+          source: "request",
+          response: { exitCode: 255 },
+        },
+      ),
+      (before) => {
+        assert.equal(state.runtimes.length, before.runtimes);
+        assert.ok(
+          !details(shellSince(before.shell)).some((d) =>
+            /Cron stopped/.test(d),
+          ),
+        );
+      },
+    ));
+
+  it("keeps the user logged in as themselves after a crash", async () => {
+    const file = "/persist/moodledata/sessions/sess_student";
+    const db = "/persist/moodledata/moodle_s1_";
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+    try {
+      let armed = false;
+      state.handler = (r, q) => {
+        if (!q.url.includes("cron")) return defaultHandler(r, q);
+        if (armed) throw new Error(FATAL);
+        return slice({ task: null });
+      };
+      await boot("1");
+      const old = state.runtimes.at(-1);
+      old.importCookies([["MoodleSession", "student"]]);
+      state.rawFiles.set(file, new TextEncoder().encode("USER|student"));
+      // hydrate() reads whichever DB name the default selection resolves to.
+      const read = old._php.readFileAsBuffer;
+      old._php.readFileAsBuffer = (path) =>
+        path.startsWith(db) ? new Uint8Array([1]) : read(path);
+      armed = true;
+      await advance(8_000);
+      const fresh = state.runtimes.at(-1);
+      assert.notEqual(fresh, old);
+      assert.deepEqual(fresh.cookies, [["MoodleSession", "student"]]);
+      assert.ok(fresh._php.written.some((path) => path.startsWith(db)));
+      assert.ok(fresh._php.written.includes(file));
+      assert.ok(
+        !fresh.requests.some((q) => q.url.includes("__playground_autologin")),
+      );
+    } finally {
+      stopMockedCron();
+      state.handler = null;
+      state.rawFiles.clear();
     }
   });
 
@@ -268,12 +355,8 @@ describe("php-worker cron", () => {
         "/my/",
       );
     } finally {
-      mock.timers.reset();
+      stopMockedCron();
       state.handler = null;
-      configure({
-        kind: "configure-blueprint",
-        runtimeParams: { scopeId: "s1", cron: null },
-      });
     }
   });
 });

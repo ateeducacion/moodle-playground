@@ -244,7 +244,7 @@ export function shouldPassThroughFailedPhpResponse(phpResponse) {
  * that ran to completion but exited non-zero. Such errors carry the parsed
  * `PHPResponse` on `.response` and `"request"` on `.source`.
  */
-function isPhpExecutionFailure(error) {
+export function isPhpExecutionFailure(error) {
   if (!error || typeof error !== "object") {
     return false;
   }
@@ -674,6 +674,17 @@ export function wrapPhpInstance(
       } else {
         cookies.set(name, value);
       }
+    },
+
+    /** Copy of the cookie jar, to carry it over to another runtime. */
+    exportCookies() {
+      return [...cookies];
+    },
+
+    /** Replace the whole cookie jar. */
+    importCookies(entries) {
+      cookies.clear();
+      for (const [name, value] of entries) cookies.set(name, value);
     },
 
     get _php() {

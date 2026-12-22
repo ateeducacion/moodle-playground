@@ -59,14 +59,19 @@ if (!moodle_needs_upgrading() && get_config('core', 'cron_enabled') !== '0') {
     foreach (['task_scheduled', 'task_adhoc'] as $table) {
         foreach ($DB->get_records_select($table, 'timestarted IS NOT NULL') as $record) {
             $delay = min(DAYSECS, max(MINSECS, 2 * (int) $record->faildelay));
-            $DB->update_record($table, (object) [
+            $update = [
                 'id' => $record->id,
                 'faildelay' => $delay,
                 'nextruntime' => time() + $delay,
                 'timestarted' => null,
                 'hostname' => null,
                 'pid' => null,
-            ]);
+            ];
+            // Only ad hoc tasks have it. At 0 Moodle does not run the task again.
+            if (!empty($record->attemptsavailable)) {
+                $update['attemptsavailable'] = $record->attemptsavailable - 1;
+            }
+            $DB->update_record($table, (object) $update);
             $result['interrupted'][] = $record->classname;
         }
     }

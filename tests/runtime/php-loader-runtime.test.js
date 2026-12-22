@@ -44,6 +44,19 @@ beforeEach(() => {
 });
 
 describe("createPhpRuntime", () => {
+  it("answers exec() and proc_open() with 'command not found' instead of hanging", async () => {
+    const runtime = createPhpRuntime({}, { phpVersion: "8.3" });
+    await runtime.refresh();
+    const child = state.instances[0].spawnHandler("ls /", [], {});
+    let stderr = "";
+    child.stderr.on("data", (data) => {
+      stderr += new TextDecoder().decode(data);
+    });
+    const code = await new Promise((resolve) => child.on("exit", resolve));
+    assert.equal(code, 127);
+    assert.match(stderr, /not available/);
+  });
+
   it("rejects every PHP call until refresh() and reports persistence as disabled", async () => {
     const runtime = createPhpRuntime({});
     for (const method of [

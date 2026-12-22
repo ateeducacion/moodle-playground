@@ -4,6 +4,7 @@ import { bootstrapMoodle, resetRecoveredMoodleCaches, startArchiveResolution } f
 import { isFatalWasmError, isEmscriptenNetworkError, isSafeToReplay, createSnapshotManager, readRuntimeHeapBytes, requestPathname } from "./src/runtime/crash-recovery.js";
 import { buildCronSlicePhp, createCronScheduler, CRON_SCRIPT_NAME, isCronEnabled, parseCronSlice } from "./src/runtime/cron-scheduler.js";
 import { isOpcacheEnabled, PHP_ERROR_LOG_PATH } from "./src/runtime/config-template.js";
+import { isPhpExecutionFailure } from "./src/runtime/php-compat.js";
 import { createPhpRuntime, createProvisioningRuntime } from "./src/runtime/php-loader.js";
 import { escapePhp } from "./src/blueprint/php/helpers.js";
 import {
@@ -450,9 +451,11 @@ function buildLoadingResponse(message, status = 503) {
 }
 
 // Returns null when the runtime was reset, or why the restart was declined.
-function resetRuntime(reason) {
+function resetRuntime(reason, { force = false } = {}) {
   let declined = null;
-  if (reactiveRestartCount >= MAX_REACTIVE_RESTARTS) {
+  if (force) {
+    // The caller knows that this runtime worked and cannot loop.
+  } else if (reactiveRestartCount >= MAX_REACTIVE_RESTARTS) {
     declined = `Runtime restart limit reached (${reactiveRestartCount}/${MAX_REACTIVE_RESTARTS}).`;
   } else if (requestCount < MIN_REQUESTS_BEFORE_RESTART) {
     declined = `Runtime crashed after only ${requestCount} request(s) (minimum ${MIN_REQUESTS_BEFORE_RESTART} before an automatic restart), likely a fundamental bug.`;
@@ -663,10 +666,12 @@ async function getRuntimeState() {
       }
       // The restore overwrites the DB, invalidating the auto-login session
       // that bootstrap just created. Re-create it on the restored DB.
-      if (restoreResult?.restored) {
+      if (restoreResult?.restored && !snapshot.hasSavedSession) {
         await reLoginAfterRestore(php, webRoot);
       }
     }
+    // Also replaces the admin login that bootstrap just did.
+    if (snapshot.hasSavedSession) snapshot.restoreSession(php);
 
     postShell({
       kind: "ready",
@@ -706,8 +711,11 @@ async function executePhpRequest(state, serializedRequest) {
 /**
  * Discard a runtime that hit a fatal WASM error, keeping its state for the next
  * boot. Returns null when a restart will happen, or why it was declined.
+ *
+ * `background` is for a crash outside any page request (cron): it always
+ * restarts, and the user keeps their session.
  */
-async function recoverFromFatalError(error) {
+async function recoverFromFatalError(error, { background = false } = {}) {
   // Capture the current PHP instance reference BEFORE resetRuntime()
   // clears runtimeStatePromise, but defer the actual hydration until
   // we know a restart will happen. Hydration pulls the full DB, all
@@ -724,7 +732,9 @@ async function recoverFromFatalError(error) {
     phpToHydrate = null;
   }
 
-  const declined = resetRuntime(`fatal WASM error: ${error.message}`);
+  const declined = resetRuntime(`fatal WASM error: ${error.message}`, {
+    force: background,
+  });
   const didReset = declined === null;
 
   // Only hydrate the snapshot when a restart will actually happen.
@@ -755,6 +765,9 @@ async function recoverFromFatalError(error) {
           detail: `[runtime] snapshot hydration failed: ${hydrateErr.message}`,
         });
       }
+      // Even without a DB snapshot: a session that the restored DB does not know
+      // logs the user out, but never turns them into the admin.
+      if (background) snapshot.saveSession(phpToHydrate);
     } else {
       postShell({
         kind: "trace",
@@ -817,20 +830,21 @@ async function runCronSlice({ first }) {
   let text;
   try {
     text = await (await php.request(new Request(url))).text();
-  } catch (error) {
-    if (isFatalWasmError(error) && !isEmscriptenNetworkError(error)) {
-      error.cronFatal = true;
-      if ((await recoverFromFatalError(error)) === null) {
-        backgroundRestart = true;
-        try {
-          await getRuntimeState();
-        } catch (recoveryError) {
-          // Also unlocks the toolbar, which the restart locked.
-          postShell({ kind: "error", detail: `Runtime recovery failed: ${formatErrorDetail(recoveryError)}` });
-        } finally {
-          backgroundRestart = false;
-        }
-      }
+  } catch (cause) {
+    // PHP that exits with an error leaves a usable runtime. Anything else
+    // stopped PHP halfway: restart, whatever the error is, and stop cron.
+    if (isPhpExecutionFailure(cause)) throw cause;
+    const error = new Error(cause?.message || String(cause), { cause });
+    error.cronFatal = true;
+    await recoverFromFatalError(error, { background: true });
+    backgroundRestart = true;
+    try {
+      await getRuntimeState();
+    } catch (recoveryError) {
+      // Also unlocks the toolbar, which the restart locked.
+      postShell({ kind: "error", detail: `Runtime recovery failed: ${formatErrorDetail(recoveryError)}` });
+    } finally {
+      backgroundRestart = false;
     }
     throw error;
   }

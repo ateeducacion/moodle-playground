@@ -61,6 +61,12 @@ export function createPhpRuntime(runtimeConfig, options) {
     runs: [],
     writes: [],
     _php: createRawPhp(),
+    // Bootstrap logs the admin in, as the real one does.
+    cookies: [["MoodleSession", "bootstrap-admin"]],
+    exportCookies: () => runtime.cookies,
+    importCookies(entries) {
+      runtime.cookies = entries;
+    },
     async refresh() {
       const error = state.refreshError;
       state.refreshError = null;

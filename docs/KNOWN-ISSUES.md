@@ -123,19 +123,21 @@ Moodle uses PHP CLI execution for plugin management operations and various admin
 tools. Scheduled and ad hoc tasks do not need it: `?cron=1` runs them in the PHP
 worker ([ADR-0054](architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md)),
 while the tab is visible and idle. In the WASM runtime, `proc_open()`
-and `exec()` are not functional because there is no native process spawning.
+and `exec()` are not functional because there is no native process spawning. The
+runtime registers a spawn handler that rejects every command, so these functions
+return a non-zero exit code instead of blocking the site.
 
 WordPress Playground solved this in `@php-wasm/universal` v3.x with the **spawn
 handler** API (`php.setSpawnHandler()`), which intercepts `proc_open()` calls at
-the WASM level and runs PHP scripts in-process via `php.run()`. The API is available
-in our `@php-wasm/web` dependency but not yet wired up.
+the WASM level and runs PHP scripts in-process via `php.run()`. We do not run
+commands that way yet.
 
 The Omeka S Playground tracks the same limitation:
 [ateeducacion/omeka-s-playground#30](https://github.com/ateeducacion/omeka-s-playground/issues/30)
 
 Where to continue:
 
-- Register a spawn handler in `src/runtime/php-loader.js` during runtime creation
+- Extend `rejectCommand` in `src/runtime/php-loader.js`
 - Intercept `php` commands and run them in the same WASM instance via `php.run()`
 - Add an allowlist for permitted commands (security)
 

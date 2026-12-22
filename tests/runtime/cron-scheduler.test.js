@@ -140,6 +140,13 @@ describe("createCronScheduler", () => {
     assert.ok(reports.some(([level, m]) => level === "warn" && /boom/.test(m)));
   });
 
+  it("uses up one attempt of an ad hoc task that died with the runtime", () => {
+    assert.match(
+      buildCronSlicePhp(),
+      /if \(!empty\(\$record->attemptsavailable\)\) \{\s+\$update\['attemptsavailable'\] = \$record->attemptsavailable - 1;/,
+    );
+  });
+
   it("reports tasks postponed because the runtime died under them", async () => {
     results = [{ task: "a", interrupted: ["\\\\core\\\\x"] }];
     scheduler.start();

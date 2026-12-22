@@ -98,11 +98,29 @@ We will use option 3, in `src/runtime/cron-scheduler.js`:
 - A failed slice is logged, never shown as an error page, and ends the pass.
   Three in a row stop cron until reload. Tasks that Moodle marks as failed are
   logged and follow Moodle's own retry delay.
-- A fatal WASM error uses the existing crash recovery and stops cron at once, so
-  the same task cannot crash the runtime again. The user stays on their page.
+- If a slice throws anything other than an ordinary PHP exit, the runtime is
+  treated as unusable, whatever the error is: it is always restarted through the
+  existing crash recovery, and cron stops until reload. The restart limits for
+  pages do not apply, because the runtime was already working and cron cannot
+  loop.
+- After that restart the user stays on their page with their own session: the
+  cookie jar and the session files are carried over. Cron does not use the
+  browser session, so its file cannot be half-written. Page crashes keep logging
+  the admin in, as before.
 - A task still marked as started when a slice begins died with the runtime.
-  Moodle could not record that failure, so the slice postpones the task with
-  Moodle's failure delay; otherwise it would be picked first every time.
+  Moodle could not record that failure, so the slice does it the same way: it
+  postpones the task with Moodle's failure delay and uses up one attempt of an ad
+  hoc task. Otherwise it would be picked first every time, without limit.
+- The PHP runtime has a spawn handler that rejects every command. Without one,
+  `exec()`, `system()`, `shell_exec()` and `popen()` never return in php-wasm and
+  block the request queue for good, for pages as well. Now they fail with a
+  non-zero exit code, which Moodle treats as a command that is not installed.
+  `disable_functions` was rejected because calling a disabled function is a fatal
+  error in PHP 8. The handler needs `@php-wasm/util` as a direct dependency; it
+  was already installed through the other `@php-wasm` packages.
+- There is no time limit for a slice. A synchronous loop blocks the worker's own
+  timers, so a limit could not stop it, and an abandoned instance could still
+  write to the persistence journal.
 - `\core\task\build_installed_themes_task` is removed from the queue instead of
   run. Moodle queues it after every plugin install, it took 48 seconds in Chromium
   on Moodle 5.3, and it only warms CSS that is compiled on first use anyway.
@@ -129,14 +147,18 @@ We will use option 3, in `src/runtime/cron-scheduler.js`:
 
 ## Risks
 
-- A plugin task that takes many seconds would freeze navigation for that long.
+- A plugin task that takes many seconds would freeze navigation for that long,
+  and one that never ends needs a page reload.
+- In Firefox and Safari a failed network call can stop PHP halfway (errno 23).
+  In a task, that restarts the runtime and stops cron.
 - Slower devices will take longer than the figures above.
 
 ## Validation
 
 `tests/runtime/cron-scheduler.test.js`, `tests/runtime/php-worker-cron.test.js`
 and `tests/e2e/cron.spec.mjs` (Moodle 4.5 and 5.3, Chromium and Firefox, with a
-reload). Revisit if users report blocked navigation, or if a second PHP instance
+reload). The spec also runs a task that really overflows the stack and one that
+starts processes, both on Moodle 4.5. Revisit if users report blocked navigation, or if a second PHP instance
 becomes viable.
 
 ## Follow-up work

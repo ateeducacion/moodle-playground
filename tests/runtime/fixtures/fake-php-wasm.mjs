@@ -49,6 +49,10 @@ export class PHP {
     state.instances.push(this);
   }
 
+  async setSpawnHandler(handler) {
+    this.spawnHandler = handler;
+  }
+
   async setSapiName(name) {
     this.sapiName = name;
   }

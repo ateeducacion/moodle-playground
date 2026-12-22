@@ -219,6 +219,14 @@ describe("wrapPhpInstance request()", () => {
     await wrapped.request(new Request("http://localhost:8080/index.php"));
     assert.equal(php.calls[3].$_SERVER.HTTP_COOKIE, undefined);
     assert.equal(php.calls[3].headers.cookie, undefined);
+
+    // Carrying the jar over replaces everything the target had.
+    wrapped.setCookie("MoodleSession", "student");
+    const jar = wrapped.exportCookies();
+    wrapped.setCookie("MoodleSession", "admin");
+    wrapped.setCookie("Extra", "1");
+    wrapped.importCookies(jar);
+    assert.deepEqual(wrapped.exportCookies(), [["MoodleSession", "student"]]);
   });
 
   it("passes through a non-zero-exit CGI response with diagnostic headers", async () => {
