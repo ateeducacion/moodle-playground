@@ -2,6 +2,7 @@ import { loadPlaygroundConfig } from "./src/shared/config.js";
 import { createPhpBridgeChannel, createShellChannel, formatErrorDetail, formatErrorHtml } from "./src/shared/protocol.js";
 import { bootstrapMoodle, resetRecoveredMoodleCaches, startArchiveResolution } from "./src/runtime/bootstrap.js";
 import { isFatalWasmError, isEmscriptenNetworkError, isSafeToReplay, createSnapshotManager, readRuntimeHeapBytes, requestPathname } from "./src/runtime/crash-recovery.js";
+import { buildCronSlicePhp, createCronScheduler, CRON_SCRIPT_NAME, isCronEnabled, parseCronSlice } from "./src/runtime/cron-scheduler.js";
 import { isOpcacheEnabled, PHP_ERROR_LOG_PATH } from "./src/runtime/config-template.js";
 import { createPhpRuntime, createProvisioningRuntime } from "./src/runtime/php-loader.js";
 import { escapePhp } from "./src/blueprint/php/helpers.js";
@@ -699,6 +700,135 @@ async function executePhpRequest(state, serializedRequest) {
   return state.php.request(deserializeRequest(serializedRequest));
 }
 
+/**
+ * Discard a runtime that hit a fatal WASM error, keeping its state for the next
+ * boot. Returns null when a restart will happen, or why it was declined.
+ */
+async function recoverFromFatalError(error) {
+  // Capture the current PHP instance reference BEFORE resetRuntime()
+  // clears runtimeStatePromise, but defer the actual hydration until
+  // we know a restart will happen. Hydration pulls the full DB, all
+  // uploaded files, and tracked plugin dirs into the JS heap — doing
+  // it when resetRuntime() declines (e.g. the
+  // MIN_REQUESTS_BEFORE_RESTART guard fires on a first-boot OOM) would
+  // pin that large snapshot for the tab's life on an already
+  // memory-pressured worker, and leave hasPendingRestore stuck true.
+  let phpToHydrate = null;
+  try {
+    const currentState = await runtimeStatePromise;
+    phpToHydrate = currentState?.php?._php ? currentState.php : null;
+  } catch {
+    phpToHydrate = null;
+  }
+
+  const declined = resetRuntime(`fatal WASM error: ${error.message}`);
+  const didReset = declined === null;
+
+  // Only hydrate the snapshot when a restart will actually happen.
+  // When resetRuntime() declines (e.g. the
+  // MIN_REQUESTS_BEFORE_RESTART guard fires on a first-boot OOM), no
+  // fresh runtime ever boots, so snapshot.restore() never runs and the
+  // hydrated buffers would stay pinned for the tab's life on an
+  // already memory-pressured worker (with hasPendingRestore stuck
+  // true). In that case discard any leftover snapshot instead.
+  //
+  // When resetRuntime() resets, the next getRuntimeState() boot
+  // will consume the snapshot — either via the immediate replay below
+  // (idempotent requests) or on the next user-triggered request
+  // (non-idempotent requests that aren't replayed here).
+  if (didReset) {
+    // MEMFS lives in JS heap so readFileAsBuffer works even with a
+    // corrupted WASM linear memory.
+    if (phpToHydrate) {
+      try {
+        postShell({
+          kind: "trace",
+          detail: `[runtime] hydrating snapshot before runtime reset (dbPath=${buildDbPath()})`,
+        });
+        await snapshot.hydrate(phpToHydrate, buildDbPath());
+      } catch (hydrateErr) {
+        postShell({
+          kind: "error",
+          detail: `[runtime] snapshot hydration failed: ${hydrateErr.message}`,
+        });
+      }
+    } else {
+      postShell({
+        kind: "trace",
+        detail: `[runtime] no PHP instance available for snapshot hydration`,
+      });
+    }
+  } else {
+    snapshot.clear();
+  }
+
+  return declined;
+}
+
+// --- Cron -------------------------------------------------------------------
+// See docs/architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md
+
+// Let a page finish loading its assets before cron takes the PHP runtime.
+const CRON_QUIET_MS = 1_000;
+let pendingRequests = 0;
+let lastRequestAt = 0;
+let cronParam = null;
+let cronScheduler = null;
+let pageVisible = true;
+let cronScriptRuntime = null;
+
+function reportCron(level, message) {
+  postShell({ kind: "trace", detail: `[cron] ${level === "warn" ? "warning: " : ""}${message}` });
+}
+
+async function runCronSlice({ first }) {
+  const { php } = await getRuntimeState();
+  if (cronScriptRuntime !== php) {
+    await php.writeFile(
+      `${activeWebRoot}/${CRON_SCRIPT_NAME}`,
+      new TextEncoder().encode(buildCronSlicePhp()),
+    );
+    cronScriptRuntime = php;
+  }
+  const url = `http://localhost:8080/${CRON_SCRIPT_NAME}${first ? "?first=1" : ""}`;
+  let text;
+  try {
+    text = await (await php.request(new Request(url))).text();
+  } catch (error) {
+    if (isFatalWasmError(error) && !isEmscriptenNetworkError(error)) {
+      error.cronFatal = true;
+      if ((await recoverFromFatalError(error)) === null) {
+        await getRuntimeState();
+      }
+    }
+    throw error;
+  }
+  const result = parseCronSlice(text);
+  if (!result) throw new Error(`unexpected output: ${text.slice(-300)}`);
+  return result;
+}
+
+function startCron() {
+  cronScheduler?.stop();
+  cronScheduler = null;
+  if (!isCronEnabled(cronParam, activeBlueprint)) return;
+  cronScheduler = createCronScheduler({
+    isIdle: () =>
+      readyPhp !== null &&
+      pendingRequests === 0 &&
+      Date.now() - lastRequestAt >= CRON_QUIET_MS,
+    // Same serial queue as page requests: never two PHP executions at once.
+    runSlice: (slice) => {
+      const run = requestQueue.then(() => runCronSlice(slice));
+      requestQueue = run.catch(() => {});
+      return run;
+    },
+    report: reportCron,
+  });
+  cronScheduler.setVisible(pageVisible);
+  cronScheduler.start();
+}
+
 /** Send an error page back through the bridge channel. */
 async function respondError(id, message, status) {
   const response = buildLoadingResponse(message, status);
@@ -785,6 +915,7 @@ function installBridgeListener() {
       }
     }
 
+    pendingRequests += 1;
     requestQueue = requestQueue.then(async () => {
       // Safety net: if this request was externally re-dispatched with
       // _retried=true, skip the auto-retry path to prevent loops.
@@ -846,63 +977,9 @@ function installBridgeListener() {
         }
 
         // --- Fatal WASM error path ---
-        // Capture the current PHP instance reference BEFORE resetRuntime()
-        // clears runtimeStatePromise, but defer the actual hydration until
-        // we know a restart will happen. Hydration pulls the full DB, all
-        // uploaded files, and tracked plugin dirs into the JS heap — doing
-        // it when resetRuntime() declines (e.g. the
-        // MIN_REQUESTS_BEFORE_RESTART guard fires on a first-boot OOM) would
-        // pin that large snapshot for the tab's life on an already
-        // memory-pressured worker, and leave hasPendingRestore stuck true.
-        let phpToHydrate = null;
-        try {
-          const currentState = await runtimeStatePromise;
-          phpToHydrate = currentState?.php?._php ? currentState.php : null;
-        } catch {
-          phpToHydrate = null;
-        }
-
-        const declined = resetRuntime(`fatal WASM error: ${error.message}`);
+        const declined = await recoverFromFatalError(error);
         const didReset = declined === null;
         const canReplay = isSafeToReplay(data.request);
-
-        // Only hydrate the snapshot when a restart will actually happen.
-        // When resetRuntime() declines (e.g. the
-        // MIN_REQUESTS_BEFORE_RESTART guard fires on a first-boot OOM), no
-        // fresh runtime ever boots, so snapshot.restore() never runs and the
-        // hydrated buffers would stay pinned for the tab's life on an
-        // already memory-pressured worker (with hasPendingRestore stuck
-        // true). In that case discard any leftover snapshot instead.
-        //
-        // When resetRuntime() resets, the next getRuntimeState() boot
-        // will consume the snapshot — either via the immediate replay below
-        // (idempotent requests) or on the next user-triggered request
-        // (non-idempotent requests that aren't replayed here).
-        if (didReset) {
-          // MEMFS lives in JS heap so readFileAsBuffer works even with a
-          // corrupted WASM linear memory.
-          if (phpToHydrate) {
-            try {
-              postShell({
-                kind: "trace",
-                detail: `[runtime] hydrating snapshot before runtime reset (dbPath=${buildDbPath()})`,
-              });
-              await snapshot.hydrate(phpToHydrate, buildDbPath());
-            } catch (hydrateErr) {
-              postShell({
-                kind: "error",
-                detail: `[runtime] snapshot hydration failed: ${hydrateErr.message}`,
-              });
-            }
-          } else {
-            postShell({
-              kind: "trace",
-              detail: `[runtime] no PHP instance available for snapshot hydration`,
-            });
-          }
-        } else {
-          snapshot.clear();
-        }
 
         // If we already retried this request, or the request is not
         // idempotent, or the restart was declined — give up.
@@ -962,6 +1039,9 @@ function installBridgeListener() {
         kind: "error",
         detail: `[worker] request handler failed: ${error?.message || error}`,
       });
+    }).finally(() => {
+      pendingRequests -= 1;
+      lastRequestAt = Date.now();
     });
   });
 }
@@ -991,6 +1071,10 @@ function installMessageListener() {
       if (event.data?.kind === "flush-persistence") {
         void flushPersistenceForShell();
       }
+      if (event.data?.kind === "page-visibility") {
+        pageVisible = event.data.visible;
+        cronScheduler?.setVisible(pageVisible);
+      }
       return;
     }
 
@@ -1016,6 +1100,7 @@ function installMessageListener() {
       if (params.debug !== undefined) debug = params.debug;
       if (params.profile !== undefined) profile = params.profile;
       if (params.opcache !== undefined) opcacheParam = params.opcache;
+      if (params.cron !== undefined) cronParam = params.cron;
       // Reset any cached runtime state so it boots with the new params.
       // Discard any pending crash snapshot too: it was hydrated from the
       // previous runtime/scope and must never be restored onto this freshly
@@ -1030,6 +1115,7 @@ function installMessageListener() {
     bridgeChannel = new BroadcastChannel(createPhpBridgeChannel(scopeId));
     installBridgeListener();
     activeBlueprint = event.data.blueprint || null;
+    startCron();
 
     self.postMessage({
       kind: "worker-ready",

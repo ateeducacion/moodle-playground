@@ -119,8 +119,10 @@ Impact:
 - medium — prevents background job dispatch, CLI-based module operations, and any
   Moodle functionality that relies on `exec()` or `proc_open()`
 
-Moodle uses PHP CLI execution for scheduled tasks (`admin/cli/cron.php`), plugin
-management operations, and various admin tools. In the WASM runtime, `proc_open()`
+Moodle uses PHP CLI execution for plugin management operations and various admin
+tools. Scheduled and ad hoc tasks do not need it: `?cron=1` runs them in the PHP
+worker ([ADR-0054](architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md)),
+while the tab is visible and idle. In the WASM runtime, `proc_open()`
 and `exec()` are not functional because there is no native process spawning.
 
 WordPress Playground solved this in `@php-wasm/universal` v3.x with the **spawn
@@ -136,7 +138,6 @@ Where to continue:
 - Register a spawn handler in `src/runtime/php-loader.js` during runtime creation
 - Intercept `php` commands and run them in the same WASM instance via `php.run()`
 - Add an allowlist for permitted commands (security)
-- Evaluate whether scheduled tasks can run via the spawn handler
 
 ## 3. Runtime still relies on both build-time and boot-time patching
 

@@ -58,7 +58,7 @@ artifact cleanup must not discard code needed by a partially changed database.
 | `plugins`, `config`, `categories`, `users`, `courses` | array / object | no | [Declarative shorthand](index.md#declarative-shorthand), expanded into steps that run before `steps`. |
 | `constants` | object | no | `{{KEY}}` → string map, substituted everywhere before steps run. |
 | `resources` | object | no | Named file descriptors referenced as `@name`. |
-| `runtime` | object | no | Boot-time `config.php` settings: `debug` (`0`/`5`/`15`/`32767`) and `debugdisplay` (`0`/`1`). See [Runtime and versions](runtime.md). |
+| `runtime` | object | no | Boot-time `config.php` settings: `debug` (`0`/`5`/`15`/`32767`) and `debugdisplay` (`0`/`1`). `cron` (`true`/`false`, default `false`) runs scheduled and ad hoc tasks while the tab is visible and idle. See [Runtime and versions](runtime.md). |
 | `phpConstants` | object | no | PHP constants defined in `config.php` before `lib/setup.php`. Name → boolean / string / number. See [PHP constants](#php-constants). |
 | `landingPage` | string | no | Path opened after boot. Must start with `/`. |
 | `preferredVersions` | object | no | `{ "php": "8.3", "moodle": "5.3" }` — preferred runtime, subject to compatibility fallback. See [Runtime and versions](runtime.md). |
@@ -438,8 +438,11 @@ descriptor).
 `>= 400` aborts).
 
 ```json
-{ "step": "request", "url": "http://localhost:8080/admin/cron.php" }
+{ "step": "request", "url": "http://localhost:8080/login/index.php" }
 ```
+
+This step cannot run cron: Moodle blocks `/admin/cron.php` over HTTP by default
+(`cronclionly`). Use `"runtime": { "cron": true }` instead.
 
 **`runPhpCode`** — required `code` (runs via CLI; `<?php` optional).
 

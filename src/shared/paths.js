@@ -33,6 +33,7 @@ export function resolveRemoteUrl(
     debug,
     profile,
     opcache,
+    cron,
   } = {},
 ) {
   const url = new URL("./remote.html", window.location.href);
@@ -59,6 +60,9 @@ export function resolveRemoteUrl(
   }
   if (opcache) {
     url.searchParams.set("opcache", opcache);
+  }
+  if (cron) {
+    url.searchParams.set("cron", cron);
   }
   return url;
 }

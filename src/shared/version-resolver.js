@@ -392,6 +392,7 @@ export function parseQueryParams(urlOrSearchParams) {
     debug: params.get("debug") || null,
     profile: params.get("profile") || null,
     opcache: params.get("opcache") || null,
+    cron: params.get("cron") || null,
   };
 }
 
