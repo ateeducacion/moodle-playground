@@ -67,6 +67,7 @@ folder and keep their original lightweight format (see
 | [ADR-0051](ADR-0051-declarative-blueprint-shorthand.md) | Declarative blueprint shorthand expanded into steps before validation | Accepted | 2026-12-07 |
 | [ADR-0052](ADR-0052-shared-blueprint-specification.md) | Canonical JSON blueprint as the shared contract with alpine-moodle; no separate repository yet | Accepted | 2026-12-07 |
 | [ADR-0053](ADR-0053-mutation-testing-pilot-with-strykerjs.md) | Mutation testing pilot with StrykerJS on src/shared and src/blueprint, run by hand | Proposed | 2026-12-09 |
+| [ADR-0054](ADR-0054-controlled-h5p-iframes.md) | Load a controlled blank page into H5P iframes before H5P writes to them | Proposed | 2026-12-22 |
 
 PR #341 review follow-up: ADR-0033 clarifies production JS after purges,
 ADR-0034 qualifies warm-cache evidence and header visibility, and ADR-0035 covers

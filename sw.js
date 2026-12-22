@@ -4,6 +4,7 @@ import { buildScopedStaticCacheName, buildStaticCacheName, isStaleAppCacheName }
 import * as rw from "./src/shared/sw-url-rewrite.js";
 import { buildScopedCacheKey, escapeHtml } from "./src/shared/sw-url-rewrite.js";
 import { isCacheableScopedAssetPath, isCacheableScopedAssetResponse } from "./src/shared/sw-asset-cache.js";
+import { BLANK_PAGE_PATH, isH5pIframeScript, patchH5pIframeScript } from "./src/shared/sw-h5p-iframe.js";
 import { settleStaticFetch } from "./src/shared/sw-static-response.js";
 
 const bridges = new Map();
@@ -312,6 +313,21 @@ async function rewriteScopedHtmlResponse(response, scope) {
   });
 }
 
+async function patchH5pIframeResponse(requestPath, response) {
+  if (!response.ok || !isH5pIframeScript(requestPath)) {
+    return response;
+  }
+
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  const source = await response.text();
+  return new Response(patchH5pIframeScript(requestPath, source, withAppBasePath(BLANK_PAGE_PATH)), {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function buildScopedUrl(url, { scopeId, runtimeId, requestPath }) {
   const scopedPath = withAppBasePath(
     `/playground/${scopeId}/${runtimeId}${requestPath.startsWith("/") ? requestPath : `/${requestPath}`}`
@@ -457,6 +473,14 @@ self.addEventListener("fetch", (event) => {
         );
       }
 
+      // Answer before resolving a scope: the referrer would turn this into a
+      // redirect to a Moodle URL.
+      if (stripAppBasePath(url.pathname) === BLANK_PAGE_PATH) {
+        return new Response("<!doctype html>", {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }
+
       const scopedRequest = await resolveScopedRequest(event, url);
       if (!scopedRequest) {
         if (shouldHandleStaticRequest(event.request, url)) {
@@ -518,11 +542,11 @@ self.addEventListener("fetch", (event) => {
         }
 
         // Cache miss — forward to worker, then cache successful non-HTML responses.
-        const fresh = await forwardToPhpWorker({
+        const fresh = await patchH5pIframeResponse(requestPath, await forwardToPhpWorker({
           request: buildPhpRequest(event.request, forwardedUrl, earlyBody),
           runtimeId,
           scopeId,
-        }).catch((error) => buildErrorResponse(formatErrorDetail(error)));
+        }).catch((error) => buildErrorResponse(formatErrorDetail(error))));
 
         if (isCacheableScopedAssetResponse(requestPath, fresh)) {
           scopedCache.put(cacheKey, fresh.clone()).catch(() => {});

@@ -766,3 +766,65 @@ describe("sw.js fetch routing", () => {
     assert.equal(await kept.response.text(), "ok");
   });
 });
+
+describe("sw.js H5P iframes (#467)", () => {
+  const H5P_PATH = "/h5p/h5plib/v128/joubel/core/js/h5p.js?ver=1";
+
+  it("serves the blank page itself, even with a scoped referrer", async () => {
+    const { response } = await dispatchFetch(
+      makeRequest(
+        `${BASE}/__playground_blank__`,
+        {},
+        {
+          referrer: `${BASE}/playground/sH/rH/h5p/embed.php`,
+          mode: "navigate",
+        },
+      ),
+    );
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /^text\/html/u);
+    assert.equal(await response.text(), "<!doctype html>");
+    assert.equal(fetchCalls.length, 0);
+  });
+
+  it("patches h5p.js once and caches the patched script", async () => {
+    let served = 0;
+    answerPhp("sH", () => {
+      served += 1;
+      return {
+        kind: "http-response",
+        response: {
+          body: "var H5P = {};",
+          status: 200,
+          headers: {
+            "content-type": "application/javascript",
+            "content-length": "13",
+          },
+        },
+      };
+    });
+    const url = `${BASE}/playground/sH/rH${H5P_PATH}`;
+    const first = await dispatchFetch(makeRequest(url));
+    const body = await first.response.text();
+    assert.match(body, /^var H5P = \{\};/u);
+    assert.match(body, /"\/moodle-playground\/__playground_blank__"/u);
+    assert.equal(first.response.headers.has("content-length"), false);
+
+    await new Promise((r) => setTimeout(r, 0));
+    const second = await dispatchFetch(makeRequest(url));
+    assert.equal(await second.response.text(), body);
+    assert.equal(served, 1);
+  });
+
+  it("does not patch an error response", async () => {
+    answerPhp("sE", {
+      kind: "http-response",
+      response: { body: "missing", status: 404, headers: {} },
+    });
+    const { response } = await dispatchFetch(
+      makeRequest(`${BASE}/playground/sE/rE${H5P_PATH}`),
+    );
+    assert.equal(response.status, 404);
+    assert.equal(await response.text(), "missing");
+  });
+});
