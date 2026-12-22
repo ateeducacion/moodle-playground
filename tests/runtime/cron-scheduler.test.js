@@ -36,6 +36,10 @@ describe("buildCronSlicePhp", () => {
     assert.match(php, /get_next_adhoc_task/);
     assert.match(php, /moodle_needs_upgrading/);
     assert.match(php, /cron_enabled/);
+    assert.match(
+      php,
+      /delete_records\('task_adhoc', \['classname' => '\\\\core\\\\task\\\\build_installed_themes_task'\]\)/,
+    );
   });
 });
 
@@ -134,6 +138,15 @@ describe("createCronScheduler", () => {
     await fire();
     assert.equal(slices.length, 2);
     assert.ok(reports.some(([level, m]) => level === "warn" && /boom/.test(m)));
+  });
+
+  it("reports tasks postponed because the runtime died under them", async () => {
+    results = [{ task: "a", interrupted: ["\\\\core\\\\x"] }];
+    scheduler.start();
+    await fire();
+    assert.deepEqual(reports, [
+      ["warn", "Postponed after a crash: \\\\core\\\\x"],
+    ]);
   });
 
   it("ends the pass on an error and stops after three in a row", async () => {

@@ -76,6 +76,7 @@ browsers running at the same time and the published bundles:
 
 - The slowest task was always `tool_langimport\task\update_langpacks_task`,
   which uses the network. No task failed.
+  These figures cover a new site without extra plugins.
 - `/admin/cron.php` answers "internet access to this page has been disabled"
   because `cronclionly` is on by default.
 - `php.run()` marks the OPcache file cache as dirty (ADR-0043), so using it for
@@ -98,7 +99,13 @@ We will use option 3, in `src/runtime/cron-scheduler.js`:
   Three in a row stop cron until reload. Tasks that Moodle marks as failed are
   logged and follow Moodle's own retry delay.
 - A fatal WASM error uses the existing crash recovery and stops cron at once, so
-  the same task cannot crash the runtime again.
+  the same task cannot crash the runtime again. The user stays on their page.
+- A task still marked as started when a slice begins died with the runtime.
+  Moodle could not record that failure, so the slice postpones the task with
+  Moodle's failure delay; otherwise it would be picked first every time.
+- `\core\task\build_installed_themes_task` is removed from the queue instead of
+  run. Moodle queues it after every plugin install, it took 48 seconds in Chromium
+  on Moodle 5.3, and it only warms CSS that is compiled on first use anyway.
 - Cron is off by default. `?cron=1` or `"runtime": { "cron": true }` in a
   blueprint turns it on, and the URL wins.
 

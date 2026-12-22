@@ -53,6 +53,27 @@ if (!moodle_needs_upgrading() && get_config('core', 'cron_enabled') !== '0') {
             set_config('lastcroninterval', max(1, time() - $laststart), 'tool_task');
         }
     }
+    // Nothing else runs in parallel here, so a task still marked as started died
+    // with the runtime, before Moodle could record the failure. Postpone it the way
+    // Moodle does, or it would be picked first again and block every other task.
+    foreach (['task_scheduled', 'task_adhoc'] as $table) {
+        foreach ($DB->get_records_select($table, 'timestarted IS NOT NULL') as $record) {
+            $delay = min(DAYSECS, max(MINSECS, 2 * (int) $record->faildelay));
+            $DB->update_record($table, (object) [
+                'id' => $record->id,
+                'faildelay' => $delay,
+                'nextruntime' => time() + $delay,
+                'timestarted' => null,
+                'hostname' => null,
+                'pid' => null,
+            ]);
+            $result['interrupted'][] = $record->classname;
+        }
+    }
+    // Moodle queues this after every plugin install. It compiles the CSS of every
+    // theme in one go, which blocks the only PHP instance for close to a minute.
+    // It only warms a cache: a theme is compiled on first use anyway.
+    $DB->delete_records('task_adhoc', ['classname' => '\\\\core\\\\task\\\\build_installed_themes_task']);
     ob_start();
     if ($task = \\core\\task\\manager::get_next_scheduled_task(time())) {
         $result['task'] = get_class($task);
@@ -141,6 +162,12 @@ export function createCronScheduler({
     if (!running) return;
     consecutiveErrors = 0;
     if (result.failed) report("warn", result.failed);
+    if (result.interrupted) {
+      report(
+        "warn",
+        `Postponed after a crash: ${result.interrupted.join(", ")}`,
+      );
+    }
     if (!result.task) {
       endPass();
       return;

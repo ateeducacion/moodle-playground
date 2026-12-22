@@ -201,4 +201,79 @@ describe("php-worker cron", () => {
       });
     }
   });
+
+  // Boots a runtime with cron on and only two page requests, then crashes the
+  // next cron slice once.
+  const crashCron = async (slicesBefore) => {
+    let slices = 0;
+    state.handler = (r, q) => {
+      if (!q.url.includes("cron")) return defaultHandler(r, q);
+      slices += 1;
+      if (slices > slicesBefore) throw new Error(FATAL);
+      return slice({ task: `t${slices}` });
+    };
+    await boot("1");
+    const before = { shell: shell.length, runtimes: state.runtimes.length };
+    await advance(5_000 + (slicesBefore + 3) * 1_000);
+    return before;
+  };
+
+  it("counts slices as requests, so an early crash still restarts, without leaving the page", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+    try {
+      const before = await crashCron(12);
+      assert.equal(state.runtimes.length, before.runtimes + 1);
+      const ready = shellSince(before.shell).filter((m) => m.kind === "ready");
+      assert.equal(ready.length, 1);
+      assert.equal(ready[0].path, undefined);
+      assert.ok(
+        details(shellSince(before.shell)).some((d) => /Cron stopped/.test(d)),
+      );
+    } finally {
+      mock.timers.reset();
+      state.handler = null;
+    }
+  });
+
+  it("stops cron and unlocks the shell when the recovery boot fails", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+    try {
+      let armed = false;
+      state.handler = null;
+      await boot("1");
+      state.handler = (r, q) => {
+        if (!q.url.includes("cron")) return defaultHandler(r, q);
+        if (armed) {
+          state.refreshError = new Error("no bundle");
+          throw new Error(FATAL);
+        }
+        return slice({ task: "a" });
+      };
+      await advance(20_000);
+      armed = true;
+      const start = shell.length;
+      await advance(2_000);
+      const messages = shellSince(start);
+      assert.ok(
+        messages.some((m) => m.kind === "error" && /no bundle/.test(m.detail)),
+      );
+      assert.ok(details(messages).some((d) => /Cron stopped/.test(d)));
+
+      // The next boot, from a page, navigates as usual.
+      const next = shell.length;
+      state.handler = null;
+      assert.equal((await send("/index.php")).status, 200);
+      assert.equal(
+        shellSince(next).find((m) => m.kind === "ready").path,
+        "/my/",
+      );
+    } finally {
+      mock.timers.reset();
+      state.handler = null;
+      configure({
+        kind: "configure-blueprint",
+        runtimeParams: { scopeId: "s1", cron: null },
+      });
+    }
+  });
 });

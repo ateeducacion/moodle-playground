@@ -671,7 +671,10 @@ async function getRuntimeState() {
     postShell({
       kind: "ready",
       detail: `Moodle bootstrapped for PHP ${phpVersion || "8.3"}${branchMeta ? ` + ${branchMeta.label}` : ""}. [${totalMs}ms total]`,
-      path: bootstrapState.readyPath || activeBlueprint?.landingPage || config.landingPath || "/",
+      // Without a path, the shell and the remote host stay on the current page.
+      path: backgroundRestart
+        ? undefined
+        : bootstrapState.readyPath || activeBlueprint?.landingPage || config.landingPath || "/",
     });
 
     // Expose the ready instance for the static fast path (installBridgeListener).
@@ -776,9 +779,28 @@ let cronParam = null;
 let cronScheduler = null;
 let pageVisible = true;
 let cronScriptRuntime = null;
+// A restart caused by cron must not take the user off the page they are on.
+let backgroundRestart = false;
 
 function reportCron(level, message) {
   postShell({ kind: "trace", detail: `[cron] ${level === "warn" ? "warning: " : ""}${message}` });
+}
+
+// Every PHP execution counts, cron included: resetRuntime() reads a low count as
+// a runtime that never worked, and would refuse to restart it.
+function countRequest() {
+  requestCount += 1;
+
+  // High-watermark diagnostic (no auto action — full reboot is expensive).
+  if (requestCount === RUNTIME_HIGH_WATERMARK_REQUESTS) {
+    postShell({
+      kind: "log",
+      level: "warn",
+      message:
+        `[perf] Request count reached ${RUNTIME_HIGH_WATERMARK_REQUESTS}. ` +
+        `Long-lived tab may benefit from a manual Reset Playground to release accumulated memory.`,
+    });
+  }
 }
 
 async function runCronSlice({ first }) {
@@ -790,6 +812,7 @@ async function runCronSlice({ first }) {
     );
     cronScriptRuntime = php;
   }
+  countRequest();
   const url = `http://localhost:8080/${CRON_SCRIPT_NAME}${first ? "?first=1" : ""}`;
   let text;
   try {
@@ -798,7 +821,15 @@ async function runCronSlice({ first }) {
     if (isFatalWasmError(error) && !isEmscriptenNetworkError(error)) {
       error.cronFatal = true;
       if ((await recoverFromFatalError(error)) === null) {
-        await getRuntimeState();
+        backgroundRestart = true;
+        try {
+          await getRuntimeState();
+        } catch (recoveryError) {
+          // Also unlocks the toolbar, which the restart locked.
+          postShell({ kind: "error", detail: `Runtime recovery failed: ${formatErrorDetail(recoveryError)}` });
+        } finally {
+          backgroundRestart = false;
+        }
       }
     }
     throw error;
@@ -924,18 +955,7 @@ function installBridgeListener() {
       const isRetry = Boolean(data._retried);
 
       try {
-        requestCount += 1;
-
-        // High-watermark diagnostic (no auto action — full reboot is expensive).
-        if (requestCount === RUNTIME_HIGH_WATERMARK_REQUESTS) {
-          postShell({
-            kind: "log",
-            level: "warn",
-            message:
-              `[perf] Request count reached ${RUNTIME_HIGH_WATERMARK_REQUESTS}. ` +
-              `Long-lived tab may benefit from a manual Reset Playground to release accumulated memory.`,
-          });
-        }
+        countRequest();
 
         const state = await getRuntimeState();
         const response = await executePhpRequest(state, data.request);
