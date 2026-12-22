@@ -61,14 +61,23 @@ returned 404, so the activity stayed empty (#467). Firefox controls these iframe
 Option 1, applied by the Service Worker to the script responses, as WordPress
 Playground does for the block editor iframe. See `src/shared/sw-h5p-iframe.js`.
 
-- `/__playground_blank__` returns an empty HTML page from the Service Worker.
+- `/playground/<scope>/<runtime>/__playground_blank__` returns an empty HTML page
+  from the Service Worker. The scope is in the URL because an image in an H5P
+  stylesheet only sends the stylesheet as its referrer, which has no scope. The
+  Service Worker then uses the client URL, which survives a worker restart. Its
+  in-memory client contexts do not.
 - `h5p.js` gets a wrapper around `H5P.init()`. It loads the blank page into each
   uncontrolled H5P iframe and calls the original function after the loads.
+- Moodle's `h5p/js/embed.js` stops waiting for H5P about one second after the
+  embed page is complete. It then never resizes the player or sends xAPI
+  statements. From `DOMContentLoaded`, an open document in a hidden iframe keeps
+  the embed page loading until H5P has written its own document.
 - `h5peditor-editor.js` gets the blank page as the iframe `src`, and loses its
   first write. Its load handler already does the same write.
 
 ## Consequences
 
+- In Chromium, the load event of a page with H5P iframes waits for the H5P assets.
 - In Chromium, `H5P.init()` finishes asynchronously when the page has H5P
   iframes. In a browser that controls them it stays synchronous.
 - The editor patch depends on two lines of the upstream script. If they change,
@@ -90,6 +99,15 @@ a controlled page, after `document.write()`:
 
 The deployed demo failed in the same way in Chromium 149, 159 and 161, with 21
 requests returning 404. A plain H5P activity without other plugins failed too.
+
+Moodle 5.3 in Chromium 161, with the script of the H5P package delayed by 3 s:
+
+- Without the hidden iframe, the embed page was complete before the H5P script
+  ran. The player stayed collapsed and no xAPI statement was sent.
+- H5P called `init()` at 307 ms and the page was complete at 304 ms, so a hidden
+  iframe created inside `init()` was too late.
+- With a blank page URL outside the scope, `core/images/throbber.gif` returned
+  404 after a Service Worker restart.
 
 ## Validation
 

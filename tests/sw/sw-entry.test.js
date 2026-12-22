@@ -770,20 +770,37 @@ describe("sw.js fetch routing", () => {
 describe("sw.js H5P iframes (#467)", () => {
   const H5P_PATH = "/h5p/h5plib/v128/joubel/core/js/h5p.js?ver=1";
 
-  it("serves the blank page itself, even with a scoped referrer", async () => {
+  it("serves the blank page without asking PHP", async () => {
     const { response } = await dispatchFetch(
-      makeRequest(
-        `${BASE}/__playground_blank__`,
-        {},
-        {
-          referrer: `${BASE}/playground/sH/rH/h5p/embed.php`,
-          mode: "navigate",
-        },
-      ),
+      makeRequest(`${BASE}/playground/sH/rH/__playground_blank__`),
     );
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type"), /^text\/html/u);
     assert.equal(await response.text(), "<!doctype html>");
+    assert.equal(fetchCalls.length, 0);
+  });
+
+  it("scopes a stylesheet image from the blank page URL alone", async () => {
+    answerPhp("sB", {
+      kind: "http-response",
+      response: { body: "GIF89a", status: 200, headers: {} },
+    });
+    // A restarted worker has no context for the client, and the stylesheet
+    // that acts as the referrer has an unscoped URL.
+    clientList = [
+      { id: "h5p", url: `${BASE}/playground/sB/rB/__playground_blank__` },
+    ];
+    const core = `${BASE}/h5p/h5plib/v128/joubel/core`;
+    const { response } = await dispatchFetch(
+      makeRequest(
+        `${core}/images/throbber.gif`,
+        {},
+        { referrer: `${core}/styles/h5p.css` },
+      ),
+      { clientId: "h5p" },
+    );
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "GIF89a");
     assert.equal(fetchCalls.length, 0);
   });
 
@@ -807,7 +824,10 @@ describe("sw.js H5P iframes (#467)", () => {
     const first = await dispatchFetch(makeRequest(url));
     const body = await first.response.text();
     assert.match(body, /^var H5P = \{\};/u);
-    assert.match(body, /"\/moodle-playground\/__playground_blank__"/u);
+    assert.match(
+      body,
+      /"\/moodle-playground\/playground\/sH\/rH\/__playground_blank__"/u,
+    );
     assert.equal(first.response.headers.has("content-length"), false);
 
     await new Promise((r) => setTimeout(r, 0));

@@ -313,7 +313,7 @@ async function rewriteScopedHtmlResponse(response, scope) {
   });
 }
 
-async function patchH5pIframeResponse(requestPath, response) {
+async function patchH5pIframeResponse(response, { scopeId, runtimeId, requestPath }) {
   if (!response.ok || !isH5pIframeScript(requestPath)) {
     return response;
   }
@@ -321,7 +321,10 @@ async function patchH5pIframeResponse(requestPath, response) {
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   const source = await response.text();
-  return new Response(patchH5pIframeScript(requestPath, source, withAppBasePath(BLANK_PAGE_PATH)), {
+  // The scope in the URL lets resolveScopedRequest() recover it from the client
+  // after the browser restarts an idle Service Worker.
+  const blankUrl = withAppBasePath(`/playground/${scopeId}/${runtimeId}${BLANK_PAGE_PATH}`);
+  return new Response(patchH5pIframeScript(requestPath, source, blankUrl), {
     status: response.status,
     statusText: response.statusText,
     headers,
@@ -473,14 +476,6 @@ self.addEventListener("fetch", (event) => {
         );
       }
 
-      // Answer before resolving a scope: the referrer would turn this into a
-      // redirect to a Moodle URL.
-      if (stripAppBasePath(url.pathname) === BLANK_PAGE_PATH) {
-        return new Response("<!doctype html>", {
-          headers: { "content-type": "text/html; charset=utf-8" },
-        });
-      }
-
       const scopedRequest = await resolveScopedRequest(event, url);
       if (!scopedRequest) {
         if (shouldHandleStaticRequest(event.request, url)) {
@@ -527,6 +522,12 @@ self.addEventListener("fetch", (event) => {
         return await handleInternalProxyRequest(event.request, forwardedUrl);
       }
 
+      if (pathOnly === BLANK_PAGE_PATH) {
+        return new Response("<!doctype html>", {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }
+
       // Serve cached scoped static assets without hitting the PHP worker queue.
       // This avoids serializing CSS/JS/image requests through the BroadcastChannel
       // bridge, significantly improving subsequent page load times.
@@ -542,11 +543,11 @@ self.addEventListener("fetch", (event) => {
         }
 
         // Cache miss — forward to worker, then cache successful non-HTML responses.
-        const fresh = await patchH5pIframeResponse(requestPath, await forwardToPhpWorker({
+        const fresh = await patchH5pIframeResponse(await forwardToPhpWorker({
           request: buildPhpRequest(event.request, forwardedUrl, earlyBody),
           runtimeId,
           scopeId,
-        }).catch((error) => buildErrorResponse(formatErrorDetail(error))));
+        }).catch((error) => buildErrorResponse(formatErrorDetail(error))), scopedRequest);
 
         if (isCacheableScopedAssetResponse(requestPath, fresh)) {
           scopedCache.put(cacheKey, fresh.clone()).catch(() => {});

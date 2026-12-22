@@ -17,6 +17,13 @@ export function isH5pIframeScript(requestPath) {
 
 // Runs in the page, after h5p.js. Delays H5P.init() until its iframes have
 // loaded the blank page: writing earlier cancels that load and loses control.
+//
+// Moodle's embed page stops waiting for H5P about one second after its own load
+// event. An open document in a hidden iframe holds that event back until H5P
+// has written its document. It has to exist by DOMContentLoaded, because
+// H5P.init() can run after the load event. The timeout leaves the load event of
+// the blank page first: a write inside it does not hold the page back.
+//
 // A string rather than a serialized function, so that coverage or mutation
 // instrumentation of this module cannot leak into the page.
 const controlPlayerIframes = (blankUrl) => `
@@ -24,18 +31,44 @@ const controlPlayerIframes = (blankUrl) => `
   var H5P = window.H5P;
   if (!H5P || !H5P.init || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
   var init = H5P.init;
-  H5P.init = function (target) {
-    var self = this;
-    var frames = H5P.jQuery("iframe.h5p-iframe:not(.h5p-initialized)", target).toArray().filter(function (frame) {
+  var holder = null;
+  function uncontrolledFrames(target) {
+    return H5P.jQuery("iframe.h5p-iframe:not(.h5p-initialized)", target).toArray().filter(function (frame) {
       return !frame.contentWindow.navigator.serviceWorker.controller;
     });
+  }
+  function release() {
+    if (!holder) return;
+    holder.contentDocument.close();
+    holder.remove();
+    holder = null;
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    // With preventInit nobody has to call H5P.init(), so nothing would release.
+    if (H5P.preventInit || !uncontrolledFrames(document.body).length) return;
+    holder = document.createElement("iframe");
+    holder.hidden = true;
+    document.body.appendChild(holder);
+    holder.contentDocument.open();
+  });
+  H5P.init = function (target) {
+    var self = this;
+    var frames = uncontrolledFrames(target);
     if (!frames.length) return init.call(self, target);
     Promise.all(frames.map(function (frame) {
       return new Promise(function (resolve) {
         frame.addEventListener("load", resolve, { once: true });
         frame.src = ${JSON.stringify(blankUrl)};
       });
-    })).then(function () { init.call(self, target); });
+    })).then(function () {
+      setTimeout(function () {
+        try {
+          init.call(self, target);
+        } finally {
+          release();
+        }
+      }, 0);
+    });
   };
 })();
 `;
