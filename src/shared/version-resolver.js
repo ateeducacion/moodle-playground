@@ -61,7 +61,7 @@ export const MOODLE_BRANCHES = [
     manifestFile: "MOODLE_502_STABLE.json",
     bundleDir: "MOODLE_502_STABLE",
     snapshotDir: "MOODLE_502_STABLE/snapshot",
-    phpVersions: ["8.2", "8.3", "8.4"],
+    phpVersions: ["8.3", "8.4"],
     default: false,
   },
   {
@@ -85,7 +85,7 @@ export const MOODLE_BRANCHES = [
     manifestFile: "main.json",
     bundleDir: "main",
     snapshotDir: "main/snapshot",
-    phpVersions: ["8.2", "8.3", "8.4", "8.5"],
+    phpVersions: ["8.3", "8.4", "8.5"],
     default: false,
   },
 ];

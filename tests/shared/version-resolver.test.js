@@ -77,6 +77,19 @@ describe("getBranchMetadata", () => {
     assert.equal(getBranchMetadata("main").label, "Moodle 6.0dev (main)");
   });
 
+  it("requires PHP 8.3 or later from Moodle 5.2 onwards", () => {
+    // Upstream public/admin/environment.xml: <PHP version="8.3.0" level="required">
+    for (const branch of ["MOODLE_502_STABLE", "MOODLE_503_STABLE", "main"]) {
+      assert.equal(isCompatibleCombination("8.2", branch), false, branch);
+      assert.equal(
+        resolveVersions({ php: "8.2", moodleBranch: branch }).phpVersion,
+        "8.3",
+        branch,
+      );
+    }
+    assert.equal(isCompatibleCombination("8.2", "MOODLE_501_STABLE"), true);
+  });
+
   it("returns metadata for MOODLE_502_STABLE", () => {
     const meta = getBranchMetadata("MOODLE_502_STABLE");
     assert.ok(meta);
