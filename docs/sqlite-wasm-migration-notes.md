@@ -5,6 +5,13 @@ This document records the repo-local changes made to run Moodle in WebAssembly P
 !!! info "Upstream SQLite support"
     Moodle is tracking native SQLite support in [MDL-88218](https://moodle.atlassian.net/browse/MDL-88218). This project uses an experimental PDO driver patch that restores and maintains SQLite compatibility independently.
 
+!!! warning "Historical record"
+    The sections below describe the original migration. Some files they name no longer
+    exist: `scripts/sync-browser-deps.mjs`, `src/runtime/runtime-registry.js`,
+    `vendor/php-cgi-wasm/PhpCgiBase.js` and the `php-wasm-sqlite` package were removed
+    when the runtime moved to `@php-wasm/web`. For how things work today, start with
+    [Architecture](architecture.md).
+
 > **Runtime update (March 2025)**: The PHP runtime was migrated from `seanmorris/php-wasm` (v0.0.9-alpha-32) to WordPress Playground's `@php-wasm/web` + `@php-wasm/universal` (v3.1.11). This replaced 14 vendored packages and a manual extension-loading pipeline with two npm packages. The compatibility wrapper in `src/runtime/php-compat.js` maps the WP Playground API to the interface expected by the existing codebase. Extensions such as `curl`, `gd` and `fileinfo` are built in; `sodium` is unavailable and uses the existing OpenSSL fallback.
 
 > **Current persistence model (October 2026)**: SQLite remains a MEMFS-backed file,
@@ -30,7 +37,7 @@ It is intentionally pragmatic: it lists what was changed, why it was changed, wh
 
 ## Goal
 
-Keep the existing Moodle playground architecture and wasm persistence model, but replace the PGlite-backed database path with Moodle's deprecated SQLite PDO driver.
+Keep the existing Moodle playground architecture and wasm persistence model, but replace the PGlite-backed database path with an experimental SQLite PDO driver based on the one Moodle used to ship.
 
 Constraints followed during the migration:
 
@@ -66,7 +73,7 @@ Files:
 - `playground.config.json`
 - `src/runtime/php-loader.js`
 
-Current browser-side shared libraries:
+Browser-side shared libraries at that time (all are now built into `@php-wasm/web`):
 
 - `dom`
 - `iconv`
@@ -108,7 +115,7 @@ Relevant defaults seeded during this work:
 - `auth_instructions`
 - `maintenance_enabled`
 
-### 3. Restored Moodle's deprecated SQLite PDO driver and missing historical files
+### 3. Restored Moodle's SQLite PDO driver and missing historical files
 
 Restored patch files:
 
@@ -153,21 +160,21 @@ Main file:
 
 What it does now:
 
-- extracts the Moodle ZIP bundle into writable MEMFS
+- streams the Moodle tar.zst bundle into writable MEMFS
 - writes runtime files such as:
   - `/www/moodle/config.php`
   - `/www/moodle/__install_database.php`
   - `/www/moodle/__config_normalizer.php`
   - SQLite probe scripts
 - patches a few Moodle PHP sources in-place at runtime
-- loads a pre-built install snapshot (`assets/moodle/snapshot/install.sq3`) to skip CLI install
+- loads a pre-built install snapshot (`assets/moodle/<branch>/snapshot/install.sq3`) to skip CLI install
 - falls back to staged CLI-like provisioning if the snapshot is unavailable
 - normalizes persisted config values after install
 
 Important runtime-local overrides added during debugging:
 
 - cache config warnings are suppressed when `CACHE_DISABLE_ALL` is active
-- the deprecated SQLite driver is patched in-place to handle current PHP/Moodle behavior
+- the SQLite driver is patched in-place to handle current PHP/Moodle behavior
 - `lib/classes/encryption.php` is patched in-place to add the OpenSSL fallback
 - `admin/environment.xml` is patched in-place to avoid blocking upgrades on the missing `sodium` extension
 - plugin settings files with brittle `$ADMIN->locate(...)` assumptions are patched so install does not abort
@@ -184,7 +191,7 @@ Main files:
 
 What changed:
 
-- the scope was made stable (`main`) instead of random UUIDs by default
+- the scope was made stable (`main`) instead of random UUIDs by default (later replaced by one scope per tab, kept in `sessionStorage`)
 - `$CFG->wwwroot` is built from the actual app base URL, not from the scoped runtime path
 - scoped redirects preserve query strings
 - shell/remote navigation was hardened to avoid cross-origin-style access errors on iframe location inspection
@@ -200,7 +207,8 @@ This area is improved but still the most fragile part of the prototype.
 
 ## php-cgi bridge fixes
 
-Main file:
+This bridge was replaced by `src/runtime/php-compat.js`, which builds the same
+server variables. Main file at that time:
 
 - `vendor/php-cgi-wasm/PhpCgiBase.js`
 
@@ -242,7 +250,7 @@ These files contain runtime-only overrides and bootstrap workarounds:
 - `src/runtime/config-template.js`
 - `src/remote/main.js`
 - `sw.js`
-- `vendor/php-cgi-wasm/PhpCgiBase.js`
+- `src/runtime/php-compat.js`
 - `lib/moodle-loader.js`
 
 ## Required extension status
@@ -264,12 +272,12 @@ Built into PHP or already satisfied in the runtime path:
 - `pdo_sqlite`
 - `sqlite3`
 - `openssl`
-
-Still missing as shipped wasm shared libraries in this repo:
-
 - `curl`
 - `gd`
 - `fileinfo`
+
+Not available in the `@php-wasm/web` build:
+
 - `sodium`
 
 Prototype workaround currently in place:
@@ -277,19 +285,13 @@ Prototype workaround currently in place:
 - `sodium`
   - worked around by patching `core\\encryption` to use OpenSSL fallback
 
-Not yet solved at the wasm build level:
-
-- `curl`
-- `gd`
-- `fileinfo`
-
 ## Known caveats
 
 - first render inside the nested iframe can still be less reliable than a normal browser-backed PHP stack
 - the project currently relies on both:
   - source-level Moodle patching at bundle build time
   - runtime patching during bootstrap
-- some Moodle pages still assume extensions or environment details that are not present in stock `php-wasm`
+- some Moodle pages still assume extensions or environment details that are not present in `@php-wasm/web`
 - full parity with a normal Moodle PHP environment is not yet claimed
 
 ## Practical verification checklist

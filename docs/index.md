@@ -1,8 +1,8 @@
 # Moodle Playground
 
-**Run a full Moodle site entirely in your browser — no server, no install, nothing leaves your machine.**
+**Run a full Moodle site entirely in your browser — no server, no install.**
 
-Moodle Playground boots a real Moodle LMS on WebAssembly (PHP compiled to WASM, powered by [WordPress Playground](https://github.com/WordPress/wordpress-playground)). Every tab is a disposable, in‑memory instance you can shape with a small JSON [blueprint](blueprints/index.md).
+Moodle Playground boots a real Moodle LMS on WebAssembly (PHP compiled to WASM, powered by [WordPress Playground](https://github.com/WordPress/wordpress-playground)). Every tab is a disposable instance you can shape with a small JSON [blueprint](blueprints/index.md).
 
 [:material-rocket-launch: Open Playground](https://moodle-playground.com){ .md-button .md-button--primary }
 [:material-github: View on GitHub](https://github.com/ateeducacion/moodle-playground){ .md-button }
@@ -19,11 +19,11 @@ Moodle Playground boots a real Moodle LMS on WebAssembly (PHP compiled to WASM, 
     Username `admin`, password `password`. Change them with an `installMoodle` step in your blueprint.
 
 !!! warning "Ephemeral by design"
-    All state lives in memory. A reload keeps your data *within the same tab*; closing the tab destroys everything. It is built for exploration and testing, not for storing real data.
+    A reload keeps your data *within the same tab*, and a new tab starts a new site. There is no supported way back to the site of a closed tab. It is built for exploration and testing, not for storing real data. See [what is kept and what is sent](usage.md#ephemeral-state).
 
 ## A minimal blueprint
 
-A blueprint is a JSON file that provisions an instance at boot. This one installs Moodle, logs in as admin, and creates a course:
+A blueprint is a JSON or YAML file that provisions an instance at boot. This one installs Moodle, logs in as admin, and creates a course:
 
 ```json
 {
@@ -52,11 +52,13 @@ flowchart TD
     Frame --> SW[Service Worker]
     SW --> Worker[PHP WASM worker]
     Worker --> Moodle[Moodle]
-    Moodle --> DB[(SQLite in memory)]
+    Moodle --> DB[(SQLite file in MEMFS)]
     Worker --> FS[(MEMFS moodledata)]
+    DB --> IDB[(IndexedDB journal)]
+    FS --> IDB
 ```
 
-The shell hosts a scoped runtime iframe; a service worker routes requests to a PHP‑WASM worker that boots Moodle from a prebuilt snapshot into in‑memory storage. See the [architecture overview](architecture.md).
+The shell hosts a scoped runtime iframe; a service worker routes requests to a PHP‑WASM worker that boots Moodle from a prebuilt snapshot into in‑memory storage, and journals changes to IndexedDB so a reload keeps them. See the [architecture overview](architecture.md).
 
 ## Where to go next
 

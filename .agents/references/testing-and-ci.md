@@ -6,63 +6,24 @@ see the Testing section in AGENTS.md.
 
 ## Test Suites
 
-Tests live in `tests/` and run with Node.js built-in `node:test` (no framework).
-
-### Blueprint (`tests/blueprint/`)
-
-| File | What it tests |
-|------|---------------|
-| `parser.test.js` | JSON, base64, data-URL, object parsing |
-| `schema.test.js` | Blueprint validation (steps, resources, constants, landingPage) |
-| `constants.test.js` | `{{KEY}}` substitution in strings, objects, arrays |
-| `resources.test.js` | ResourceRegistry: literal, base64, data-url, @name references |
-| `executor.test.js` | Step execution order, failure handling, progress, constants |
-| `resolver.test.js` | Blueprint source resolution (inline, base64, data-URL) |
-| `steps.test.js` | Step registry: all 30 steps registered, handler dispatch |
-| `install-config.test.js` | `buildInstallConfig()` merging from installMoodle step and top-level fields |
-| `php-helpers.test.js` | PHP code generation: CLI header, escaping, Moodle API calls, batch operations |
-
-### Version resolver (`tests/shared/`)
-
-| File | What it tests |
-|------|---------------|
-| `version-resolver.test.js` | Branch metadata, PHP/Moodle compatibility matrix, version resolution, runtimeId parsing/building, query param parsing, manifest URL building, data integrity |
-| `protocol.test.js` | BroadcastChannel naming, snapshot version constant |
-| `paths.test.js` | `joinBasePath()` path concatenation and deduplication |
-| `storage.test.js` | `buildScopeKey()` storage key construction |
-
-### Runtime (`tests/runtime/`)
-
-| File | What it tests |
-|------|---------------|
-| `config-template.test.js` | `config.php` generation (dbtype, wwwroot, escaping, CACHE_DISABLE_ALL, autoloader), php.ini entries (timezone, limits, session paths) |
-| `php-compat.test.js` | `resolveScriptPath()` (PATH_INFO splitting, directory→index.php), `isPhpScript()`, `getMimeType()` for all supported extensions |
-| `manifest.test.js` | `buildManifestState()` extraction, fallback manifest URL building |
-
-### Service Worker (`tests/sw/`)
-
-| File | What it tests |
-|------|---------------|
-| `sw-helpers.test.js` | HTML entity decoding (`&amp;`, `&#x2F;`, `&colon;`, Moodle URLs), scoped runtime path extraction (scope/runtime/path parsing, subpath deployments) |
+Unit tests live in `tests/{blueprint,remote,runtime,scripts,shared,shell,sw}/` and run
+with Node.js built-in `node:test` (no framework). Each file is named after the module it
+covers. `tests/blueprint/doc-examples.test.js` and `portability-doc.test.js` also check
+the documentation: YAML and Gherkin examples, and the alpine-moodle step table.
 
 ### End-to-End (`tests/e2e/`)
 
-E2E tests use [Playwright](https://playwright.dev/) and run against a real browser (Chromium).
-They verify the full playground flow: shell boot → WASM PHP runtime → Moodle loading → blueprint execution.
-
-| File | What it tests |
-|------|---------------|
-| `shell.spec.mjs` | Shell UI: boot, side panel tabs, logs, blueprint display, settings popover, `?blueprint=` param |
-| `moodle-boot.spec.mjs` | Runtime boot lifecycle, PHP Info capture |
-| `blueprint-courses.spec.mjs` | Blueprint execution: course creation, user creation, enrollment, module addition |
+E2E tests use [Playwright](https://playwright.dev/) in Chromium and Firefox. They verify
+the full flow: shell boot → WASM PHP runtime → Moodle loading → blueprint execution.
 
 Run with `make test-e2e` (both browsers), `make test-e2e-chrome`, or `make test-e2e-firefox`.
-First-time setup: `npm run test:e2e:install`. Configuration in `playwright.config.mjs`.
+First-time setup: `npm run test:e2e:install` (Chromium only; add Firefox with
+`npx playwright install firefox`). Configuration in `playwright.config.mjs`.
 The dev server auto-starts on port 8085. Workers: 2 in CI, 3 locally.
 
 **Firefox compatibility:** Tests that require the Moodle runtime (SW + WASM bootstrap)
-work in Firefox thanks to the IIFE-bundled Service Worker. Shell-only tests (toolbar,
-panels, settings) work in all browsers without the runtime.
+work in Firefox thanks to the IIFE-bundled Service Worker. The PHP networking spec is
+disabled there because of CI flakiness (`test.fixme`).
 
 ### Mutation testing (StrykerJS)
 
@@ -95,33 +56,37 @@ unit tests (importing sources directly) cannot detect.
 
 ## CI/CD
 
-Everything lives in a single `.github/workflows/ci.yml` workflow (no separate pages.yml
-or pr-preview.yml). It triggers on push to `main`, pull requests, and manual dispatch.
+`.github/workflows/ci.yml` builds, tests and deploys. It triggers on push to `main`, pull
+requests, and manual dispatch.
 
 ```
-lint-and-test ───────────────────────────────────────┐
-build (5 branches + docs) ──┬── e2e-chromium ────────┤
-                            ├── e2e-firefox ──────────┤
-                            ├── deploy-preview (PR) ──┤
-                            └── deploy-pages (main) ──┘
+build-id ─┬─ lint-and-test ──────────────┬── deploy-pages (main)
+          └─ build ── e2e (chromium, ────┴── deploy-cloudflare (main)
+             │         firefox)
+             └─ Cloudflare preview + PR comment (same-repo PRs, inside build)
 ```
-
-**Jobs:**
 
 | Job | Trigger | What it does |
 |-----|---------|--------------|
-| `lint-and-test` | Always (except PR close) | `npm run build-worker`, `make test`, `make lint` |
-| `build` | Always (except PR close) | Build all 5 Moodle branches + docs, upload artifact |
-| `e2e-chromium` | After build | Playwright e2e tests in Chromium (2 workers) |
-| `e2e-firefox` | After build | Playwright e2e tests in Firefox (2 workers) |
-| `deploy-pages` | Push to main only | Deploy to GitHub Pages (gates on ALL other jobs) |
-| `deploy-preview` | PR only | Deploy to Netlify (parallel with e2e, fast preview URL) |
-| `cleanup-preview` | PR close only | Delete Netlify deploy |
+| `build-id` | Always (except PR close) | Computes the Build ID that every later job reuses (ADR-0029) |
+| `lint-and-test` | Always (except PR close) | `npm run build-worker`, unit tests with coverage (Codecov), `make lint` |
+| `build` | Always (except PR close) | Builds the uncached Moodle branches and the docs, uploads the artifact, deploys the PR preview |
+| `e2e` | After build | Playwright tests, one matrix job per browser |
+| `deploy-pages` | Push to main or manual | Deploys to GitHub Pages after all the jobs above |
+| `deploy-cloudflare` | Push to main or manual | Deploys to Cloudflare Pages after all the jobs above |
+
+Other workflows:
+
+- `scheduled-base-rebuild.yml` runs `ci.yml` weekly to refresh the Moodle bundles.
+- `check-new-moodle-branch.yml` opens an issue when Moodle publishes a new stable branch.
+- `cloudflare-pages-cleanup.yml` deletes old Cloudflare Pages deployments.
+- `update-agent-skills.yml` opens a PR when the vendored skills change upstream.
 
 **Concurrency:** One run per branch, cancel-in-progress. A new push cancels stale runs.
 
-**Artifact sharing:** Build produces a single `site-build` artifact reused by both e2e
-jobs and both deploy jobs. Build once, test and deploy the same artifact.
+**Artifact sharing:** Build produces a single `site-build` artifact, used by the e2e jobs
+and the Cloudflare deploy; GitHub Pages gets the same files as a Pages artifact.
+Build once, test and deploy the same artifact.
 
 ## Service Worker Bundling (Firefox Compatibility)
 
@@ -142,15 +107,17 @@ throws `SecurityError: "The operation is insecure"` if violated.
 
 ## Firefox WASM Network Limitations
 
-Firefox and Safari cannot make outbound HTTP calls from Emscripten WASM (errno 23 /
-EHOSTUNREACH). When Moodle PHP code tries to use `curl` or `file_get_contents()` on
-external URLs, the WASM runtime crashes. The crash recovery system detects this via
+Outbound PHP requests go through `tcpOverFetch`. Requests without a body (GET) work in
+every browser. In Firefox and Safari, requests that send a body can fail with errno 23
+(EHOSTUNREACH), because those browsers do not support streaming request bodies.
+The crash recovery system detects this via
 `isEmscriptenNetworkError()` in `src/runtime/crash-recovery.js` and returns a user-friendly
-502 response instead of crashing the runtime.
+502 response instead of crashing the runtime. In a cron task, the same error restarts the
+runtime and stops cron (ADR-0054).
 
 ## Manual Validation Areas
 
-- First boot install path (every page load is a fresh install)
+- First boot install path, and a reload that keeps the journaled data
 - Navigation inside Moodle (caching should make second page loads faster)
 - GitHub Pages subpath behavior
 - Service worker updates after redeploy

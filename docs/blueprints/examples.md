@@ -179,8 +179,8 @@ Installs a third-party plugin from a GitHub archive ZIP and adds a demo course.
 ```
 
 !!! note
-    Plugin and theme downloads fetch a GitHub archive ZIP at boot. In Firefox and
-    Safari this may need a CORS proxy; Chromium works best. See the
+    Plugin and theme downloads fetch a GitHub archive ZIP at boot, through the
+    configured proxy (`addonProxyUrl`). See the
     [Reference](reference.md) for `installMoodlePlugin` and `installTheme`.
 
 ## Next steps

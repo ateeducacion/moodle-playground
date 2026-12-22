@@ -34,6 +34,9 @@ make up
 
 Then open <http://localhost:8080>.
 
+`make up` builds every supported Moodle version, so the first run is slow. For a
+single version, see [Run it locally](docs/local-development.md).
+
 The playground boots Moodle 5.3 LTS on PHP 8.3 by default. Pick another version
 with `?moodle=5.0&php=8.3` (for example) or the version picker.
 
@@ -42,7 +45,8 @@ with `?moodle=5.0&php=8.3` (for example) or the version picker.
 - Node.js 24+
 - npm
 - Python 3 for Moodle patch/build helpers and docs
-- PHP 8.3 with `pdo_sqlite` (for `make up-local`)
+- PHP 8.3 with `pdo_sqlite` (to build Moodle bundles, and for `make up-local`)
+- Composer (to build Moodle 5.1+ bundles)
 - Git
 
 ## How It Works
@@ -52,7 +56,7 @@ index.html          Shell UI (toolbar, address bar, log panel)
   └─ remote.html    Runtime host — registers the Service Worker
        ├─ sw.js     Intercepts requests → routes to PHP worker
        └─ php-worker.js
-            └─ @php-wasm/web (WebAssembly, PHP 8.3)
+            └─ @php-wasm/web (WebAssembly, PHP 8.1–8.5)
                  ├─ Moodle core in writable MEMFS  (streamed from tar.zst)
                  └─ SQLite + moodledata in MEMFS    (/persist journaled to IndexedDB)
 ```
@@ -65,13 +69,17 @@ index.html          Shell UI (toolbar, address bar, log panel)
 
 **Default credentials:** username `admin`, password `password`.
 
-### No persistence by design
+### Disposable by design
 
-All state lives in memory (Emscripten MEMFS). Closing the tab destroys everything. This is intentional — the playground is meant for exploration, demos, and testing, not for storing data.
+Moodle runs in memory, and changes are journaled to IndexedDB so that a reload in the same tab keeps them. A new tab starts a new site. Closing a tab leaves its site behind: there is no supported way back to it, but its data may stay in the browser until you clear the site data. The playground is meant for exploration, demos, and testing, not for storing data.
+
+### Scheduled tasks
+
+Moodle's scheduled and ad hoc tasks do not run by default. Add `?cron=1` to the URL, or `"runtime": { "cron": true }` to a blueprint, to run them while the tab is visible and idle. See [Basic usage](docs/usage.md#run-scheduled-tasks-cron).
 
 ## Blueprints
 
-Blueprints are step-based JSON files that configure and provision a playground instance at boot. Inspired by [WordPress Playground Blueprints](https://wordpress.github.io/wordpress-playground/), they use Moodle-native naming and semantics.
+Blueprints are step-based JSON (or [YAML](docs/blueprints/index.md#yaml)) files that configure and provision a playground instance at boot. Inspired by [WordPress Playground Blueprints](https://wordpress.github.io/wordpress-playground/), they use Moodle-native naming and semantics.
 
 ```json
 {
@@ -89,7 +97,7 @@ Blueprints are step-based JSON files that configure and provision a playground i
 A default blueprint is bundled at [`assets/blueprints/default.blueprint.json`](assets/blueprints/default.blueprint.json). Override it by:
 
 - Passing `?blueprint=<inline-json-or-base64>` or `?blueprint-url=<url>` in the URL
-- Importing a `.json` file from the shell toolbar
+- Importing a `.json`, `.yaml` or Moodle `.feature` file from the **Blueprint** tab of the side panel, or editing the blueprint there
 
 Blueprints can provision:
 

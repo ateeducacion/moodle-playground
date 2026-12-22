@@ -55,7 +55,7 @@ one **Moodle bundle** (`assets/moodle/`). The targets below build them.
 
 === "Worker only"
 
-    Rebuild just the PHP worker bundle:
+    Rebuild just the PHP worker and Service Worker bundles:
 
     ```bash
     npm run build-worker
@@ -68,7 +68,7 @@ When to use each command:
 | `make prepare` | Installs deps and builds the **worker bundle only** (no Moodle). | First setup, before `make bundle`. |
 | `make bundle` | Builds **one** Moodle branch + install snapshot (default 5.3 LTS). | You need a runnable Moodle. Override with `BRANCH=...`. |
 | `make prepare-all` | Worker + **all** Moodle branches. | Reproducing CI / hosting every version. Pass `JOBS=N` to parallelize. |
-| `npm run build-worker` | Rebuilds `dist/php-worker.bundle.js` only. | After editing anything in `src/runtime/**` or `src/blueprint/**`. |
+| `npm run build-worker` | Rebuilds `dist/php-worker.bundle.js` and `sw.bundle.js`. | After editing `php-worker.js`, `sw.js`, `src/runtime/**`, `src/blueprint/**` or `src/shared/**`. |
 
 !!! warning "Rebuild the worker after editing blueprint or runtime code"
     The blueprint engine and step handlers are bundled **into the worker**. After changing

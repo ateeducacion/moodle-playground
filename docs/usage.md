@@ -13,8 +13,8 @@ If you just want the fastest path to a running site, see
 1. Go to [https://moodle-playground.com](https://moodle-playground.com)
    (mirrors: `https://moodle-playground.pages.dev/` and
    `https://ateeducacion.github.io/moodle-playground/`).
-2. Wait for the first boot. A full Moodle site is compiled to WebAssembly and
-   installed in memory, so the first load takes a few seconds. Boot progress is
+2. Wait for the first boot. PHP runs as WebAssembly and loads a prebuilt Moodle
+   site into memory, so the first load takes a few seconds. Boot progress is
    shown in the **Logs** tab.
 3. The app is ready when the **address bar** becomes editable. By default you
    land logged in as the site administrator on the site home page.
@@ -28,8 +28,9 @@ If you just want the fastest path to a running site, see
 The top bar is a minimal browser chrome for the Moodle site running inside the
 iframe:
 
-- **Home** (house icon) — go to the site root (`/`).
+- **Back** (arrow) — go back to the previous Moodle page.
 - **Refresh** (↻) — reload the current Moodle page.
+- **Home** (house icon) — go to the site root (`/`).
 - **Address bar** — the URL *inside* Moodle. Type a path and press Enter to
   navigate. For example:
 
@@ -39,7 +40,8 @@ iframe:
     /user/preferences.php
     ```
 
-- **Documentation** — opens these docs in a new tab.
+- **Docs** — opens these docs in a new tab.
+- **GitHub** — opens the project repository in a new tab.
 - **Toggle sidebar** (panel icon, far right) — show or hide the side panel.
 
 !!! tip
@@ -59,10 +61,15 @@ The **Info** tab holds the runtime configuration:
   `main`).
 - **PHP version** — pick a PHP version compatible with the selected branch
   (8.1–8.5; the list updates automatically, default 8.3).
-- **Apply & Reset** — appears only after you change a version. Applying is
-  destructive: it boots a fresh, clean install on the new versions and wipes the
-  current site.
+- **OPcache file cache** — on by default. It keeps compiled PHP code and makes
+  navigation faster. Turn it off only to rule it out when debugging.
+- **Apply & Reset** — appears after you change a version. Applying is
+  destructive: it boots a fresh, clean install on the new versions. If you only
+  change OPcache, the button reads **Apply & Reload** and your data is kept.
 - **Runtime ID** — a copyable identifier for the active runtime.
+- **Moodle release** — the exact Moodle release that is running.
+- **Playground build** — a copyable [Build ID](local-development.md#the-build-id).
+  Include it when you report a problem.
 - **Reset Playground** — see [Reset the playground](#reset-the-playground).
 
 !!! warning
@@ -87,27 +94,34 @@ For more verbose tracing, open the app with `?debug=true`:
 https://moodle-playground.com/?debug=true
 ```
 
-### PHP Info — diagnostics
+### PHP — diagnostics
 
-The **PHP Info** tab captures the running runtime's `phpinfo()` output (PHP
+The **PHP** tab captures the running runtime's `phpinfo()` output (PHP
 version, loaded extensions, limits). Use **Refresh** to re-capture it.
 
-### Blueprint — view, import, export
+### Blueprint — edit, run, import, export
 
-The **Blueprint** tab shows the active blueprint as JSON (read-only):
+The **Blueprint** tab is an editor with the active blueprint as JSON. You can edit
+it, or paste a JSON, [YAML](blueprints/index.md#yaml) or
+[Gherkin](tracker-scenarios.md#gherkin-scenarios) blueprint over it. The status
+line below the editor shows whether it is valid.
 
-- **Export** — download the active blueprint as `moodle-playground.blueprint.json`.
-- **Import** — load a `.json` blueprint from your computer (see below).
+- **Run** — boot a fresh site with the blueprint in the editor. The current site
+  is lost.
+- **Export** — download the blueprint in the editor as
+  `moodle-playground.blueprint.json`.
+- **Import** — load a blueprint file from your computer (see below).
+- **Copy** — copy the blueprint to the clipboard.
 
 ## Load a blueprint
 
-A blueprint is a JSON file that provisions the site at boot (courses, users,
+A blueprint is a JSON or YAML file that provisions the site at boot (courses, users,
 plugins, and more). See [Blueprints](blueprints/index.md) for the format.
 
 === "From a file"
 
     1. Open the **Blueprint** tab in the side panel.
-    2. Click **Import** and choose a `.json` blueprint.
+    2. Click **Import** and choose a `.json`, `.yaml` or Moodle `.feature` file.
 
     The app reloads with the blueprint applied to a fresh runtime.
 
@@ -144,25 +158,71 @@ so you start from the default.
     `?clean=1` to the app URL — that is an internal parameter the shell manages
     itself.
 
+## Run scheduled tasks (cron)
+
+Moodle's scheduled and ad hoc tasks do not run by default. To run them, add
+`cron=1` to the app URL:
+
+```text
+https://moodle-playground.com/?cron=1
+```
+
+A blueprint can ask for the same with `"runtime": { "cron": true }`. The URL
+parameter wins, so `?cron=0` turns it off.
+
+- Tasks start a few seconds after Moodle is ready, and again a minute after each
+  pass ends.
+- They run one at a time, only while the tab is visible and no page is loading.
+- Progress and failed tasks appear in the **Logs** tab as `[cron]`.
+- A long task delays the next page until it finishes.
+- If a task crashes PHP, the runtime restarts, you stay on your page, and cron
+  stops until you reload.
+
+Moodle blocks `/admin/cron.php` in the browser by default, so opening that page is
+not an alternative. Details are in
+[ADR-0054](architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md).
+
 ## Ephemeral state
 
-The playground is fully in-memory. Keep this model in mind:
+Moodle runs in memory, and its database and files are also saved to the browser's
+IndexedDB. Keep this model in mind:
 
-- **Within a tab session**, your data survives a page reload — but only for the
+- **Within a tab**, your data survives a page reload — but only for the
   **same blueprint source**. Loading a different blueprint, or clicking **Reset
   Playground**, starts fresh.
-- **Each tab is independent** (the session scope lives in `sessionStorage`).
+- **Each tab has its own site** (the session scope lives in `sessionStorage`).
   Opening the app in a new tab starts clean.
-- **Closing the tab loses everything.** Nothing is written to disk. This is a
-  sandbox, not a place to store real data.
+- **A closed tab is not a backup.** There is no supported way back to its site, but
+  its data may stay in IndexedDB until you clear the browser's site data.
+- **Editing Moodle's code is not saved.** Changes to PHP files under `/www` are lost
+  on reload, except the plugins and files that the blueprint declares.
+
+Your Moodle site is never uploaded to a server. The browser does make some requests:
+
+- It downloads the runtime, plugins, language packs and blueprint files, some of
+  them through a proxy.
+- When something fails, it sends an error report to the project's Sentry. The report
+  contains the error text, the page URL (including an inline blueprint), the path of
+  the Moodle page that failed, and the browser, PHP and Moodle versions. It can also
+  include the last 2000 characters of the PHP error log, which may quote data from
+  your site.
+
+Local and self-hosted copies send these reports too. To turn them off, remove
+`sentry.dsn` from `playground.config.json`.
+
+Do not put real passwords or personal data in a blueprint or in the site.
 
 ## Limitations & troubleshooting
 
-- **Ephemeral by design** — there is no persistence after the tab closes. Export
-  a blueprint if you want to reproduce a setup later.
-- **Browser support** — Chromium-based browsers work best. On Firefox and Safari,
-  outbound network calls from WASM PHP are restricted, so installing plugins,
-  themes, or language packs from external URLs may fail or fall back to a proxy.
+- **Ephemeral by design** — do not rely on the data after the tab closes. Keep a
+  blueprint if you want to reproduce a setup later. **Export** saves the blueprint,
+  not the changes you made in Moodle.
+- **Browser support** — Chromium-based browsers work best. Plugins, themes, course
+  backups and language packs also download in Firefox and Safari, but PHP requests
+  that send data to an external service can fail there.
+- **H5P** — Moodle's own H5P activities work. Activities of the third-party `mod_hvp`
+  plugin may stay empty in Chromium
+  ([known issue](KNOWN-ISSUES.md#7-mod_hvp-activities-may-stay-empty-in-chromium)).
 - **Memory-bound** — very large courses, backups, or plugins can exhaust WASM
   memory and crash the runtime. Prefer smaller fixtures.
 - **Experimental SQLite driver** — the database runs on an experimental SQLite

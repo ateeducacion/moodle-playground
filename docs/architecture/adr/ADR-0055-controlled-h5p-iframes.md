@@ -7,7 +7,7 @@ deciders: [erseco]
 reviewers: []
 related:
   issues: [467]
-  prs: []
+  prs: [471]
   sdds: []
   adrs: [ADR-0001]
 supersedes: []

@@ -13,12 +13,15 @@ How to handle SQLite-related bugs and where the upstream driver code lives.
 
 | Branch | Moodle version | PR | Driver path |
 |--------|---------------|-----|-------------|
+| `MDL-88218-sqlite-405` | 4.5 | [#4](https://github.com/ateeducacion/moodle/pull/4) | `lib/dml/sqlite3_pdo_moodle_database.php` |
 | `MDL-88218-sqlite-500` | 5.0 | [#3](https://github.com/ateeducacion/moodle/pull/3) | `lib/dml/sqlite3_pdo_moodle_database.php` |
 | `MDL-88218-sqlite-501` | 5.1 | [#2](https://github.com/ateeducacion/moodle/pull/2) | `public/lib/dml/sqlite3_pdo_moodle_database.php` |
+| `MDL-88218-sqlite-502` | 5.2 | [#5](https://github.com/ateeducacion/moodle/pull/5) | `public/lib/dml/sqlite3_pdo_moodle_database.php` |
+| `feature/sqlite-moodle-53` | 5.3 | [#7](https://github.com/ateeducacion/moodle/pull/7) | `public/lib/dml/sqlite3_pdo_moodle_database.php` |
 | `MDL-88218-Add-experimental-SQLite-support-for-Moodle-WASM-environments` | main | [#1](https://github.com/ateeducacion/moodle/pull/1) | `public/lib/dml/sqlite3_pdo_moodle_database.php` |
 | `mdl-88218-workbench` | main (dev) | — | `public/lib/dml/sqlite3_pdo_moodle_database.php` |
 
-**Important**: The 5.0 branch has files under `lib/` (no `public/` prefix). The 5.1 and main branches use `public/lib/`.
+**Important**: The 4.5 and 5.0 branches have files under `lib/` (no `public/` prefix). The 5.1 and later branches use `public/lib/`.
 
 ## Key SQLite files
 
@@ -59,12 +62,12 @@ make up
 
 ### 3. Replicate to all maintained branches
 
-Once verified on the workbench, apply the same fix to all three upstream branches:
+Once verified on the workbench, apply the same fix to all the upstream branches in the table above:
 
 ```bash
 # For each branch:
 git checkout origin/<branch> -B <branch>
-# Apply the fix (adjust path for 5.0 if needed)
+# Apply the fix (adjust path for 4.5 and 5.0 if needed)
 # Commit with the same message
 git push origin <branch>
 ```
@@ -88,7 +91,7 @@ Comment on the issue in `ateeducacion/moodle-playground` with:
 
 - Root cause analysis
 - What was fixed
-- Links to the updated PRs in all three branches
+- Links to the updated PRs in all branches
 
 ## Known SQLite gotchas
 
@@ -107,4 +110,4 @@ When SQLite patches change in `ateeducacion/moodle`, the playground bundles need
 4. Optionally add a reason (e.g., "SQLite driver patch updated")
 5. Click **Run workflow**
 
-This will rebuild all 5 Moodle branch bundles with the latest patches and deploy to GitHub Pages.
+This will rebuild the Moodle branch bundles with the latest patches and deploy to GitHub Pages and Cloudflare Pages.

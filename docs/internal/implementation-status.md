@@ -1,5 +1,8 @@
 # Moodle Playground WASM Status
 
+> **Historical snapshot (2026-03-10).** Kept as design history; it does not describe
+> the current code. See [Architecture](../architecture.md) for that.
+
 Fecha de referencia: 2026-03-10
 
 ## Objetivo
