@@ -69,6 +69,19 @@ final class FunctionsTest extends TestCase
         self::assertNull($compare('1', 'NULL'));
     }
 
+    public function testLikeEscape(): void
+    {
+        self::assertSame('a\\_b\\%c', self::value("like_escape('a|_b|%c', '|')"));
+        self::assertSame('100\\|', self::value("like_escape('100||', '|')"));
+        self::assertSame('c:\\\\dir\\%', self::value("like_escape('c:\\dir!%', '!')"));
+        self::assertSame('%x_', self::value("like_escape('%x_', '|')"));
+        self::assertSame('x|', self::value("like_escape('x|', '|')"));
+        self::assertSame('', self::value("like_escape('', '|')"));
+        self::assertSame('5\\%', self::value("like_escape(5 || '0%', 0)"));
+        self::assertNull(self::value("like_escape(NULL, '|')"));
+        self::assertNull(self::value("like_escape('a', NULL)"));
+    }
+
     public function testFulltextMatch(): void
     {
         $match = static fn (string $query, string $mode, string ...$columns): float => Functions::fulltextMatch($query, $mode, ...$columns);

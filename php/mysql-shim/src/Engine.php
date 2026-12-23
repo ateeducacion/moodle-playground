@@ -28,6 +28,9 @@ final class Engine
     private const RENAME = '~^\s*(?:RENAME\s+TABLE\s+`?([A-Za-z0-9_$]+)`?\s+TO\s+`?([A-Za-z0-9_$]+)`?'
         . '|ALTER\s+TABLE\s+`?([A-Za-z0-9_$]+)`?\s+RENAME\s+(?:(?:TO|AS)\s+)?`?([A-Za-z0-9_$]+)`?)\s*;?\s*$~i';
 
+    /** A foreign key in the output of SHOW CREATE TABLE, with the comma that precedes its line. */
+    private const FOREIGN_KEY = '~,\s*\n\s*(CONSTRAINT `((?:[^`]|``)+)` FOREIGN KEY [^\n]*?)(?=,?\n)~';
+
     private const SCHEMA_VERBS = ['CREATE' => true, 'ALTER' => true, 'DROP' => true, 'TRUNCATE' => true, 'RENAME' => true];
 
     private readonly \Closure $translatorFactory;
@@ -245,6 +248,10 @@ final class Engine
     /**
      * Rename a table with what the translator does support: recreate it from its own
      * definition, move the rows inside SQLite, and drop the original.
+     *
+     * Foreign keys need care. A constraint name is unique in the database, so the ones of
+     * this table are added once the original is gone; and the tables that reference it are
+     * pointed at the new name first, or dropping the original would take their rows with it.
      */
     private function renameTable(\WP_MySQL_On_SQLite $translator, string $from, string $to): Result
     {
@@ -252,18 +259,71 @@ final class Engine
         if ($definition === false) {
             throw new QueryException("Table '" . $from . "' doesn't exist", '42S02', 1146);
         }
-        $translator->query(
-            (string) preg_replace('~^CREATE TABLE `[^`]+`~', 'CREATE TABLE `' . $to . '`', (string) $definition[1])
-        );
+        $own = self::foreignKeys((string) $definition[1], $from, $to);
+        $create = (string) preg_replace(self::FOREIGN_KEY, '', (string) $definition[1]);
+
+        // Nothing may cascade while the rows are in two tables. Inside a transaction SQLite ignores this.
+        $enforced = (int) $this->pdo->query('PRAGMA foreign_keys')->fetchColumn() === 1;
+        $this->pdo->exec('PRAGMA foreign_keys = OFF');
         try {
-            $this->pdo->exec('INSERT INTO `' . $to . '` SELECT * FROM `' . $from . '`');
+            $translator->query((string) preg_replace('~^CREATE TABLE `[^`]+`~', 'CREATE TABLE `' . $to . '`', $create));
+            try {
+                $this->pdo->exec('INSERT INTO `' . $to . '` SELECT * FROM `' . $from . '`');
+            } catch (\PDOException $e) {
+                $translator->query('DROP TABLE IF EXISTS `' . $to . '`');
+                throw $e;
+            }
+            foreach ($this->referencingTables($translator, $from) as $table) {
+                $created = $translator->query('SHOW CREATE TABLE `' . $table . '`')->fetch(\PDO::FETCH_NUM);
+                foreach (self::foreignKeys((string) $created[1], $from, $to) as $name => $constraint) {
+                    $translator->query('ALTER TABLE `' . $table . '` DROP FOREIGN KEY `' . $name . '`');
+                    $translator->query('ALTER TABLE `' . $table . '` ADD ' . $constraint);
+                }
+            }
             $translator->query('DROP TABLE `' . $from . '`');
-        } catch (\PDOException $e) {
-            $translator->query('DROP TABLE IF EXISTS `' . $to . '`');
-            throw $e;
+            foreach ($own as $constraint) {
+                $translator->query('ALTER TABLE `' . $to . '` ADD ' . $constraint);
+            }
+        } finally {
+            if ($enforced) {
+                $this->pdo->exec('PRAGMA foreign_keys = ON');
+            }
         }
 
         return Result::done();
+    }
+
+    /**
+     * The foreign keys in what SHOW CREATE TABLE printed, with the references to one table
+     * pointed at another.
+     *
+     * @return array<string, string> The constraint clauses, by constraint name.
+     */
+    private static function foreignKeys(string $definition, string $from, string $to): array
+    {
+        preg_match_all(self::FOREIGN_KEY, $definition, $matches, PREG_SET_ORDER);
+        $constraints = [];
+        foreach ($matches as $match) {
+            $constraints[$match[2]] = str_ireplace(' REFERENCES `' . $from . '` ', ' REFERENCES `' . $to . '` ', $match[1]);
+        }
+
+        return $constraints;
+    }
+
+    /**
+     * The other tables with a foreign key to a table.
+     *
+     * @return list<string>
+     */
+    private function referencingTables(\WP_MySQL_On_SQLite $translator, string $table): array
+    {
+        $tables = $translator->query(
+            'SELECT DISTINCT TABLE_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS'
+            . ' WHERE CONSTRAINT_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = ' . $this->pdo->quote($table)
+            . ' AND TABLE_NAME <> ' . $this->pdo->quote($table)
+        )->fetchAll(\PDO::FETCH_COLUMN);
+
+        return array_map('strval', $tables);
     }
 
     private static function read(\PDOStatement $statement): Result

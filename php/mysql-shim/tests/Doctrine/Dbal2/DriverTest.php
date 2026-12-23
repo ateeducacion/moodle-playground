@@ -315,6 +315,19 @@ final class DriverTest extends TestCase
         self::assertSame(1, $statement->rowCount());
     }
 
+    public function testANegativeParameterAfterAMinusSignIsNotAComment(): void
+    {
+        $dbal = self::dbal();
+        $dbal->insert('item', ['title' => 'a']);
+        $dbal->insert('item', ['title' => 'b']);
+
+        // "1--1" is two in MySQL; in SQLite the two dashes would hide the rest of the statement.
+        self::assertSame(['b'], $dbal->fetchFirstColumn('SELECT title FROM item WHERE id = 1-? AND title <> ?', [-1, 'z']));
+        self::assertSame([], $dbal->fetchFirstColumn('SELECT title FROM item WHERE id = 1-? AND title = ?', [-1, 'a']));
+        self::assertSame(0, $dbal->executeStatement('DELETE FROM item WHERE id > 1-? AND title = ?', [-1, 'a']));
+        self::assertSame(2, (int) $dbal->fetchOne('SELECT COUNT(*) FROM item'));
+    }
+
     public function testExecuteWithParametersReplacesBoundValues(): void
     {
         $connection = self::driverConnection();

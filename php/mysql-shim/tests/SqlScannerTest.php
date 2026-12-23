@@ -117,7 +117,6 @@ final class SqlScannerTest extends TestCase
     {
         yield 'dash comment' => ["SELECT 1 -- it's a comment\nFROM t", "SELECT 1  \nFROM t"];
         yield 'dash comment at end' => ['SELECT 1 -- done', 'SELECT 1  '];
-        yield 'dash comment needs a space' => ['SELECT 5--3', 'SELECT 5--3'];
         yield 'dash comment before end of input' => ['SELECT 1 --', 'SELECT 1  '];
         yield 'dash comment with a tab' => ["SELECT 1 --\tx\n+ 2", "SELECT 1  \n+ 2"];
         yield 'single minus' => ['SELECT 5 - 3', 'SELECT 5 - 3'];
@@ -137,6 +136,33 @@ final class SqlScannerTest extends TestCase
         self::assertSame($expected, $scan->sqlite);
         self::assertSame($expected, $scan->skeleton);
         self::assertSame([], $scan->literals);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function twoDashesProvider(): iterable
+    {
+        yield 'a negative number' => ['SELECT 5--3', 'SELECT 5- -3', 'SELECT 5--3'];
+        yield 'a negative column' => [
+            'DELETE FROM t WHERE a > b--c AND id = 9',
+            'DELETE FROM t WHERE a > b- -c AND id = 9',
+            'DELETE FROM t WHERE a > b--c AND id = 9',
+        ];
+        yield 'three dashes' => ['SELECT 5---3', 'SELECT 5- - -3', 'SELECT 5---3'];
+        yield 'a dash, then a comment' => ["SELECT 5--- 3\n1", "SELECT 5-  \n1", "SELECT 5- \n1"];
+        yield 'two dashes before a literal' => ["SELECT 5--'3'", "SELECT 5- -'3'", 'SELECT 5--?'];
+        yield 'two dashes at the very end' => ['SELECT 5 --', 'SELECT 5  ', 'SELECT 5  '];
+    }
+
+    /**
+     * MySQL reads two dashes as a comment only before whitespace; SQLite always does.
+     */
+    #[DataProvider('twoDashesProvider')]
+    public function testTwoDashesThatAreNotACommentAreSeparatedForSqlite(string $sql, string $sqlite, string $skeleton): void
+    {
+        $scan = SqlScanner::scan($sql);
+
+        self::assertSame($sqlite, $scan->sqlite);
+        self::assertSame($skeleton, $scan->skeleton);
     }
 
     /** @return iterable<string, array{string}> */

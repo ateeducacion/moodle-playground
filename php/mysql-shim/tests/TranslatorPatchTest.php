@@ -18,24 +18,35 @@ final class TranslatorPatchTest extends TestCase
         mkdir($this->directory . '/sqlite', 0777, true);
         file_put_contents($this->directory . '/version.php', "<?php\ndefine( 'SQLITE_DRIVER_VERSION', '" . TRANSLATOR_VERSION . "' );\n");
         file_put_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php', "<?php\n" . TRANSLATOR_PATCHES['binary-column-collation']['from']);
+        file_put_contents(
+            $this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php',
+            "<?php\n" . TRANSLATOR_PATCHES['drop-table-constraints']['from'],
+        );
     }
 
     protected function tearDown(): void
     {
         unlink($this->directory . '/version.php');
         unlink($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php');
+        unlink($this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php');
         rmdir($this->directory . '/sqlite');
         rmdir($this->directory);
     }
 
     public function testThePatchesApplyOnceAndOnlyOnce(): void
     {
-        self::assertSame(['binary-column-collation'], patch_translator($this->directory));
+        self::assertSame(['binary-column-collation', 'drop-table-constraints'], patch_translator($this->directory));
         $patched = file_get_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php');
         self::assertStringContainsString('COLLATE BINARY', $patched);
+        $builder = file_get_contents($this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php');
+        self::assertStringContainsString("'referential_constraints'", $builder);
+        self::assertStringContainsString("'key_column_usage'", $builder);
+        self::assertStringContainsString("'check_constraints'", $builder);
+        self::assertStringEndsWith(TRANSLATOR_PATCHES['drop-table-constraints']['from'], $builder);
 
         self::assertSame([], patch_translator($this->directory));
         self::assertSame($patched, file_get_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php'));
+        self::assertSame($builder, file_get_contents($this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php'));
     }
 
     public function testAnotherVersionIsRejected(): void

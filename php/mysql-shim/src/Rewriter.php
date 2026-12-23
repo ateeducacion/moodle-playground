@@ -13,16 +13,27 @@ namespace MysqlShim;
  */
 final class Rewriter
 {
+    /** How two values are compared. */
+    private const COMPARATOR = '(?:=|<>|!=|<=|>=|<|>)';
+
     /** A cheap test that rules out most statements. */
     private const TRIGGER = '~18446744073709551615|\^|\bSEPARATOR\b|\bGROUP_CONCAT\s*\(\s*DISTINCT\b|\bPOSITION\s*\(|\bCOLLATE\b|\bESCAPE\b|\bAGAINST\b'
-        . '|(?:\)|\bEND)\s*(?:=|<>|!=|<=|>=|<|>)\s*\?~i';
+        . '|(?:\)|\bEND)\s*' . self::COMPARATOR . '\s*\?'
+        . '|[-+*/%]\s*(?:[A-Za-z0-9_$.`]+|\?)\s*' . self::COMPARATOR . '\s*\?'
+        . '|\bHAVING\b|(?:\b(?:FROM|JOIN)|,)\s*\(\s*SELECT\b~i';
 
-    /** An expression (it ends in a parenthesis or in END) compared with a string literal that ends a condition. */
-    private const COMPARISON = '~(\)|\bEND)(\s*)(=|<>|!=|<=|>=|<|>)(\s*)\x00(\d+)\x00'
-        . '(?=\s*(?:\)|,|;|$|(?:AND|OR|ORDER|GROUP|HAVING|LIMIT|THEN|ELSE|WHEN|END|UNION|FROM|AS)\b))~i';
+    /** A comparison with a string literal that ends a condition. */
+    private const COMPARISON = '~(?<![<>=!:])(' . self::COMPARATOR . ')\s*\x00(\d+)\x00'
+        . '(?=\s*(?:\)|,|;|$|(?:AND|OR|ORDER|GROUP|HAVING|LIMIT|THEN|ELSE|WHEN|END|UNION|FROM|AS|WHERE|JOIN|LEFT|RIGHT|INNER|CROSS|NATURAL)\b))~i';
 
     /** What may come right before the expression for it to be the whole left side. */
     private const BEFORE_OPERAND = '~(?:^|\(|,|\b(?:AND|OR|WHERE|HAVING|ON|WHEN|NOT|THEN|ELSE|SELECT))\s*$~i';
+
+    /** A name, with or without the table it belongs to. */
+    private const NAME = '~^(?:`?([A-Za-z_][A-Za-z0-9_$]*)`?\.)?`?([A-Za-z_][A-Za-z0-9_$]*)`?$~D';
+
+    /** Where a clause starts. */
+    private const CLAUSE = '~\b(?:SELECT|FROM|WHERE|HAVING|ON|SET|BY|VALUES|UPDATE|LIMIT)\b~i';
 
     /** A string literal in the numbered skeleton: NUL, its index, NUL. */
     private const LITERAL = '\x00\d+\x00';
@@ -35,7 +46,7 @@ final class Rewriter
         'SELECT' => true, 'DISTINCT' => true, 'ALL' => true, 'WHERE' => true, 'AND' => true, 'OR' => true, 'NOT' => true,
         'ON' => true, 'WHEN' => true, 'THEN' => true, 'ELSE' => true, 'CASE' => true, 'HAVING' => true, 'BY' => true,
         'SET' => true, 'VALUES' => true, 'IN' => true, 'AS' => true, 'FROM' => true, 'LIKE' => true, 'BETWEEN' => true,
-        'IS' => true, 'LIMIT' => true, 'OFFSET' => true, 'RETURN' => true, 'UNION' => true, 'EXISTS' => true,
+        'IS' => true, 'LIMIT' => true, 'OFFSET' => true, 'RETURN' => true, 'UNION' => true, 'EXISTS' => true, 'JOIN' => true,
     ];
 
     public static function rewrite(string $sql, ScannedSql $scan): string
@@ -79,9 +90,22 @@ final class Rewriter
                 if ($escape === '\\' || strlen($escape) !== 1) {
                     return $m[0];
                 }
-                $literals[(int) $m[1]] = self::withBackslashEscape($literals[(int) $m[1]], $escape);
+                $literals[(int) $m[1]] = Functions::likeEscape($literals[(int) $m[1]], $escape);
 
                 return 'LIKE ' . "\0" . $m[1] . "\0" . $m[2];
+            },
+            $sql,
+        );
+        // A pattern that is only known when the statement runs is converted then.
+        $sql = (string) preg_replace_callback(
+            '~\bLIKE\s+(' . self::OPERAND . ')(\s+COLLATE\s+[A-Za-z0-9_]+)?\s+ESCAPE\s*(\x00(\d+)\x00)~i',
+            static function (array $m) use ($literals): string {
+                $escape = $literals[(int) $m[5]];
+                if ($escape === '\\' || strlen($escape) !== 1) {
+                    return $m[0];
+                }
+
+                return 'LIKE like_escape(' . $m[1] . ', ' . $m[4] . ')' . $m[3];
             },
             $sql,
         );
@@ -218,9 +242,14 @@ final class Rewriter
 
     /**
      * MySQL turns '5' into a number when the other side of a comparison is a number.
-     * SQLite does that for a column, but not for an expression such as COUNT(*) or CASE:
-     * there it ranks every number below every string. Applications that send all their
-     * parameters as strings depend on MySQL's rule, so the comparison is made by a function.
+     * SQLite does that for a column, but not for a computed value such as COUNT(*), CASE
+     * or a + b: there it ranks every number below every string. Applications that send
+     * all their parameters as strings depend on MySQL's rule, so the comparison is made
+     * by a function.
+     *
+     * A column alone is left to SQLite, which can then use its indexes. The exception is
+     * a name that stands for a computed value: any name in HAVING, a column of a subquery
+     * in FROM, and the alias such a subquery gives to an expression.
      *
      * @param list<string> $literals
      */
@@ -233,25 +262,158 @@ final class Rewriter
         if (preg_match_all(self::COMPARISON, $sql, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === 0) {
             return $sql;
         }
+        $aliases = null;
 
         // From the end, so that earlier offsets stay valid.
         foreach (array_reverse($matches) as $m) {
-            if (preg_match('~^-?\d+(?:\.\d+)?$~D', $literals[(int) $m[5][0]]) !== 1) {
+            if (preg_match('~^-?\d+(?:\.\d+)?$~D', $literals[(int) $m[2][0]]) !== 1) {
                 continue;
             }
-            $end = $m[1][1] + strlen($m[1][0]);
-            $start = $m[1][0] === ')' ? self::groupStart($sql, $m[1][1]) : self::caseStart($sql, $m[1][1]);
+            $end = self::endOfText($sql, $m[0][1]);
+            $computed = false;
+            $start = self::operandStart($sql, $end, $computed);
             if ($start === null || preg_match(self::BEFORE_OPERAND, substr($sql, 0, $start)) !== 1) {
                 continue;
             }
-            $tail = $m[0][1] + strlen($m[0][0]);
             $operand = substr($sql, $start, $end - $start);
+            if (!$computed) {
+                $aliases ??= self::aliases($sql);
+                if (!self::namesAComputedValue($operand, substr($sql, 0, $start), $aliases)) {
+                    continue;
+                }
+            }
+            $tail = $m[0][1] + strlen($m[0][0]);
             $sql = substr($sql, 0, $start)
-                . 'mysql_compare(CAST(' . $operand . ' AS CHAR), typeof(' . $operand . '), ' . "\0" . $m[5][0] . "\0" . ') ' . $m[3][0] . ' 0'
+                . 'mysql_compare(CAST(' . $operand . ' AS CHAR), typeof(' . $operand . '), ' . "\0" . $m[2][0] . "\0" . ') ' . $m[1][0] . ' 0'
                 . substr($sql, $tail);
         }
 
         return $sql;
+    }
+
+    /**
+     * Where the expression that ends at $end begins: one term, or several joined by arithmetic.
+     *
+     * @param bool $computed Set when the expression is more than a name, a number or a literal.
+     */
+    private static function operandStart(string $sql, int $end, bool &$computed): ?int
+    {
+        $start = self::termStart($sql, $end, $computed);
+        if ($start === null) {
+            return null;
+        }
+        while (true) {
+            $operator = self::endOfText($sql, $start) - 1;
+            if ($operator < 0 || !str_contains('+-*/%', $sql[$operator])) {
+                return $start;
+            }
+            $computed = true;
+            $term = self::termStart($sql, self::endOfText($sql, $operator), $computed);
+            if ($term === null && $sql[$operator] !== '-' && $sql[$operator] !== '+') {
+                return null;
+            }
+            // Without a term before it, the operator is the sign of this one.
+            $start = $term ?? $operator;
+        }
+    }
+
+    /** Where the text before $end ends, once the white space is left out. A literal's NUL is text. */
+    private static function endOfText(string $sql, int $end): int
+    {
+        return strlen(rtrim(substr($sql, 0, $end), " \t\r\n"));
+    }
+
+    /** Where the group, call, CASE, name, number or literal that ends at $end begins. */
+    private static function termStart(string $sql, int $end, bool &$computed): ?int
+    {
+        if ($end === 0) {
+            return null;
+        }
+        if ($sql[$end - 1] === ')') {
+            $computed = true;
+
+            return self::groupStart($sql, $end - 1);
+        }
+        if (preg_match('~(?:\x00\d+\x00|[A-Za-z0-9_$.`]+)$~D', substr($sql, 0, $end), $word, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+        [$text, $at] = $word[0];
+        if (strcasecmp($text, 'END') === 0) {
+            $computed = true;
+
+            return self::caseStart($sql, $at);
+        }
+
+        return isset(self::KEYWORDS[strtoupper($text)]) ? null : $at;
+    }
+
+    /**
+     * The names a statement gives to things that are not columns of a table.
+     *
+     * @return array{subqueries: array<string, true>, values: array<string, true>} In lower case:
+     *         the names of the subqueries in FROM, and the names given to computed values.
+     */
+    private static function aliases(string $sql): array
+    {
+        $aliases = ['subqueries' => [], 'values' => []];
+        preg_match_all(
+            '~(?:(\)|\bEND\b)\s*(?:\bAS\b\s*)?|\bAS\s+)`?([A-Za-z_][A-Za-z0-9_$]*)`?~i',
+            $sql,
+            $matches,
+            PREG_SET_ORDER | PREG_OFFSET_CAPTURE,
+        );
+        foreach ($matches as $m) {
+            $name = strtolower($m[2][0]);
+            if ($m[1][1] === -1) {
+                // "expression AS name": it counts when the expression is computed.
+                $computed = false;
+                self::operandStart($sql, self::endOfText($sql, $m[0][1]), $computed);
+                if ($computed) {
+                    $aliases['values'][$name] = true;
+                }
+                continue;
+            }
+            $aliases['values'][$name] = true;
+            if ($m[1][0] === ')') {
+                $open = self::groupStart($sql, $m[1][1]);
+                if ($open !== null && preg_match('~\G\(\s*SELECT\b~i', $sql, $select, 0, $open) === 1) {
+                    $aliases['subqueries'][$name] = true;
+                }
+            }
+        }
+
+        return $aliases;
+    }
+
+    /**
+     * Whether a name, in the place where it is compared, can stand for a computed value.
+     *
+     * @param array{subqueries: array<string, true>, values: array<string, true>} $aliases
+     */
+    private static function namesAComputedValue(string $operand, string $before, array $aliases): bool
+    {
+        if (preg_match(self::NAME, $operand, $name) !== 1) {
+            return false;
+        }
+        // The clause the name is in: the last one that starts outside a finished group.
+        do {
+            $before = (string) preg_replace('~\([^()]*\)~', '', $before, -1, $groups);
+        } while ($groups > 0);
+        if (preg_match_all(self::CLAUSE, $before, $clauses) === 0) {
+            return false;
+        }
+        $clause = strtoupper((string) end($clauses[0]));
+        if ($clause === 'HAVING') {
+            return true;
+        }
+        if ($clause !== 'WHERE' && $clause !== 'ON') {
+            // An assignment, or a place where no alias can be used.
+            return false;
+        }
+
+        return $name[1] !== ''
+            ? isset($aliases['subqueries'][strtolower($name[1])])
+            : $aliases['subqueries'] !== [] && isset($aliases['values'][strtolower($name[2])]);
     }
 
     /** Where the group or call that ends with the parenthesis at $close begins. */
@@ -287,23 +449,6 @@ final class Rewriter
         }
 
         return null;
-    }
-
-    private static function withBackslashEscape(string $pattern, string $escape): string
-    {
-        $out = '';
-        for ($i = 0, $length = strlen($pattern); $i < $length; ++$i) {
-            $char = $pattern[$i];
-            if ($char === $escape && $i + 1 < $length) {
-                $out .= '\\' . $pattern[++$i];
-            } elseif ($char === '\\') {
-                $out .= '\\\\';
-            } else {
-                $out .= $char;
-            }
-        }
-
-        return $out;
     }
 
     /**

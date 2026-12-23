@@ -58,6 +58,14 @@ rewriter calls).
   case-sensitive.
 - `VARCHAR` lengths are not enforced.
 - Numbers follow SQLite: 64-bit signed integers, no unsigned types.
+- A number in a string (`'5'`) is compared as a number with a column, as in
+  MySQL. With a computed value (a call, `CASE`, arithmetic, a name in `HAVING`,
+  a column of a subquery in `FROM`) that holds for `=`, `<>`, `<`, `>`, `<=` and
+  `>=` when the string is on the right; in `IN`, `BETWEEN` or with the string on
+  the left SQLite's rule applies, and every number sorts below every string.
+- `RENAME TABLE` copies the table and re-points the foreign keys that reference
+  it. Run it outside a transaction: inside one SQLite cannot suspend foreign
+  keys, and the translator rebuilds each referencing table to re-point it.
 - `MATCH … AGAINST` matches whole words and word prefixes, with `+`, `-` and
   quoted phrases in boolean mode. There is no relevance weighting, stop-word
   list or minimum word length.

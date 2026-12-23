@@ -19,6 +19,8 @@ final class Functions
         $pdo->sqliteCreateFunction('bitxor', [self::class, 'bitxor'], 2, \PDO::SQLITE_DETERMINISTIC);
         // How MySQL compares a value with a string that holds a number: see the rewriter.
         $pdo->sqliteCreateFunction('mysql_compare', [self::class, 'compare'], 3, \PDO::SQLITE_DETERMINISTIC);
+        // LIKE pattern ESCAPE 'x', for a pattern that is not a literal: see the rewriter.
+        $pdo->sqliteCreateFunction('like_escape', [self::class, 'likeEscape'], 2, \PDO::SQLITE_DETERMINISTIC);
         // MATCH (columns) AGAINST (words): see the rewriter.
         $pdo->sqliteCreateFunction('fulltext_match', [self::class, 'fulltextMatch'], -1, \PDO::SQLITE_DETERMINISTIC);
         // SQLite's GROUP_CONCAT cannot take DISTINCT and a separator together.
@@ -115,6 +117,31 @@ final class Functions
         }
 
         return (float) $value;
+    }
+
+    /**
+     * A LIKE pattern written for another escape character, as the same pattern written for
+     * the backslash, which is the only escape character the translator knows.
+     */
+    public static function likeEscape(mixed $pattern, mixed $escape): ?string
+    {
+        if ($pattern === null || $escape === null) {
+            return null;
+        }
+        [$pattern, $escape] = [(string) $pattern, (string) $escape];
+        $out = '';
+        for ($i = 0, $length = strlen($pattern); $i < $length; ++$i) {
+            $char = $pattern[$i];
+            if ($char === $escape && $i + 1 < $length) {
+                $out .= '\\' . $pattern[++$i];
+            } elseif ($char === '\\') {
+                $out .= '\\\\';
+            } else {
+                $out .= $char;
+            }
+        }
+
+        return $out;
     }
 
     /**

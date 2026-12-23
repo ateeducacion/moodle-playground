@@ -24,6 +24,55 @@ const TRANSLATOR_PATCHES = [
         'to' => "\t\t\tif ( 'TEXT' === \$type ) {\n\t\t\t\t// mysql-shim: binary-column-collation.\n"
             . "\t\t\t\t\$query .= '_bin' === substr( (string) ( \$column['COLLATION_NAME'] ?? '' ), -4 ) ? ' COLLATE BINARY' : ' COLLATE NOCASE';\n\t\t\t}\n",
     ],
+    // Upstream forgets the foreign keys and the checks of a table it drops ("@TODO: RESTRICT
+    // vs. CASCADE"). Their names stay taken, so the same table cannot be created again.
+    'drop-table-constraints' => [
+        'file' => 'sqlite/class-wp-sqlite-information-schema-builder.php',
+        'from' => "\t\t\t\$this->delete_values(\n"
+            . "\t\t\t\t\$this->get_table_name( \$table_is_temporary, 'table_constraints' ),\n"
+            . "\t\t\t\tarray(\n"
+            . "\t\t\t\t\t'table_schema' => self::SAVED_DATABASE_NAME,\n"
+            . "\t\t\t\t\t'table_name'   => \$table_name,\n"
+            . "\t\t\t\t)\n"
+            . "\t\t\t);\n"
+            . "\t\t}\n"
+            . "\n"
+            . "\t\t// @TODO: RESTRICT vs. CASCADE\n",
+        'to' => "\t\t\t// mysql-shim: drop-table-constraints.\n"
+            . "\t\t\t\$this->connection->query(\n"
+            . "\t\t\t\tsprintf(\n"
+            . "\t\t\t\t\t'DELETE FROM %s WHERE CONSTRAINT_SCHEMA = ? AND CONSTRAINT_NAME IN ('\n"
+            . "\t\t\t\t\t. ' SELECT CONSTRAINT_NAME FROM %s WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_TYPE = ? )',\n"
+            . "\t\t\t\t\t\$this->connection->quote_identifier( \$this->get_table_name( \$table_is_temporary, 'check_constraints' ) ),\n"
+            . "\t\t\t\t\t\$this->connection->quote_identifier( \$this->get_table_name( \$table_is_temporary, 'table_constraints' ) )\n"
+            . "\t\t\t\t),\n"
+            . "\t\t\t\tarray( self::SAVED_DATABASE_NAME, self::SAVED_DATABASE_NAME, \$table_name, 'CHECK' )\n"
+            . "\t\t\t);\n"
+            . "\t\t\t\$this->delete_values(\n"
+            . "\t\t\t\t\$this->get_table_name( \$table_is_temporary, 'referential_constraints' ),\n"
+            . "\t\t\t\tarray(\n"
+            . "\t\t\t\t\t'CONSTRAINT_SCHEMA' => self::SAVED_DATABASE_NAME,\n"
+            . "\t\t\t\t\t'TABLE_NAME'        => \$table_name,\n"
+            . "\t\t\t\t)\n"
+            . "\t\t\t);\n"
+            . "\t\t\t\$this->delete_values(\n"
+            . "\t\t\t\t\$this->get_table_name( \$table_is_temporary, 'key_column_usage' ),\n"
+            . "\t\t\t\tarray(\n"
+            . "\t\t\t\t\t'TABLE_SCHEMA' => self::SAVED_DATABASE_NAME,\n"
+            . "\t\t\t\t\t'TABLE_NAME'   => \$table_name,\n"
+            . "\t\t\t\t)\n"
+            . "\t\t\t);\n"
+            . "\t\t\t\$this->delete_values(\n"
+            . "\t\t\t\t\$this->get_table_name( \$table_is_temporary, 'table_constraints' ),\n"
+            . "\t\t\t\tarray(\n"
+            . "\t\t\t\t\t'table_schema' => self::SAVED_DATABASE_NAME,\n"
+            . "\t\t\t\t\t'table_name'   => \$table_name,\n"
+            . "\t\t\t\t)\n"
+            . "\t\t\t);\n"
+            . "\t\t}\n"
+            . "\n"
+            . "\t\t// @TODO: RESTRICT vs. CASCADE\n",
+    ],
 ];
 
 function patch_translator(string $directory): array

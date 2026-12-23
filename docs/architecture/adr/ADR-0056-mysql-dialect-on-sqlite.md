@@ -179,14 +179,18 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
 
 - A second database mode to test, and about 1 MB more PHP in every bundle
   (library and translator) plus 0.8 MB per branch for the snapshot.
-- We depend on a WordPress project for the translator, and carry one patch on
-  it (binary column collations).
+- We depend on a WordPress project for the translator, and carry two patches
+  on it (binary column collations, and the constraint names of a dropped table).
 - It is MySQL's dialect on SQLite's engine, so some behaviour differs:
   - one connection: named locks are always granted and nothing blocks;
   - text comparison is case-insensitive for ASCII only and never
     accent-insensitive;
   - `VARCHAR` lengths are not enforced;
   - numbers follow SQLite (64-bit integers, no unsigned types);
+  - a computed value (a call, `CASE`, arithmetic, an alias of one) compared
+    with a number in a string follows MySQL in `=`, `<>`, `<`, `>`, `<=` and
+    `>=` with the string on the right; in `IN`, `BETWEEN` or with the string on
+    the left it follows SQLite, where every number sorts below every string;
   - `MATCH … AGAINST` is a word and prefix match with no relevance weighting.
 
 ### Neutral

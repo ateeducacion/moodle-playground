@@ -375,6 +375,139 @@ final class EngineTest extends TestCase
         self::assertSame(2, $engine->stats()['direct']);
     }
 
+    public function testADroppedTableFreesTheNamesOfItsConstraints(): void
+    {
+        $engine = self::engine();
+        $engine->query('CREATE TABLE p (id INT NOT NULL, PRIMARY KEY (id)) ENGINE = InnoDB');
+        $child = 'CREATE TABLE c (id INT NOT NULL, pid INT NOT NULL, PRIMARY KEY (id),'
+            . ' CONSTRAINT c_pid FOREIGN KEY (pid) REFERENCES p (id) ON DELETE CASCADE, CONSTRAINT c_positive CHECK (id > 0)) ENGINE = InnoDB';
+        $engine->query($child);
+        $engine->query('CREATE TABLE keeper (id INT NOT NULL, pid INT NOT NULL, PRIMARY KEY (id),'
+            . ' CONSTRAINT keeper_pid FOREIGN KEY (pid) REFERENCES p (id), CONSTRAINT keeper_positive CHECK (id > 0)) ENGINE = InnoDB');
+
+        $engine->query('DROP TABLE c');
+        $engine->query($child);
+
+        $engine->query('INSERT INTO p (id) VALUES (1)');
+        $engine->query('INSERT INTO c (id, pid) VALUES (5, 1)');
+        self::assertSame([[5, 1]], $engine->query('SELECT id, pid FROM c')->rows);
+        self::assertStringContainsString('CONSTRAINT `c_pid` FOREIGN KEY (`pid`) REFERENCES `p` (`id`) ON DELETE CASCADE', (string) $engine->query('SHOW CREATE TABLE c')->rows[0][1]);
+        // The constraints of the other tables are still there.
+        $keeper = (string) $engine->query('SHOW CREATE TABLE keeper')->rows[0][1];
+        self::assertStringContainsString('CONSTRAINT `keeper_pid` FOREIGN KEY (`pid`) REFERENCES `p` (`id`)', $keeper);
+        self::assertStringContainsString('CONSTRAINT `keeper_positive` CHECK', $keeper);
+        self::assertStringContainsString('PRIMARY KEY (`id`)', $keeper);
+    }
+
+    public function testRenamingATableKeepsTheRowsThatReferenceIt(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::engine(['passthrough' => $passthrough]);
+            $engine->query('CREATE TABLE p (id INT NOT NULL, boss INT DEFAULT NULL, PRIMARY KEY (id),'
+                . ' CONSTRAINT p_boss FOREIGN KEY (boss) REFERENCES p (id) ON DELETE SET NULL) ENGINE = InnoDB');
+            $engine->query('CREATE TABLE c (id INT NOT NULL, pid INT NOT NULL, alt INT DEFAULT NULL, PRIMARY KEY (id),'
+                . ' CONSTRAINT c_pid FOREIGN KEY (pid) REFERENCES p (id) ON DELETE CASCADE,'
+                . ' CONSTRAINT c_alt FOREIGN KEY (alt) REFERENCES p (id) ON DELETE SET NULL) ENGINE = InnoDB');
+            $engine->query('CREATE TABLE other (id INT NOT NULL, cid INT NOT NULL, PRIMARY KEY (id),'
+                . ' CONSTRAINT other_cid FOREIGN KEY (cid) REFERENCES c (id)) ENGINE = InnoDB');
+            $engine->query('INSERT INTO p (id, boss) VALUES (1, NULL), (2, 1)');
+            $engine->query('INSERT INTO c (id, pid, alt) VALUES (10, 1, NULL), (11, 1, NULL), (12, 2, 1)');
+            $engine->query('INSERT INTO other (id, cid) VALUES (100, 12)');
+
+            $engine->query('ALTER TABLE p RENAME TO p2');
+
+            $side = $passthrough ? 'direct' : 'translated';
+            self::assertSame([[10, 1], [11, 1], [12, 2]], $engine->query('SELECT id, pid FROM c ORDER BY id')->rows, $side);
+            self::assertSame([[1, null], [2, 1]], $engine->query('SELECT id, boss FROM p2 ORDER BY id')->rows, $side);
+            self::assertSame([[100, 12]], $engine->query('SELECT id, cid FROM other')->rows, $side);
+            $definition = (string) $engine->query('SHOW CREATE TABLE c')->rows[0][1];
+            self::assertStringContainsString('CONSTRAINT `c_pid` FOREIGN KEY (`pid`) REFERENCES `p2` (`id`) ON DELETE CASCADE', $definition, $side);
+            self::assertStringContainsString('CONSTRAINT `c_alt` FOREIGN KEY (`alt`) REFERENCES `p2` (`id`) ON DELETE SET NULL', $definition, $side);
+            self::assertStringContainsString(
+                'CONSTRAINT `p_boss` FOREIGN KEY (`boss`) REFERENCES `p2` (`id`) ON DELETE SET NULL',
+                (string) $engine->query('SHOW CREATE TABLE p2')->rows[0][1],
+                $side,
+            );
+            self::assertStringContainsString('REFERENCES `c` (`id`)', (string) $engine->query('SHOW CREATE TABLE other')->rows[0][1], $side);
+
+            // The constraints still work, and against the renamed table.
+            self::assertSame(1, (int) $engine->pdo()->query('PRAGMA foreign_keys')->fetchColumn(), $side);
+            try {
+                $engine->query('INSERT INTO c (id, pid) VALUES (13, 99)');
+                self::fail('A row without a parent must be refused: ' . $side);
+            } catch (QueryException $e) {
+                self::assertSame('23000', $e->sqlState, $side);
+            }
+            $engine->query('DELETE FROM p2 WHERE id = 1');
+            self::assertSame([[12, 2, null]], $engine->query('SELECT id, pid, alt FROM c')->rows, $side);
+            self::assertSame([[2, null]], $engine->query('SELECT id, boss FROM p2')->rows, $side);
+        }
+    }
+
+    public function testATableThatDoesNotExistCannotBeRenamed(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage("Table 'mdl_nobody' doesn't exist");
+
+        self::withUsers()->query('RENAME TABLE mdl_nobody TO mdl_person');
+    }
+
+    public function testARenameThatFailsLeavesTheForeignKeysOn(): void
+    {
+        $engine = self::withUsers();
+        $engine->query('CREATE TABLE mdl_person (id INT NOT NULL, PRIMARY KEY (id)) ENGINE = InnoDB');
+
+        try {
+            $engine->query('RENAME TABLE mdl_user TO mdl_person');
+            self::fail('The new name is taken.');
+        } catch (QueryException) {
+            self::assertSame(1, (int) $engine->pdo()->query('PRAGMA foreign_keys')->fetchColumn());
+        }
+        self::assertSame([[0]], $engine->query('SELECT COUNT(*) FROM mdl_user')->rows);
+    }
+
+    public function testTwoDashesWithoutASpaceAreNotAComment(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $side = $passthrough ? 'direct' : 'translated';
+            $engine = self::withUsers(['passthrough' => $passthrough]);
+            $engine->query("INSERT INTO mdl_user (name, age) VALUES ('one', 30), ('two', 31), ('three', 40)");
+
+            self::assertSame([[8]], $engine->query('SELECT 5--3')->rows, $side);
+            self::assertSame([['three']], $engine->query('SELECT name FROM mdl_user WHERE age > id--35 ORDER BY id')->rows, $side);
+            // Without the rest of the condition these would touch every row.
+            self::assertSame(0, $engine->query('DELETE FROM mdl_user WHERE age > id--35 AND id = 1')->affectedRows, $side);
+            self::assertSame(1, $engine->query('UPDATE mdl_user SET age = age--1 WHERE id = 3')->affectedRows, $side);
+            self::assertSame([[30], [31], [41]], $engine->query('SELECT age FROM mdl_user ORDER BY id')->rows, $side);
+        }
+    }
+
+    /** @return iterable<string, array{string, list<list<mixed>>}> */
+    public static function patternProvider(): iterable
+    {
+        yield 'a call around the pattern' => [
+            "SELECT name FROM mdl_user WHERE LOWER(name) LIKE LOWER('User|_1@Example.com') COLLATE utf8mb4_bin ESCAPE '|'",
+            [['User_1@Example.com']],
+        ];
+        yield 'a pattern put together' => ["SELECT name FROM mdl_user WHERE name LIKE CONCAT('user|_', '%') ESCAPE '|'", [['User_1@Example.com']]];
+        yield 'a pattern in a column' => ["SELECT name FROM mdl_user WHERE name LIKE note ESCAPE '|' ORDER BY id", [['User_1@Example.com']]];
+        yield 'not like' => ["SELECT name FROM mdl_user WHERE name NOT LIKE LOWER('USER|_%') ESCAPE '|' ORDER BY id", [['UserX1@example.com'], ['50%']]];
+        yield 'an escaped escape character' => ["SELECT name FROM mdl_user WHERE CONCAT(name, '|x') LIKE CONCAT('50|%', '||x') ESCAPE '|'", [['50%']]];
+        yield 'a backslash that is not an escape' => ["SELECT name FROM mdl_user WHERE CONCAT('a\\\\', name) LIKE CONCAT('a\\\\', '50|%') ESCAPE '|'", [['50%']]];
+    }
+
+    /** @param list<list<mixed>> $expected */
+    #[DataProvider('patternProvider')]
+    public function testLikeWithAnEscapeCharacterAndAPatternThatIsNotALiteral(string $statement, array $expected): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::withUsers(['passthrough' => $passthrough]);
+            $engine->query("INSERT INTO mdl_user (name, note) VALUES ('User_1@Example.com', 'user|_1%'), ('UserX1@example.com', 'x'), ('50%', NULL)");
+
+            self::assertSame($expected, $engine->query($statement)->rows, $passthrough ? 'direct' : 'translated');
+        }
+    }
+
     /** @return iterable<string, array{string}> */
     public static function renameProvider(): iterable
     {
@@ -612,6 +745,34 @@ final class EngineTest extends TestCase
         yield 'large numbers compared with a number in a string' => [
             "SELECT COUNT(*) FROM mdl_user WHERE (age + 9007199254740962) = '9007199254740993'",
             [[1]],
+        ];
+        yield 'arithmetic compared with a number in a string' => [
+            "SELECT name FROM mdl_user WHERE age + id > '33' AND age * 2 < '66' AND 100 - age >= '68' AND id+age <> '0' ORDER BY id",
+            [['ÖNE']],
+        ];
+        yield 'arithmetic on a call compared with a number in a string' => [
+            "SELECT name FROM mdl_user WHERE LENGTH(name) * 10 + id = '34' OR 2 * (age - 30) = '4' ORDER BY id",
+            [['ÖNE'], ['Two']],
+        ];
+        yield 'a negative value compared with a number in a string' => [
+            "SELECT name FROM mdl_user WHERE -age < '-32' OR (- age > '-31')",
+            [['one'], ['Two']],
+        ];
+        yield 'an alias in having compared with a number in a string' => [
+            "SELECT note, COUNT(*) AS cnt FROM mdl_user GROUP BY note HAVING cnt > '3' AND `cnt` <= '4'",
+            [[null, 4]],
+        ];
+        yield 'a column of a subquery compared with a number in a string' => [
+            "SELECT x.cnt FROM (SELECT COUNT(*) AS cnt FROM mdl_user) x WHERE x.cnt > '3' AND x.`cnt` < '10'",
+            [[4]],
+        ];
+        yield 'a column of a joined subquery compared with a number in a string' => [
+            "SELECT u.name FROM mdl_user u JOIN (SELECT MAX(age) top FROM mdl_user) AS m ON m.top >= '33' WHERE u.age = m.top AND m.top < '100'",
+            [['Two']],
+        ];
+        yield 'an alias of a subquery compared with a number in a string' => [
+            "SELECT total FROM (SELECT age + id AS total, CASE WHEN age > 31 THEN 1 ELSE 0 END old FROM mdl_user) x WHERE total > '33' AND old = '1' AND total < '37'",
+            [[35]],
         ];
         yield 'text expression compared with digits' => [
             "SELECT COUNT(*) FROM mdl_user WHERE COALESCE(note, '007') = '7' OR CONCAT(age, '') = '30'",

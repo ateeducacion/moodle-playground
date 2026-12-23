@@ -83,7 +83,8 @@ final class SqlScanner
                 if ($kind === self::EXECUTABLE_COMMENT) {
                     $direct = false;
                 }
-                $sqlite .= $text;
+                // "a--1" subtracts a negative number in MySQL, and starts a comment in SQLite.
+                $sqlite .= $text === '-' && $end < $length && $sql[$end] === '-' ? '- ' : $text;
                 $skeleton .= $text;
             }
             $i = $end;
