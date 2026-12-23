@@ -37,14 +37,14 @@ folder and keep their original lightweight format (see
 | [ADR-0021](ADR-0021-blueprint-per-step-timing-diagnostics.md) | Blueprint per-step timing instrumentation + `[blueprint-perf]` diagnostics channel | Accepted | 2026-07-08 |
 | [ADR-0022](ADR-0022-browser-side-course-backup-download.md) | Browser-side course backup (.mbz) download with progress | Accepted | 2026-07-08 |
 | [ADR-0023](ADR-0023-resilient-resource-fetch-and-non-fatal-steps.md) | Resilient resource fetching + non-fatal-by-default blueprint steps | Accepted | 2026-07-08 |
-| [ADR-0024](ADR-0024-browser-memory-and-emscripten-configuration.md) | Lower base PHP memory_limit and Emscripten INITIAL_MEMORY for browser WASM environments | Proposed | 2026-07-12 |
-| [ADR-0025](ADR-0025-boot-time-asset-delivery-and-runtime-lifecycle.md) | Boot-time asset delivery overlap, static fast-paths, and long-lived runtime diagnostics | Proposed | 2026-07-12 |
-| [ADR-0026](ADR-0026-playground-config-minimization.md) | Playground-specific minimization of Moodle configuration and features for memory and simplicity | Proposed | 2026-07-12 |
-| [ADR-0027](ADR-0027-selective-crash-recovery-snapshots.md) | Coherent selective crash recovery checkpoints | Proposed | 2026-07-12 |
-| [ADR-0028](ADR-0028-sentry-error-monitoring.md) | Sentry error monitoring via a minimal hand-rolled envelope client | Proposed | 2026-08-15 |
-| [ADR-0029](ADR-0029-build-identification-and-cache-versioning.md) | Timestamped Build IDs for deployment identification and cache versioning | Proposed | 2026-08-16 |
-| [ADR-0030](ADR-0030-pinned-moodle-prereleases.md) | Pinned Moodle prerelease channels | Proposed | 2026-09-16 |
-| [ADR-0031](ADR-0031-proxy-worker-response-sandboxing.md) | Proxy worker serves generic responses as sandboxed data | Proposed | 2026-09-25 |
+| [ADR-0024](ADR-0024-browser-memory-and-emscripten-configuration.md) | Lower base PHP memory_limit and Emscripten INITIAL_MEMORY for browser WASM environments | Accepted | 2026-07-12 |
+| [ADR-0025](ADR-0025-boot-time-asset-delivery-and-runtime-lifecycle.md) | Boot-time asset delivery overlap, static fast-paths, and long-lived runtime diagnostics | Accepted | 2026-07-12 |
+| [ADR-0026](ADR-0026-playground-config-minimization.md) | Playground-specific minimization of Moodle configuration and features for memory and simplicity | Accepted | 2026-07-12 |
+| [ADR-0027](ADR-0027-selective-crash-recovery-snapshots.md) | Coherent selective crash recovery checkpoints | Accepted | 2026-07-12 |
+| [ADR-0028](ADR-0028-sentry-error-monitoring.md) | Sentry error monitoring via a minimal hand-rolled envelope client | Accepted | 2026-08-15 |
+| [ADR-0029](ADR-0029-build-identification-and-cache-versioning.md) | Timestamped Build IDs for deployment identification and cache versioning | Accepted | 2026-08-16 |
+| [ADR-0030](ADR-0030-pinned-moodle-prereleases.md) | Pinned Moodle prerelease channels | Accepted | 2026-09-16 |
+| [ADR-0031](ADR-0031-proxy-worker-response-sandboxing.md) | Proxy worker serves generic responses as sandboxed data | Accepted | 2026-09-25 |
 | [ADR-0032](ADR-0032-moodle-53-lts-default-branch.md) | Moodle 5.3 LTS is the default branch | Accepted | 2026-10-03 |
 | [ADR-0033](ADR-0033-moodle-owned-javascript-revisions.md) | Moodle-owned JavaScript revisions and versioned RequireJS seeds | Accepted | 2026-10-16 |
 | [ADR-0034](ADR-0034-public-immutable-esm-cache.md) | Cache public immutable ESM responses inside the existing scope | Accepted | 2026-10-16 |
@@ -54,19 +54,19 @@ folder and keep their original lightweight format (see
 | [ADR-0038](ADR-0038-opcache-file-cache-timestamp-validation.md) | Validate OPcache file-cache timestamps and blacklist the eval script path | Accepted | 2026-10-16 |
 | [ADR-0039](ADR-0039-experimental-opcache-via-sapi-name.md) | Start OPcache's file cache on PHP 8.3/8.4 via the `uwsgi` SAPI name, behind an experimental flag | Accepted (amended by ADR-0046) | 2026-10-16 |
 | [ADR-0040](ADR-0040-opcache-panel-toggle.md) | Expose the experimental OPcache flag as an info-panel toggle that reloads without resetting | Accepted | 2026-10-17 |
-| [ADR-0041](ADR-0041-exclusive-scope-ownership.md) | Exclusive ownership of a playground scope | Proposed | 2026-10-18 |
-| [ADR-0042](ADR-0042-stream-static-cache-bodies.md) | Stream service-worker static responses while caching them | Proposed | 2026-10-18 |
-| [ADR-0043](ADR-0043-discard-opcache-file-cache-after-cli.md) | Discard the OPcache file cache after CLI runs, before the next web request | Proposed | 2026-10-18 |
-| [ADR-0044](ADR-0044-opcache-file-cache-memory-limit.md) | Raise PHP memory_limit to 512M while the OPcache file cache is live | Proposed | 2026-10-18 |
-| [ADR-0045](ADR-0045-sw-skip-cross-origin-requests.md) | Leave cross-origin requests to the browser instead of passing them through the Service Worker | Proposed | 2026-10-19 |
-| [ADR-0046](ADR-0046-opcache-on-by-default.md) | Turn the OPcache file cache on by default | Proposed | 2026-10-19 |
-| [ADR-0047](ADR-0047-moodle-dirroot-blueprint-constant.md) | Expose the runtime web root to blueprints as `{{MOODLE_DIRROOT}}` | Proposed | 2026-10-22 |
+| [ADR-0041](ADR-0041-exclusive-scope-ownership.md) | Exclusive ownership of a playground scope | Accepted | 2026-10-18 |
+| [ADR-0042](ADR-0042-stream-static-cache-bodies.md) | Stream service-worker static responses while caching them | Accepted | 2026-10-18 |
+| [ADR-0043](ADR-0043-discard-opcache-file-cache-after-cli.md) | Discard the OPcache file cache after CLI runs, before the next web request | Accepted | 2026-10-18 |
+| [ADR-0044](ADR-0044-opcache-file-cache-memory-limit.md) | Raise PHP memory_limit to 512M while the OPcache file cache is live | Accepted | 2026-10-18 |
+| [ADR-0045](ADR-0045-sw-skip-cross-origin-requests.md) | Leave cross-origin requests to the browser instead of passing them through the Service Worker | Accepted | 2026-10-19 |
+| [ADR-0046](ADR-0046-opcache-on-by-default.md) | Turn the OPcache file cache on by default | Accepted | 2026-10-19 |
+| [ADR-0047](ADR-0047-moodle-dirroot-blueprint-constant.md) | Expose the runtime web root to blueprints as `{{MOODLE_DIRROOT}}` | Accepted | 2026-10-22 |
 | [ADR-0048](ADR-0048-yaml-blueprint-serialization.md) | Accept YAML as an alternative serialization of the blueprint JSON | Accepted | 2026-12-07 |
 | [ADR-0049](ADR-0049-gherkin-setup-scenarios.md) | Compile standard Moodle Gherkin setup scenarios into blueprint JSON | Accepted | 2026-12-07 |
 | [ADR-0050](ADR-0050-native-moodle-generators-spike.md) | Moodle's own Behat generators run in PHP-WASM; widen the Gherkin compiler first | Accepted | 2026-12-07 |
 | [ADR-0051](ADR-0051-declarative-blueprint-shorthand.md) | Declarative blueprint shorthand expanded into steps before validation | Accepted | 2026-12-07 |
 | [ADR-0052](ADR-0052-shared-blueprint-specification.md) | Canonical JSON blueprint as the shared contract with alpine-moodle; no separate repository yet | Accepted | 2026-12-07 |
-| [ADR-0053](ADR-0053-mutation-testing-pilot-with-strykerjs.md) | Mutation testing pilot with StrykerJS on src/shared and src/blueprint, run by hand | Proposed | 2026-12-09 |
+| [ADR-0053](ADR-0053-mutation-testing-pilot-with-strykerjs.md) | Mutation testing pilot with StrykerJS on src/shared and src/blueprint, run by hand | Accepted | 2026-12-09 |
 | [ADR-0054](ADR-0054-browser-cron-one-task-per-queue-slot.md) | Run Moodle cron in the PHP worker, one task per queue slot | Proposed | 2026-12-22 |
 | [ADR-0055](ADR-0055-controlled-h5p-iframes.md) | Load a controlled blank page into H5P iframes before H5P writes to them | Proposed | 2026-12-22 |
 | [ADR-0056](ADR-0056-mysql-dialect-on-sqlite.md) | Offer the MySQL dialect on the SQLite file as an opt-in database mode | Proposed | 2026-12-23 |

@@ -1,7 +1,7 @@
 ---
 id: ADR-0043
 title: "Discard the OPcache file cache after CLI runs, before the next web request"
-status: Proposed
+status: Accepted
 date: 2026-10-18
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

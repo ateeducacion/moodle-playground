@@ -1,7 +1,7 @@
 ---
 id: ADR-0053
 title: "Mutation testing pilot with StrykerJS on src/shared and src/blueprint, run by hand"
-status: Proposed
+status: Accepted
 date: 2026-12-09
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

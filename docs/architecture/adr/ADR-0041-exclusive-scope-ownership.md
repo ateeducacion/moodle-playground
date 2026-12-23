@@ -1,7 +1,7 @@
 ---
 id: ADR-0041
 title: "Exclusive ownership of a playground scope"
-status: Proposed
+status: Accepted
 date: 2026-10-18
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed; implemented locally for validation.
+Accepted
 
 ## Context
 

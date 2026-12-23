@@ -1,7 +1,7 @@
 ---
 id: ADR-0046
 title: "Turn the OPcache file cache on by default"
-status: Proposed
+status: Accepted
 date: 2026-10-19
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed. Amends ADR-0039, which kept the cache behind an experimental flag that
+Accepted. Amends ADR-0039, which kept the cache behind an experimental flag that
 was off by default. How the cache starts (the `uwsgi` SAPI name) does not change.
 
 ## Context

@@ -1,7 +1,7 @@
 ---
 id: ADR-0044
 title: "Raise PHP memory_limit to 512M while the OPcache file cache is live"
-status: Proposed
+status: Accepted
 date: 2026-10-18
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

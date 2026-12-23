@@ -1,7 +1,7 @@
 ---
 id: ADR-0025
 title: "Boot-time asset delivery overlap, static fast-paths, and long-lived runtime diagnostics"
-status: Proposed
+status: Accepted
 date: 2026-07-12
 deciders:
   - "ernesto"
@@ -23,7 +23,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
