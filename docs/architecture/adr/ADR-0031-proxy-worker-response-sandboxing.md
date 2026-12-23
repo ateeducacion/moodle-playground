@@ -1,7 +1,7 @@
 ---
 id: ADR-0031
 title: "Proxy worker serves generic responses as sandboxed data"
-status: Proposed
+status: Accepted
 date: 2026-09-25
 deciders:
   - "@erseco"
@@ -23,7 +23,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

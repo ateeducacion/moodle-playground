@@ -1,7 +1,7 @@
 ---
 id: ADR-0024
 title: "Lower base PHP memory_limit and Emscripten INITIAL_MEMORY for browser WASM environments"
-status: Proposed
+status: Accepted
 date: 2026-07-12
 deciders:
   - "ernesto"
@@ -23,7 +23,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
