@@ -159,6 +159,20 @@ final class Connection implements DriverConnection, ServerInfoAwareConnection
     }
 
     /**
+     * The PDO attributes an application may read from the wrapped connection,
+     * as pdo_mysql would answer them. Anything else is null.
+     */
+    public function getAttribute(int $attribute): ?string
+    {
+        return match ($attribute) {
+            \PDO::ATTR_SERVER_VERSION => (string) $this->run('SELECT VERSION()')->rows[0][0],
+            \PDO::ATTR_CLIENT_VERSION => 'mysql-shim on SQLite ' . $this->engine->pdo()->getAttribute(\PDO::ATTR_SERVER_VERSION),
+            \PDO::ATTR_DRIVER_NAME => 'mysql',
+            default => null,
+        };
+    }
+
+    /**
      * {@inheritdoc}
      */
     public function requiresQueryForServerVersion()

@@ -58,6 +58,27 @@ final class DriverTest extends TestCase
         self::assertSame(['item'], $dbal->getSchemaManager()->listTableNames());
     }
 
+    public function testItAnswersThePdoAttributesApplicationsAskAbout(): void
+    {
+        // Omeka S reads these from the wrapped connection for its system information page.
+        $connection = self::driverConnection();
+
+        // The whole version string, as pdo_mysql gives it; getServerVersion() keeps the number only.
+        self::assertSame(
+            $connection->run('SELECT VERSION()')->rows[0][0],
+            $connection->getAttribute(\PDO::ATTR_SERVER_VERSION),
+        );
+        self::assertStringStartsWith('8.0.38-', $connection->getAttribute(\PDO::ATTR_SERVER_VERSION));
+        self::assertSame('mysql', $connection->getAttribute(\PDO::ATTR_DRIVER_NAME));
+        self::assertSame(
+            'mysql-shim on SQLite ' . $connection->engine()->pdo()->getAttribute(\PDO::ATTR_SERVER_VERSION),
+            $connection->getAttribute(\PDO::ATTR_CLIENT_VERSION),
+        );
+        self::assertMatchesRegularExpression('~ on SQLite 3\.\d+\.\d+~', $connection->getAttribute(\PDO::ATTR_CLIENT_VERSION));
+        self::assertNull($connection->getAttribute(\PDO::ATTR_TIMEOUT));
+        self::assertNull($connection->getAttribute(\PDO::ATTR_ERRMODE));
+    }
+
     public function testThePathIsRequired(): void
     {
         $this->expectException(\InvalidArgumentException::class);
