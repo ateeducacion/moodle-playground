@@ -1,7 +1,7 @@
 ---
 id: ADR-0028
 title: "Sentry error monitoring via a minimal hand-rolled envelope client"
-status: Proposed
+status: Accepted
 date: 2026-08-15
 deciders:
   - "@erseco"
@@ -23,7 +23,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

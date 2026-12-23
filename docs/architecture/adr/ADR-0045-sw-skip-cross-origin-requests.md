@@ -1,7 +1,7 @@
 ---
 id: ADR-0045
 title: "Leave cross-origin requests to the browser instead of passing them through the Service Worker"
-status: Proposed
+status: Accepted
 date: 2026-10-19
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

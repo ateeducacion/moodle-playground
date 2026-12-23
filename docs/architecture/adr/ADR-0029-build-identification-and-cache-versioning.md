@@ -1,7 +1,7 @@
 ---
 id: ADR-0029
 title: "Timestamped Build IDs for deployment identification and cache versioning"
-status: Proposed
+status: Accepted
 date: 2026-08-16
 deciders:
   - "@erseco"
@@ -23,7 +23,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

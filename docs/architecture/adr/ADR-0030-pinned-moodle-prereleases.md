@@ -1,7 +1,7 @@
 ---
 id: ADR-0030
 title: "Pinned Moodle prerelease channels"
-status: Proposed
+status: Accepted
 date: 2026-09-16
 deciders: []
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

@@ -1,7 +1,7 @@
 ---
 id: ADR-0042
 title: "Stream service-worker static responses while caching them"
-status: Proposed
+status: Accepted
 date: 2026-10-18
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

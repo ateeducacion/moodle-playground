@@ -1,7 +1,7 @@
 ---
 id: ADR-0026
 title: "Playground-specific minimization of Moodle configuration and features for memory and simplicity"
-status: Proposed
+status: Accepted
 date: 2026-07-12
 deciders:
   - "ernesto"
@@ -23,7 +23,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

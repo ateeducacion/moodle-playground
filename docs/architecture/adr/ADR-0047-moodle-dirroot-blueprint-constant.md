@@ -1,7 +1,7 @@
 ---
 id: ADR-0047
 title: "Expose the runtime web root to blueprints as {{MOODLE_DIRROOT}}"
-status: Proposed
+status: Accepted
 date: 2026-10-22
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
