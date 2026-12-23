@@ -69,6 +69,7 @@ folder and keep their original lightweight format (see
 | [ADR-0053](ADR-0053-mutation-testing-pilot-with-strykerjs.md) | Mutation testing pilot with StrykerJS on src/shared and src/blueprint, run by hand | Proposed | 2026-12-09 |
 | [ADR-0054](ADR-0054-browser-cron-one-task-per-queue-slot.md) | Run Moodle cron in the PHP worker, one task per queue slot | Proposed | 2026-12-22 |
 | [ADR-0055](ADR-0055-controlled-h5p-iframes.md) | Load a controlled blank page into H5P iframes before H5P writes to them | Proposed | 2026-12-22 |
+| [ADR-0056](ADR-0056-mysql-dialect-on-sqlite.md) | Offer the MySQL dialect on the SQLite file as an opt-in database mode | Proposed | 2026-12-23 |
 
 PR #341 review follow-up: ADR-0033 clarifies production JS after purges,
 ADR-0034 qualifies warm-cache evidence and header visibility, and ADR-0035 covers

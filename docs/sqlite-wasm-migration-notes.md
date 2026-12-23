@@ -96,6 +96,9 @@ What changed:
   - `$CFG->dbtype = 'sqlite3'`
   - `$CFG->dblibrary = 'pdo'`
   - `$CFG->dboptions['file'] = '/persist/moodledata/...sq3.php'`
+- with `?db=mysql` (experimental, [ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)) it is generated with
+  `$CFG->dbtype = 'mysqli'` and `$CFG->dblibrary = 'sqlite'` instead: Moodle's MySQL driver on the same
+  SQLite file, named `moodle_<scope>_<runtime>_mysql.sq3.php`
 - config defaults were added to reduce noise during early bootstrap and first render
 - `rememberusername` is disabled by default to avoid cookie encryption paths during first boot
 

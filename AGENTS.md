@@ -71,6 +71,9 @@ Do not run sibling playground checkouts against the same dev-server port.
 - SQLite runs against a **MEMFS file**, not `:memory:`: each `php.run()` resets PHP
   state and PDO connections. Do not reintroduce PGlite or move the active DB out of MEMFS.
 - The DB path is `/persist/moodledata/moodle_<scope>_<runtime>.sq3.php`.
+  The experimental `?db=mysql` mode ([ADR-0056](docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md))
+  runs Moodle's MySQL driver on the same kind of file, named `…_mysql.sq3.php`;
+  its library is `php/mysql-shim`. The default mode must stay unchanged.
   `/persist` changes are journaled to IndexedDB (`moodle-fs-journal:<scope>`) and
   restored before bootstrap, so reloads can retain data. This is not an entirely
   ephemeral runtime. Scope normally comes from `sessionStorage`; a fresh tab gets

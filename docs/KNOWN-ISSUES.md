@@ -301,6 +301,36 @@ cause this. `build_installed_themes_task` is removed from the queue instead of r
 because it blocks PHP for close to a minute. See
 [ADR-0054](architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md).
 
+## 9. The MySQL dialect mode (`?db=mysql`) is experimental
+
+Status:
+
+- expected limitation
+
+Impact:
+
+- low — the mode is opt-in; the default SQLite driver is not affected
+
+Moodle uses its own MySQL driver and SQL generator, but the engine underneath is
+still SQLite ([ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)), so
+some behaviour differs from a MySQL server:
+
+- there is one connection: named locks are always granted and nothing blocks
+- text comparison is case-insensitive for ASCII only and never accent-insensitive
+- `VARCHAR` lengths are not enforced, and numbers follow SQLite
+- `MATCH … AGAINST` is a word and prefix match with no relevance weighting
+
+Changing between `?db=mysql` and the default starts a clean site. A bundle built
+with `MYSQL_SNAPSHOT=0` has no snapshot for this mode, so its first boot runs the
+full installer in the browser.
+
+Where to continue:
+
+- `php/mysql-shim/`
+- `patches/shared/lib/dml/mysqli_sqlite_moodle_database.php`
+- `src/shared/db-dialect.js`
+- `scripts/generate-mysql-snapshot.sh`
+
 ## Shared scopes
 
 Only one active tab may own a scope. A second tab using the same `?scope=`
