@@ -1,3 +1,5 @@
+import { DB_DIALECT_MYSQL, resolveDbDialect } from "./db-dialect.js";
+
 // These derived directories are rebuilt, never hydrated from the journal.
 export function isEphemeralMoodlePath(path) {
   return /^\/persist\/moodledata\/(cache|localcache|temp|muc)(\/|$)/u.test(
@@ -34,6 +36,7 @@ export function resolveRemoteUrl(
     profile,
     opcache,
     cron,
+    db,
   } = {},
 ) {
   const url = new URL("./remote.html", window.location.href);
@@ -64,6 +67,9 @@ export function resolveRemoteUrl(
   if (cron) {
     url.searchParams.set("cron", cron);
   }
+  if (db) {
+    url.searchParams.set("db", db);
+  }
   return url;
 }
 
@@ -90,6 +96,15 @@ function djb2(value) {
 // resolved object, so it stays stable across reloads.
 export function blueprintSourceKey(href = window.location.href) {
   const params = new URL(href).searchParams;
+  // The database dialect is part of the identity: the two dialects keep
+  // separate database files, so switching must install fresh instead of
+  // pairing a new database with the previous one's files (ADR-0056).
+  const dialect =
+    resolveDbDialect(params.get("db")) === DB_DIALECT_MYSQL ? "|db:mysql" : "";
+  return `${blueprintIdentity(params)}${dialect}`;
+}
+
+function blueprintIdentity(params) {
   const url = params.get("blueprint-url");
   if (url) {
     // A different scenario of the same .feature is a different blueprint.

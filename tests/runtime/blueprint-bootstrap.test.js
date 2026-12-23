@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { gzipSync } from "node:zlib";
 import {
   flushBlueprintPersistence,
   loadInstallSnapshot,
@@ -88,4 +89,114 @@ it("reports successful persistence cost without changing the flush result", asyn
     result,
   );
   assert.ok(messages.some((message) => /8192 bytes.*2 ops/.test(message)));
+});
+
+function snapshotPhp(calls) {
+  return {
+    writeFile: async (path, bytes) => calls.push({ path, bytes }),
+    run: async () => ({ text: "null" }),
+  };
+}
+
+const MYSQL_SNAPSHOT = {
+  url: "https://example.test/install.mysql.sq3.gz",
+  compression: "gzip",
+};
+
+it("loads and inflates the MySQL dialect snapshot for the MySQL dialect", async () => {
+  const database = Uint8Array.from({ length: 4096 }, (_, i) => (i * 131) % 251);
+  const calls = [];
+  const messages = [];
+  const loaded = await loadInstallSnapshot(snapshotPhp(calls), {
+    dbFile: "/persist/moodledata/m_mysql.sq3.php",
+    appBaseUrl: "https://example.test/",
+    publish: (message) => messages.push(message),
+    manifest: {
+      snapshot: {
+        url: "https://example.test/install.sq3",
+        mysql: MYSQL_SNAPSHOT,
+      },
+    },
+    prefetched: Promise.resolve(new Uint8Array(gzipSync(database))),
+    dbDialect: "mysql",
+  });
+
+  assert.deepEqual(loaded, { checkpoint: null });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, "/persist/moodledata/m_mysql.sq3.php");
+  assert.deepEqual([...calls[0].bytes], [...database]);
+  assert.ok(
+    messages.some((message) => /snapshot loaded \(4096 bytes\)/.test(message)),
+  );
+});
+
+it("never loads the regular snapshot for the MySQL dialect", async () => {
+  const originalFetch = globalThis.fetch;
+  const fetched = [];
+  globalThis.fetch = async (url) => {
+    fetched.push(String(url));
+    return new Response(new Uint8Array(4096), { status: 200 });
+  };
+  try {
+    const calls = [];
+    const messages = [];
+    const loaded = await loadInstallSnapshot(snapshotPhp(calls), {
+      dbFile: "/persist/moodledata/m_mysql.sq3.php",
+      appBaseUrl: "https://example.test/",
+      publish: (message) => messages.push(message),
+      moodleBranch: "MOODLE_405_STABLE",
+      manifest: { snapshot: { url: "https://example.test/install.sq3" } },
+      dbDialect: "mysql",
+    });
+
+    assert.equal(loaded, false);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(fetched, []);
+    assert.ok(
+      messages.some((message) =>
+        /No snapshot for this database dialect/.test(message),
+      ),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+it("falls back to a full install when the MySQL dialect snapshot is damaged", async () => {
+  const calls = [];
+  const messages = [];
+  const loaded = await loadInstallSnapshot(snapshotPhp(calls), {
+    dbFile: "/persist/moodledata/m_mysql.sq3.php",
+    appBaseUrl: "https://example.test/",
+    publish: (message) => messages.push(message),
+    manifest: { snapshot: { mysql: MYSQL_SNAPSHOT } },
+    prefetched: Promise.resolve(new Uint8Array(500).fill(1)),
+    dbDialect: "mysql",
+  });
+
+  assert.equal(loaded, false);
+  assert.deepEqual(calls, []);
+  assert.ok(messages.some((message) => /could not be inflated/.test(message)));
+});
+
+it("writes the regular snapshot untouched for SQLite, whatever else the manifest lists", async () => {
+  const database = new Uint8Array(
+    gzipSync(Uint8Array.from({ length: 4096 }, (_, i) => (i * 131) % 251)),
+  );
+  const calls = [];
+  const loaded = await loadInstallSnapshot(snapshotPhp(calls), {
+    dbFile: "/persist/moodledata/m.sq3.php",
+    appBaseUrl: "https://example.test/",
+    publish() {},
+    manifest: {
+      snapshot: {
+        url: "https://example.test/install.sq3",
+        mysql: MYSQL_SNAPSHOT,
+      },
+    },
+    prefetched: Promise.resolve(database),
+  });
+
+  assert.deepEqual(loaded, { checkpoint: null });
+  assert.equal(calls[0].bytes, database);
 });

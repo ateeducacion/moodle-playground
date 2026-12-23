@@ -54,6 +54,7 @@ export function createMoodleConfigPhp({
   componentCachePath,
   moodleRoot = MOODLE_ROOT,
   dbFile,
+  dbDialect = "sqlite",
   dbHost,
   dbName,
   dbPassword,
@@ -71,13 +72,19 @@ export function createMoodleConfigPhp({
   // plugin blueprint can enable plugin-specific behaviour without the engine
   // knowing which constants exist.
   const phpConstantDefines = renderPhpConstantDefines(phpConstants);
+  // "mysql" selects Moodle's own MySQL driver on a mysqli lookalike that stores
+  // the data in the same SQLite file. Experimental, opt-in with ?db=mysql.
+  // See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
+  const mysqlDialect = dbDialect === "mysql";
+  const dbType = mysqlDialect ? "mysqli" : "sqlite3";
+  const dbLibrary = mysqlDialect ? "sqlite" : "pdo";
   return `<?php
 unset($CFG);
 global $CFG;
 $CFG = new stdClass();
 
-$CFG->dbtype = 'sqlite3';
-$CFG->dblibrary = 'pdo';
+$CFG->dbtype = '${dbType}';
+$CFG->dblibrary = '${dbLibrary}';
 $CFG->dbhost = '${escapePhpSingleQuoted(dbHost)}';
 $CFG->dbname = '${escapePhpSingleQuoted(dbName)}';
 $CFG->dbuser = '${escapePhpSingleQuoted(dbUser)}';

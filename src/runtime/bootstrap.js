@@ -8,6 +8,14 @@ import { createBlueprintCheckpoint } from "../blueprint/checkpoint.js";
 import { buildInstallConfig } from "../blueprint/index.js";
 import { escapePhp as escapePhpSingleQuoted } from "../blueprint/php/helpers.js";
 import {
+  buildDatabaseFilePath,
+  buildDatabaseName,
+  DB_DIALECT_MYSQL,
+  DB_DIALECT_SQLITE,
+  inflateSnapshot,
+  selectInstallSnapshot,
+} from "../shared/db-dialect.js";
+import {
   DEFAULT_MOODLE_BRANCH,
   getBranchMetadata,
   resolveRuntimeConfig,
@@ -83,16 +91,6 @@ function buildPlaygroundProxyUrl(appBaseUrl, scopeId, runtimeId) {
   const publicBase = buildPublicBase(appBaseUrl);
   const scopedPath = `/playground/${encodeURIComponent(scopeId || "default")}/${encodeURIComponent(runtimeId || "php")}/__playground_proxy__`;
   return `${publicBase}${scopedPath}`;
-}
-
-function buildDatabaseName(scopeId, runtimeId) {
-  const scope = String(scopeId || "default").replace(/[^A-Za-z0-9_]/gu, "_");
-  const runtime = String(runtimeId || "php").replace(/[^A-Za-z0-9_]/gu, "_");
-  return `moodle_${scope}_${runtime}`;
-}
-
-function buildDatabaseFilePath(scopeId, runtimeId) {
-  return `${MOODLEDATA_ROOT}/${buildDatabaseName(scopeId, runtimeId)}.sq3.php`;
 }
 
 function buildInstallStatePath(scopeId, runtimeId) {
@@ -1885,20 +1883,25 @@ export async function loadInstallSnapshot(
     manifest,
     prefetched,
     blueprint,
+    dbDialect = DB_DIALECT_SQLITE,
   },
 ) {
   const branch = moodleBranch || DEFAULT_MOODLE_BRANCH;
   const meta = getBranchMetadata(branch);
+  const snapshotInfo = selectInstallSnapshot(manifest, dbDialect);
+  // The legacy probes below find the regular snapshot, which the MySQL
+  // dialect cannot read: there the manifest entry is the only source.
+  const legacyProbes = dbDialect !== DB_DIALECT_MYSQL;
 
   // Candidate sources: the manifest-advertised URL first (served cache-first
   // through the Cache API and verified against the manifest sha256), then
   // the legacy branch-path probes (plain fetch, no checksum) for manifests
   // that predate snapshot.url.
   const candidates = [];
-  if (manifest?.snapshot?.url) {
-    candidates.push({ url: manifest.snapshot.url, info: manifest.snapshot });
+  if (snapshotInfo) {
+    candidates.push({ url: snapshotInfo.url, info: snapshotInfo });
   }
-  if (meta) {
+  if (legacyProbes && meta) {
     candidates.push({
       url: new URL(
         `./assets/moodle/${meta.snapshotDir}/install.sq3`,
@@ -1907,10 +1910,23 @@ export async function loadInstallSnapshot(
       info: {},
     });
   }
-  candidates.push({
-    url: new URL("./assets/moodle/snapshot/install.sq3", appBaseUrl).toString(),
-    info: {},
-  });
+  if (legacyProbes) {
+    candidates.push({
+      url: new URL(
+        "./assets/moodle/snapshot/install.sq3",
+        appBaseUrl,
+      ).toString(),
+      info: {},
+    });
+  }
+
+  if (candidates.length === 0) {
+    publish(
+      "No snapshot for this database dialect, falling back to full install.",
+      0.875,
+    );
+    return false;
+  }
 
   publish("Downloading pre-installed database snapshot.", 0.87);
 
@@ -1950,6 +1966,18 @@ export async function loadInstallSnapshot(
   if (bytes.length < 100) {
     publish("Snapshot too small, falling back to full install.", 0.875);
     return false;
+  }
+
+  if (snapshotInfo?.compression) {
+    try {
+      bytes = await inflateSnapshot(bytes, snapshotInfo);
+    } catch (error) {
+      publish(
+        `Snapshot could not be inflated (${error?.message || error}), falling back to full install.`,
+        0.875,
+      );
+      return false;
+    }
   }
 
   await php.writeFile(dbFile, bytes);
@@ -2501,6 +2529,7 @@ export async function bootstrapMoodle({
   webRoot: webRootParam,
   onPluginInstalled,
   archivePromise,
+  dbDialect = DB_DIALECT_SQLITE,
 }) {
   const selection = resolveRuntimeSelection({ runtimeId, moodleBranch });
   const resolvedRuntimeId = selection.runtimeId;
@@ -2609,12 +2638,23 @@ export async function bootstrapMoodle({
     scopeId,
     resolvedRuntimeId,
   );
-  const dbName = buildDatabaseName(scopeId, resolvedRuntimeId);
-  const dbFile = buildDatabaseFilePath(scopeId, resolvedRuntimeId);
+  const dbName = buildDatabaseName(scopeId, resolvedRuntimeId, dbDialect);
+  const dbFile = buildDatabaseFilePath(scopeId, resolvedRuntimeId, dbDialect);
+  // The prebuilt install snapshot for this dialect; null means CLI install.
+  const snapshotInfo = selectInstallSnapshot(archive.manifest, dbDialect);
+  if (dbDialect === DB_DIALECT_MYSQL) {
+    publish(
+      snapshotInfo
+        ? "Database: MySQL dialect on SQLite (experimental)."
+        : "Database: MySQL dialect on SQLite (experimental). This bundle has no snapshot for it, so Moodle will be installed from scratch.",
+      0.455,
+    );
+  }
   const installStatePath = buildInstallStatePath(scopeId, resolvedRuntimeId);
   const savedInstallState = await readJsonFile(php, installStatePath);
   const dbConfig = {
     dbFile,
+    dbDialect,
     dbHost: "localhost",
     dbName,
     dbPassword: "",
@@ -2634,7 +2674,11 @@ export async function bootstrapMoodle({
     debugdisplay: effectiveConfig.debugdisplay,
     // Re-enable cachejs only when the manifest advertises the build-time
     // RequireJS combined seed (ADR 0013); legacy bundles keep cachejs=false.
-    requirejsSeeded: Boolean(archive.manifest?.snapshot?.requirejs),
+    // The seed belongs to the snapshot: without one for this dialect the site
+    // is installed from scratch with other revisions.
+    requirejsSeeded: Boolean(
+      snapshotInfo && archive.manifest?.snapshot?.requirejs,
+    ),
     // Blueprint-declared PHP constants, defined in config.php before setup.php.
     phpConstants: effectiveConfig.phpConstants,
   });
@@ -2654,14 +2698,15 @@ export async function bootstrapMoodle({
     dbName,
   );
   const snapshotPrefetch =
-    !markerLikelyValid && archive.manifest?.snapshot?.url
-      ? fetchAssetWithCache(
-          archive.manifest.snapshot.url,
-          archive.manifest.snapshot,
-        ).catch((error) => ({ error }))
+    !markerLikelyValid && snapshotInfo
+      ? fetchAssetWithCache(snapshotInfo.url, snapshotInfo).catch((error) => ({
+          error,
+        }))
       : null;
+  // The seed only fits a database that came from a snapshot.
   const seedPrefetch =
-    (!markerLikelyValid || savedInstallState?.source === "snapshot") &&
+    ((!markerLikelyValid && snapshotInfo) ||
+      savedInstallState?.source === "snapshot") &&
     archive.manifest?.snapshot?.localcache?.url
       ? fetchAssetWithCache(
           archive.manifest.snapshot.localcache.url,
@@ -2787,6 +2832,7 @@ export async function bootstrapMoodle({
       manifest: archive.manifest,
       prefetched: snapshotPrefetch,
       blueprint,
+      dbDialect,
     });
 
     if (snapshotLoaded) {

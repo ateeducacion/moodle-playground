@@ -117,6 +117,8 @@ let currentDebugParam = null;
 let currentProfileParam = null;
 let currentOpcacheParam = null;
 let currentCronParam = null;
+// `?db=mysql`: MySQL dialect on SQLite (experimental). See ADR-0056.
+let currentDbParam = null;
 let currentPath = "/";
 // Set while the user types in the address bar, cleared on submit or blur.
 let addressEdited = false;
@@ -327,6 +329,7 @@ async function updateFrame() {
     profile: currentProfileParam,
     opcache: currentOpcacheParam,
     cron: currentCronParam,
+    db: currentDbParam,
   });
   instanceId = createInstanceId();
   url.searchParams.set("instance", instanceId);
@@ -915,6 +918,7 @@ async function main() {
   currentProfileParam = urlParams.profile;
   currentOpcacheParam = urlParams.opcache;
   currentCronParam = urlParams.cron;
+  currentDbParam = urlParams.db;
   currentAddonProxyUrl = urlParams.addonProxyUrl;
   currentPhpCorsProxyUrl = urlParams.phpCorsProxyUrl;
   applyRuntimeSelection(selection);

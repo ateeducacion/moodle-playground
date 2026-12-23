@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,6 +94,31 @@ describe("generate-manifest.mjs snapshot fields", () => {
         ]),
       );
     }
+  });
+
+  it("advertises the MySQL dialect snapshot as a gzip file", () => {
+    const mysqlPath = join(workDir, "install.mysql.sq3.gz");
+    writeFileSync(mysqlPath, "mysql-snapshot");
+    const manifest = runGenerator([
+      "--snapshot",
+      snapshotPath,
+      "--snapshotMysql",
+      mysqlPath,
+    ]);
+    assert.deepStrictEqual(manifest.snapshot.mysql, {
+      path: "install.mysql.sq3.gz",
+      fileName: "install.mysql.sq3.gz",
+      size: 14,
+      sha256: createHash("sha256").update("mysql-snapshot").digest("hex"),
+      compression: "gzip",
+    });
+    assert.strictEqual(manifest.schemaVersion, 1);
+    assert.strictEqual(manifest.snapshot.fileName, "install.sq3");
+  });
+
+  it("has no MySQL dialect entry unless one is passed", () => {
+    const manifest = runGenerator(["--snapshot", snapshotPath]);
+    assert.ok(!("mysql" in manifest.snapshot));
   });
 
   it("emits drained + localcache metadata when passed", () => {

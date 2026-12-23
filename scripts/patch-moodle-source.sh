@@ -41,6 +41,8 @@ CACHEPHP="$SOURCE_DIR/${PUB}cache/classes/cache.php"
 INSTALL_LANG_EN="$SOURCE_DIR/${PUB}lang/en/install.php"
 PDO_SQLITE_DRIVER_PATCH="$PATCH_DIR/lib/dml/sqlite3_pdo_moodle_database.php"
 SQLITE_GENERATOR_PATCH="$PATCH_DIR/lib/ddl/sqlite_sql_generator.php"
+MYSQLI_SQLITE_DRIVER_PATCH="$PATCH_DIR/lib/dml/mysqli_sqlite_moodle_database.php"
+MYSQL_SHIM_DIR="$SCRIPT_DIR/../php/mysql-shim"
 ENCRYPTION_PATCH="$PATCH_DIR/lib/classes/encryption.php"
 COMPONENTPHP="$SOURCE_DIR/${PUB}lib/classes/component.php"
 SETUPLIBPHP="$SOURCE_DIR/${PUB}lib/setuplib.php"
@@ -275,6 +277,18 @@ fi
 if [ -f "$PDO_SQLITE_DRIVER_PATCH" ]; then
   mkdir -p "$SOURCE_DIR/${PUB}lib/dml"
   cp "$PDO_SQLITE_DRIVER_PATCH" "$SOURCE_DIR/${PUB}lib/dml/sqlite3_pdo_moodle_database.php"
+fi
+
+# MySQL dialect on SQLite (experimental, opt-in at runtime with ?db=mysql):
+# Moodle's own MySQL driver on a mysqli lookalike that stores the data in a
+# SQLite file. The driver comes from patches/, the library from php/mysql-shim
+# together with the pinned WordPress MySQL-on-SQLite translator.
+# See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
+if [ -f "$MYSQLI_SQLITE_DRIVER_PATCH" ]; then
+  mkdir -p "$SOURCE_DIR/${PUB}lib/dml"
+  cp "$MYSQLI_SQLITE_DRIVER_PATCH" "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php"
+  MYSQL_SHIM_CACHE_DIR=${MYSQL_SHIM_CACHE_DIR:-"$SCRIPT_DIR/../.cache/mysql-shim"} PHP=${PHP_BIN:-php} \
+    "$MYSQL_SHIM_DIR/bin/build-dist.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim"
 fi
 
 if [ -f "$SQLITE_GENERATOR_PATCH" ]; then

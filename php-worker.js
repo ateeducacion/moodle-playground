@@ -4,6 +4,7 @@ import { bootstrapMoodle, resetRecoveredMoodleCaches, startArchiveResolution } f
 import { isFatalWasmError, isEmscriptenNetworkError, isSafeToReplay, createSnapshotManager, readRuntimeHeapBytes, requestPathname } from "./src/runtime/crash-recovery.js";
 import { buildCronSlicePhp, createCronScheduler, CRON_SCRIPT_NAME, isCronEnabled, parseCronSlice } from "./src/runtime/cron-scheduler.js";
 import { isOpcacheEnabled, PHP_ERROR_LOG_PATH } from "./src/runtime/config-template.js";
+import { buildDatabaseFilePath, resolveDbDialect, selectInstallSnapshot } from "./src/shared/db-dialect.js";
 import { isPhpExecutionFailure } from "./src/runtime/php-compat.js";
 import { createPhpRuntime, createProvisioningRuntime } from "./src/runtime/php-loader.js";
 import { escapePhp } from "./src/blueprint/php/helpers.js";
@@ -38,6 +39,8 @@ let phpCorsProxyUrlOverride = workerUrl.searchParams.get("phpCorsProxyUrl") || n
 let debug = workerUrl.searchParams.get("debug") || null;
 let profile = workerUrl.searchParams.get("profile") || null;
 let opcacheParam = workerUrl.searchParams.get("opcache") || null;
+// `?db=mysql`: MySQL dialect on SQLite (experimental). See ADR-0056.
+let dbParam = workerUrl.searchParams.get("db") || null;
 let bridgeChannel = null;
 let runtimeStatePromise = null;
 // The ready PHP instance, exposed for the static fast path (see
@@ -108,9 +111,7 @@ function respond(payload) {
  * Build the DB file path from scope and runtime IDs.
  */
 function buildDbPath() {
-  const scope = String(scopeId || "default").replace(/[^A-Za-z0-9_]/gu, "_");
-  const runtime = String(runtimeId || "php").replace(/[^A-Za-z0-9_]/gu, "_");
-  return `/persist/moodledata/moodle_${scope}_${runtime}.sq3.php`;
+  return buildDatabaseFilePath(scopeId, runtimeId, resolveDbDialect(dbParam));
 }
 
 /**
@@ -568,14 +569,16 @@ async function getRuntimeState() {
       .then((arch) => {
         const m = arch?.manifest;
         const ps = [];
-        if (m?.snapshot?.url) {
+        // The snapshot of the active dialect; the seed only goes with one.
+        const snapshotInfo = selectInstallSnapshot(m, resolveDbDialect(dbParam));
+        if (snapshotInfo) {
           ps.push(
             import("./lib/moodle-loader.js").then(({ fetchAssetWithCache }) =>
-              fetchAssetWithCache(m.snapshot.url, m.snapshot).catch((e) => ({ error: e })),
+              fetchAssetWithCache(snapshotInfo.url, snapshotInfo).catch((e) => ({ error: e })),
             ),
           );
         }
-        if (m?.snapshot?.localcache?.url) {
+        if (snapshotInfo && m?.snapshot?.localcache?.url) {
           ps.push(
             import("./lib/moodle-loader.js").then(({ fetchAssetWithCache }) =>
               fetchAssetWithCache(
@@ -617,6 +620,7 @@ async function getRuntimeState() {
         webRoot,
         onPluginInstalled: (dirPath) => snapshot.trackPluginDir(dirPath),
         archivePromise,
+        dbDialect: resolveDbDialect(dbParam),
       });
     } catch (error) {
       if (!automaticPhpInfoAttempted) {
@@ -1134,6 +1138,7 @@ function installMessageListener() {
       if (params.debug !== undefined) debug = params.debug;
       if (params.profile !== undefined) profile = params.profile;
       if (params.opcache !== undefined) opcacheParam = params.opcache;
+      if (params.db !== undefined) dbParam = params.db;
       if (params.cron !== undefined) cronParam = params.cron;
       // Reset any cached runtime state so it boots with the new params.
       // Discard any pending crash snapshot too: it was hydrated from the

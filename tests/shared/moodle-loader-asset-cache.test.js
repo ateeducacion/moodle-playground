@@ -251,6 +251,52 @@ describe("normalizeManifest snapshot/localcache URL resolution", () => {
     );
   });
 
+  it("resolves the MySQL dialect snapshot and keeps its metadata", async () => {
+    const manifestUrl =
+      "https://example.test/assets/manifests/MOODLE_500_STABLE.json";
+    mocks.responses.set(
+      manifestUrl,
+      JSON.stringify({
+        bundle: { path: "../moodle/MOODLE_500_STABLE/core.zip" },
+        snapshot: {
+          path: "../moodle/MOODLE_500_STABLE/snapshot/install.sq3",
+          mysql: {
+            path: "../moodle/MOODLE_500_STABLE/snapshot/install.mysql.sq3.gz",
+            sha256: "abc",
+            compression: "gzip",
+          },
+        },
+      }),
+    );
+
+    const manifest = await fetchManifest(manifestUrl);
+    assert.deepEqual(manifest.snapshot.mysql, {
+      path: "../moodle/MOODLE_500_STABLE/snapshot/install.mysql.sq3.gz",
+      sha256: "abc",
+      compression: "gzip",
+      url: "https://example.test/assets/moodle/MOODLE_500_STABLE/snapshot/install.mysql.sq3.gz",
+    });
+    assert.equal(manifest.snapshot.localcache, undefined);
+  });
+
+  it("does not invent a MySQL dialect snapshot", async () => {
+    const manifestUrl =
+      "https://example.test/assets/manifests/MOODLE_500_STABLE.json";
+    mocks.responses.set(
+      manifestUrl,
+      JSON.stringify({
+        bundle: { path: "../moodle/MOODLE_500_STABLE/core.zip" },
+        snapshot: {
+          path: "../moodle/MOODLE_500_STABLE/snapshot/install.sq3",
+          mysql: { sha256: "abc" },
+        },
+      }),
+    );
+
+    const manifest = await fetchManifest(manifestUrl);
+    assert.equal(manifest.snapshot.mysql.url, undefined);
+  });
+
   it("leaves a manifest without a snapshot untouched", async () => {
     const manifestUrl = "https://example.test/assets/manifests/legacy.json";
     mocks.responses.set(

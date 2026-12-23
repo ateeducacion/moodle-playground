@@ -203,6 +203,15 @@ describe("parseQueryParams", () => {
     );
     assert.strictEqual(parseQueryParams("https://example.com/").opcache, null);
   });
+
+  it("reads the database dialect flag and defaults it to null", () => {
+    assert.strictEqual(
+      parseQueryParams("https://example.com/?db=mysql").db,
+      "mysql",
+    );
+    assert.strictEqual(parseQueryParams("https://example.com/").db, null);
+    assert.strictEqual(parseQueryParams("https://example.com/?db=").db, null);
+  });
 });
 
 describe("resolveVersions", () => {

@@ -126,6 +126,34 @@ if [ "$SNAPSHOT_CACHED" = false ]; then
   fi
 fi
 
+# Install snapshot of the MySQL dialect mode (?db=mysql, ADR-0056): the same
+# site as install.sq3 in the schema Moodle's MySQL generator creates. Cached
+# next to the regular snapshot under a key of everything else that shapes it.
+# MYSQL_SNAPSHOT=0 skips it; the runtime then installs from scratch in that mode.
+MYSQL_SNAPSHOT_FILE="$SNAPSHOT_DIR/install.mysql.sq3.gz"
+rm -f "$MYSQL_SNAPSHOT_FILE"
+if [ "${MYSQL_SNAPSHOT:-1}" != "0" ] && [ -f "$SNAPSHOT_DIR/install.sq3" ]; then
+  MYSQL_HASH=$( { find "$REPO_DIR/php/mysql-shim/src" "$REPO_DIR/php/mysql-shim/bin" -type f | sort | xargs cat; \
+    cat "$REPO_DIR/php/mysql-shim/autoload.php" \
+      "$SCRIPT_DIR/generate-mysql-snapshot.sh" \
+      "$SCRIPT_DIR/copy-snapshot-data.php"; } 2>/dev/null | shasum -a 256 | cut -d' ' -f1)
+  MYSQL_SNAPSHOT_CACHE=""
+  if [ -n "$SNAPSHOT_FINGERPRINT" ]; then
+    MYSQL_SNAPSHOT_CACHE="$SNAPSHOT_CACHE_DIR/$BRANCH/$SNAPSHOT_FINGERPRINT/install.mysql-$(printf '%.16s' "$MYSQL_HASH").sq3.gz"
+  fi
+  if [ -n "$MYSQL_SNAPSHOT_CACHE" ] && [ -f "$MYSQL_SNAPSHOT_CACHE" ]; then
+    echo "MySQL dialect snapshot cache hit" >&2
+    cp "$MYSQL_SNAPSHOT_CACHE" "$MYSQL_SNAPSHOT_FILE"
+  elif "$SCRIPT_DIR/generate-mysql-snapshot.sh" "$MOODLE_DIR" "$SNAPSHOT_DIR"; then
+    if [ -n "$MYSQL_SNAPSHOT_CACHE" ] && [ -d "$(dirname "$MYSQL_SNAPSHOT_CACHE")" ]; then
+      cp "$MYSQL_SNAPSHOT_FILE" "$MYSQL_SNAPSHOT_CACHE"
+    fi
+  else
+    rm -f "$MYSQL_SNAPSHOT_FILE"
+    echo "WARNING: MySQL dialect snapshot generation failed — ?db=mysql will install from scratch" >&2
+  fi
+fi
+
 # Moodle 5.1+ moves version.php under public/
 if [ -f "$MOODLE_DIR/version.php" ]; then
   VERSION_PHP="$MOODLE_DIR/version.php"
@@ -272,6 +300,9 @@ echo "Final bundle: $TAR_BUNDLE_PATH (tar.zst, $(stat -c%s "$TAR_BUNDLE_PATH" 2>
 SNAPSHOT_ARGS=""
 if [ -f "$SNAPSHOT_DIR/install.sq3" ]; then
   SNAPSHOT_ARGS="--snapshot $SNAPSHOT_DIR/install.sq3"
+  if [ -f "$SNAPSHOT_DIR/install.mysql.sq3.gz" ]; then
+    SNAPSHOT_ARGS="$SNAPSHOT_ARGS --snapshotMysql $SNAPSHOT_DIR/install.mysql.sq3.gz"
+  fi
   if [ -f "$SNAPSHOT_DIR/localcache.zip" ]; then
     # The seed and the drained task queue are produced together by
     # generate-install-snapshot.sh, so advertise both to the runtime.
