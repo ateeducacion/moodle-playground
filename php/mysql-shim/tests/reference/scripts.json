@@ -2675,6 +2675,54 @@
                 ["B", "3"],
                 ["Z", "1"]
             ]
+        },
+        {
+            "columns": ["k", "m"],
+            "rows": [
+                ["abc", "8"],
+                ["ABC", "11"],
+                ["B", "3"]
+            ]
+        },
+        {
+            "columns": ["l"],
+            "rows": [
+                ["10"],
+                ["abc"],
+                ["B"],
+                ["Z"]
+            ]
+        },
+        {
+            "columns": ["UPPER(k)", "y"],
+            "rows": [
+                ["10", "SELECT SQL_CACHE x"],
+                ["ABC", "SELECT SQL_CACHE x"],
+                ["B", "SELECT SQL_CACHE x"],
+                ["Z", "SELECT SQL_CACHE x"]
+            ]
+        },
+        {
+            "columns": ["k"],
+            "rows": [
+                ["10"],
+                ["abc"],
+                ["ABC"],
+                ["B"],
+                ["Z"]
+            ]
+        },
+        {
+            "columns": ["k"],
+            "rows": [
+                ["10"]
+            ]
+        },
+        {
+            "columns": ["FOUND_ROWS()"],
+            "rows": [
+                ["5"]
+            ]
         }
     ],
     "extract and dates that are chosen": [

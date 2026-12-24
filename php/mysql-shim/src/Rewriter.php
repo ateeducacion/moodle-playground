@@ -15,7 +15,7 @@ namespace MysqlShim;
 final class Rewriter
 {
     /** A cheap test for the constructs that this class rewrites by itself. */
-    private const TRIGGER = '~18446744073709551615|\bGROUP_CONCAT\s*\(|\b(?:POSITION|EXTRACT)\s*\(|\bCOLLATE\b|\bESCAPE\b|\bAGAINST\b~i';
+    private const TRIGGER = '~18446744073709551615|\b(?:HIGH_PRIORITY|SQL_\w*(?:CACHE|RESULT))\b|\bGROUP_CONCAT\s*\(|\b(?:POSITION|EXTRACT)\s*\(|\bCOLLATE\b|\bESCAPE\b|\bAGAINST\b~i';
 
     /** The statements that have expressions. Never a table definition: a schema must not depend on our functions. */
     private const STATEMENT = '~^\s*(?:\(|(SELECT|DELETE|WITH|(INSERT|REPLACE|UPDATE))\b)~i';
@@ -159,6 +159,17 @@ final class Rewriter
             },
             $sql,
         );
+
+        // What a query asks of MySQL's cache and temporary tables means nothing here.
+        do {
+            $sql = (string) preg_replace(
+                '~\bSELECT\s+(?:(?:ALL|DISTINCT|DISTINCTROW|SQL_CALC_FOUND_ROWS)\s+)*\K(?:HIGH_PRIORITY|SQL_(?:NO_)?CACHE|SQL_(?:SMALL|BIG|BUFFER)_RESULT)\s+~i',
+                '',
+                $sql,
+                -1,
+                $removed,
+            );
+        } while ($removed > 0);
 
         // MySQL's "no limit": more than SQLite's 64-bit integer can hold.
         $sql = (string) preg_replace('~(?<![0-9])18446744073709551615(?![0-9])~', '9223372036854775807', $sql);

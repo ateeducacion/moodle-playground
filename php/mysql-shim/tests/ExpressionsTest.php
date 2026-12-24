@@ -558,7 +558,7 @@ final class ExpressionsTest extends TestCase
         ];
         yield 'distinct keeps its place' => [
             "SELECT DISTINCT SQL_NO_CACHE CONCAT(t, '') k, num FROM c WHERE t IN (SELECT CONCAT(t, '') FROM c)",
-            "SELECT DISTINCT SQL_NO_CACHE CONCAT(t, '') COLLATE NOCASE k, num FROM c WHERE t IN (SELECT CONCAT(t, '') FROM c)",
+            "SELECT DISTINCT CONCAT(t, '') COLLATE NOCASE k, num FROM c WHERE t IN (SELECT CONCAT(t, '') FROM c)",
         ];
         yield 'the position of a computed text' => [
             "SELECT num, CONCAT(t, '') k, 5 FROM c GROUP BY 2, 1, 3 ORDER BY 2 DESC, 1",

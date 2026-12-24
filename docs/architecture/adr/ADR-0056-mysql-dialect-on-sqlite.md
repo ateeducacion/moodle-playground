@@ -101,11 +101,11 @@ driver that opens the library instead of a network connection.
 
 ## Evidence
 
-- Library: `php/mysql-shim`, 2028 PHPUnit tests (4498 assertions). Infection
+- Library: `php/mysql-shim`, 2034 PHPUnit tests (4527 assertions). Infection
   mutation run: 5343 mutants, 100 % covered, mutation score 92.2 %
   (`composer mutation`; needs pcov or Xdebug).
 - `tests/reference` holds what a MariaDB 11.8 server answers to 175 queries,
-  29 writes and 32 scripts of 495 statements in total, with the names of the
+  29 writes and 32 scripts of 501 statements in total, with the names of the
   columns; both paths must give the same (`tests/MysqlReferenceTest.php`).
 - Omeka S 4.3.0 with the 100 most downloaded modules of its catalogue that are
   hosted on GitHub and support version 4, one at a time: install, crawl of the

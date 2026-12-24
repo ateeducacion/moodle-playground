@@ -82,6 +82,10 @@ final class RewriterTest extends TestCase
             "SELECT POSITION(IF(a IN (1, 2), 'x', 'y') IN b)",
             "SELECT LOCATE(IF(a IN (1, 2), 'x', 'y') , b) AS `POSITION(IF(a IN (1, 2), 'x', 'y') IN b)`",
         ];
+        yield 'cache and temporary tables' => [
+            'SELECT SQL_NO_CACHE a FROM (SELECT DISTINCT sql_buffer_result  HIGH_PRIORITY SQL_BIG_RESULT a FROM t UNION SELECT SQL_CACHE SQL_SMALL_RESULT b FROM u) q',
+            'SELECT a FROM (SELECT DISTINCT a FROM t UNION SELECT b FROM u) q',
+        ];
         yield 'extract' => [
             "SELECT EXTRACT(YEAR FROM a), extract( Month\n FROM b) AS m, EXTRACT(DAY FROM '2024-05-06') FROM t WHERE EXTRACT(HOUR FROM (a)) = 5",
             "SELECT YEAR(a) AS `EXTRACT(YEAR FROM a)`, Month(b) AS m, DAY('2024-05-06') AS `EXTRACT(DAY FROM '2024-05-06')` FROM t WHERE HOUR((a)) = 5",
@@ -383,6 +387,8 @@ final class RewriterTest extends TestCase
         yield 'position without in' => ['SELECT POSITION(a, b)'];
         yield 'extract of two parts' => ['SELECT EXTRACT(YEAR_MONTH FROM a) FROM t'];
         yield 'extract from the name of a function' => ['SELECT JSON_EXTRACT(a, b), EXTRACT(YEAR, a) FROM t'];
+        yield 'names like the ones of the cache' => ['SELECT a.sql_cache, sql_no_cache_id, x HIGH_PRIORITY FROM a'];
+        yield 'words of the cache where they do not go' => ['INSERT HIGH_PRIORITY INTO a (b) VALUES (1)'];
         yield 'position never closed' => ['SELECT POSITION(a IN b'];
         yield 'xor without a left operand' => ['SELECT ^ 3'];
         yield 'xor after a keyword' => ['SELECT a FROM t WHERE ^ 3'];

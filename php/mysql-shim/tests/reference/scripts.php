@@ -528,6 +528,12 @@ return [
         "INSERT INTO u SELECT CONCAT(name, '') AS k, n * 1.5 FROM t WHERE id < 3",
         'INSERT INTO u (m, k) SELECT n / 2, UPPER(name) FROM t WHERE id >= 3',
         'SELECT k, m FROM u ORDER BY k, m',
+        'SELECT SQL_NO_CACHE k, m FROM u WHERE m > 1 ORDER BY k',
+        "SELECT DISTINCT SQL_NO_CACHE CONCAT(k, '') AS l FROM u ORDER BY l",
+        "SELECT SQL_NO_CACHE DISTINCT UPPER(k), 'SELECT SQL_CACHE x' AS y FROM u ORDER BY 1",
+        'SELECT HIGH_PRIORITY SQL_BIG_RESULT k FROM u ORDER BY k',
+        'SELECT SQL_CALC_FOUND_ROWS SQL_NO_CACHE k FROM u ORDER BY k LIMIT 1',
+        'SELECT FOUND_ROWS()',
     ],
     'extract and dates that are chosen' => [
         'CREATE TABLE t (id INT PRIMARY KEY, dt DATETIME, da DATE, x VARCHAR(20), n INT)',
