@@ -1,0 +1,771 @@
+{
+    "server": "11.8.9-MariaDB-ubu2404",
+    "queries": {
+        "SELECT g FROM t GROUP BY g HAVING SUM(CASE WHEN n = '5' THEN 1 ELSE 0 END) > '0' ORDER BY g": [
+            ["a"]
+        ],
+        "SELECT g FROM t WHERE (CASE WHEN (n + 1) = '6' THEN 1 ELSE 0 END) = '1'": [
+            ["a"]
+        ],
+        "SELECT id FROM t WHERE (n + 1) * 2 >= '16' AND (id - 1) < '2' ORDER BY id": [
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE '7' < n + 1 ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT id FROM t WHERE '8' = n + 1 OR '6' >= (n + 1) ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(n, 0) = '0' OR COALESCE(n, 0) <> '5' ORDER BY id": [
+            ["2"],
+            ["3"],
+            ["4"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(n, 0) > '6' ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(x, '0') > '3' ORDER BY id": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE '3' <= COALESCE(x, '0') ORDER BY id": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE IFNULL(n, 100) != '7' ORDER BY id": [
+            ["1"],
+            ["3"],
+            ["4"]
+        ],
+        "SELECT id FROM t WHERE IF(n > 6, n, x) = '5'": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE NULLIF(n, 7) >= '5' ORDER BY id": [
+            ["1"],
+            ["3"]
+        ],
+        "SELECT MAX(n) > '10', MAX(n) < '10', MIN(n) = '5', MAX(x) > '3', COUNT(*) = '4' FROM t": [
+            ["0", "1", "1", "1", "1"]
+        ],
+        "SELECT g, COUNT(*) AS cnt FROM t GROUP BY g HAVING cnt > '1'": [
+            ["b", "2"]
+        ],
+        "SELECT g, MAX(n) AS top FROM t GROUP BY g HAVING top = '9' OR top <= '5' ORDER BY g": [
+            ["a", "5"],
+            ["b", "9"]
+        ],
+        "SELECT g, COUNT(*) AS cnt FROM t GROUP BY g HAVING g <> '5' AND cnt IN ('1', '2') ORDER BY g": [
+            ["a", "1"],
+            ["b", "2"]
+        ],
+        "SELECT q.c FROM (SELECT g, COUNT(*) AS c FROM t GROUP BY g) q WHERE q.c = '2'": [
+            ["2"]
+        ],
+        "SELECT q.c > '1' FROM (SELECT g, COUNT(*) AS c FROM t GROUP BY g) q ORDER BY q.c": [
+            ["0"],
+            ["0"],
+            ["1"]
+        ],
+        "SELECT c FROM (SELECT g, COUNT(*) AS c FROM t GROUP BY g) q WHERE c >= '2'": [
+            ["2"]
+        ],
+        "SELECT u.id FROM u JOIN (SELECT g, MAX(n) AS top FROM t GROUP BY g) q ON q.top > '6' WHERE u.id < '3' ORDER BY u.id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE (SELECT COUNT(*) FROM u WHERE u.t_id = t.id) = '2'": [
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE (SELECT MAX(hits) FROM u WHERE u.t_id = t.id) > '9'": [
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE NOT (n + 1 = '6') ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT CASE WHEN COUNT(*) > '3' THEN 'many' ELSE 'few' END FROM t": [
+            ["many"]
+        ],
+        "SELECT CASE COUNT(*) WHEN '4' THEN 'four' ELSE 'other' END FROM t": [
+            ["four"]
+        ],
+        "SELECT CASE COALESCE(n, 0) WHEN '5' THEN 'five' WHEN 7 THEN 'seven' WHEN '0' THEN 'none' END FROM t ORDER BY id": [
+            ["five"],
+            ["seven"],
+            [null],
+            ["none"]
+        ],
+        "SELECT CASE MAX(x) WHEN 5 THEN 'five' WHEN '9' THEN 'nine' END, CASE n > 6 WHEN '1' THEN 'big' ELSE 'small' END FROM t WHERE id = 1 GROUP BY n": [
+            ["five", "small"]
+        ],
+        "SELECT CASE n WHEN '5' THEN 'five' ELSE 'other' END, CASE x WHEN 20 THEN 'twenty' ELSE 'other' END, CASE SUBSTRING(x, 1, 1) WHEN 1 THEN 'one' END FROM t ORDER BY id": [
+            ["five", "other", null],
+            ["other", "twenty", null],
+            ["other", "other", "one"],
+            ["other", "other", null]
+        ],
+        "SELECT id FROM t WHERE -n = '-5'": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE n % 2 = '1' AND n - '5' = '0'": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE CAST(x AS UNSIGNED) > '6' ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT id FROM t WHERE LENGTH(s) = '3' AND CHAR_LENGTH(x) >= '2' ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT id FROM u WHERE YEAR(created) = '2024' AND MONTH(created) = '02'": [
+            ["2"]
+        ],
+        "SELECT 1 = '1', '1' = 1, 2 > '10', '2' < 10, 1 <> '1', '1.0' = 1, 1 IN ('1', '2'), '3' IN (1, 2), 5 BETWEEN '1' AND '10'": [
+            ["1", "1", "0", "1", "0", "1", "1", "0", "1"]
+        ],
+        "SELECT '2' > '10', '1' = '1.0', '5' IN ('5', '6'), '5' BETWEEN '1' AND '6'": [
+            ["1", "0", "1", "1"]
+        ],
+        "SELECT id FROM t WHERE '5' = n": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE '5' IN (n, id)": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE '5' NOT IN (n, id) ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT id FROM t WHERE '2' IN (SELECT t_id FROM u) ORDER BY id": [
+            ["1"],
+            ["2"],
+            ["3"],
+            ["4"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(n, 0) IN ('5', '6')": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(n, 0) NOT IN ('5', '6') ORDER BY id": [
+            ["2"],
+            ["3"],
+            ["4"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(x, 0) IN (5, 20) ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE n + 1 IN ('6', 8) ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE CASE WHEN n = 0 THEN 1 ELSE n END BETWEEN '6' AND '8'": [
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(n, 0) NOT BETWEEN '6' AND '8' ORDER BY id": [
+            ["1"],
+            ["3"],
+            ["4"]
+        ],
+        "SELECT id FROM t WHERE n + 1 BETWEEN '6' AND 8 AND id = '1'": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE COALESCE(x, '0') BETWEEN 4 AND 30 ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT x FROM t WHERE x > 18 ORDER BY id": [
+            ["20"],
+            ["100"]
+        ],
+        "SELECT x FROM t WHERE 18 >= t.x ORDER BY id": [
+            ["5"]
+        ],
+        "SELECT x FROM t AS w WHERE w.x BETWEEN 4 AND 30 ORDER BY id": [
+            ["5"],
+            ["20"]
+        ],
+        "SELECT id FROM t WHERE ABS(id) > 0 AND x < 10": [
+            ["1"]
+        ],
+        "SELECT u.id FROM t JOIN u ON u.t_id = t.id WHERE u.title > 4 AND t.x < 30 ORDER BY u.id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT x > 18 FROM t ORDER BY id": [
+            ["0"],
+            ["1"],
+            ["1"],
+            [null]
+        ],
+        "SELECT id FROM t WHERE SUBSTRING(x, 1, 1) = 2": [
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE CONCAT(x, '0') > 100 ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT MAX(x) > 18, MIN(x) = 100 FROM t": [
+            ["0", "1"]
+        ],
+        "SELECT 5/2, 7/2/2, 10 - 3/2, 1/3 > 0.3, 5/0, -7/2": [
+            ["2.5000", "1.75000000", "8.5000", "1", null, "-3.5000"]
+        ],
+        "SELECT COUNT(*)*100/3, SUM(n)/COUNT(n), ROUND(SUM(n)/2) FROM t": [
+            ["133.3333", "7.0000", "11"]
+        ],
+        "SELECT id FROM t WHERE n / 2 > '2.5' ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT CEIL(5/2), FLOOR(5/2), CEILING(COUNT(*)/3) FROM t": [
+            ["3", "2", "2"]
+        ],
+        "SELECT 5 DIV 2, -7 DIV 2, 7.5 DIV 2, 10 + 9 DIV 2 * 2, 100 DIV 7 DIV 2, 5 DIV 0": [
+            ["2", "-3", "3", "18", "7", null]
+        ],
+        "SELECT 7 MOD 4, 10 + 7 MOD 4, MOD(10, 4), 9 % 4": [
+            ["3", "13", "2", "1"]
+        ],
+        "SELECT id FROM t WHERE n <=> 5": [
+            ["1"]
+        ],
+        "SELECT id FROM t WHERE n <=> NULL": [
+            ["4"]
+        ],
+        "SELECT id FROM t WHERE g <=> 'b' ORDER BY id": [
+            ["2"],
+            ["3"]
+        ],
+        "SELECT 1 <=> 1, NULL <=> NULL, 1 <=> NULL, 1 <=> '1', COUNT(*) <=> '4' FROM t": [
+            ["1", "1", "0", "1", "1"]
+        ],
+        "SELECT id FROM t WHERE !(id > 1)": [
+            ["1"]
+        ],
+        "SELECT !0, !1, !(1 = 2), !NULL, !0 + 1": [
+            ["1", "0", "1", null, "2"]
+        ],
+        "SELECT 6 & 3, 6 | 1, 1 << 4, 5 ^ 1": [
+            ["2", "7", "16", "4"]
+        ],
+        "(SELECT 1 AS a) UNION (SELECT 2 AS a) ORDER BY a": [
+            ["1"],
+            ["2"]
+        ],
+        "(SELECT id FROM t ORDER BY id DESC LIMIT 1) UNION ALL (SELECT id FROM t ORDER BY id LIMIT 2) ORDER BY id": [
+            ["1"],
+            ["2"],
+            ["4"]
+        ],
+        "SELECT * FROM ((SELECT 1 AS a) UNION (SELECT 2 AS a)) q ORDER BY a": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT 7 AS a UNION (SELECT id FROM t WHERE id > 3) ORDER BY 1": [
+            ["4"],
+            ["7"]
+        ],
+        "(SELECT id FROM t WHERE id = 1) UNION SELECT id FROM t WHERE id = 2 ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT id FROM t WHERE id IN ((SELECT id FROM t WHERE id = 1) UNION (SELECT t_id FROM u)) ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "(SELECT id FROM t WHERE id < 3) ORDER BY id DESC": [
+            ["2"],
+            ["1"]
+        ],
+        "((SELECT 1 AS a) UNION (SELECT 2)) UNION ALL (SELECT 3) ORDER BY a": [
+            ["1"],
+            ["2"],
+            ["3"]
+        ],
+        "SELECT COUNT(*) FROM t HAVING COUNT(*) > '1'": [
+            ["4"]
+        ],
+        "SELECT COUNT(*) FROM t HAVING COUNT(*) > 10": [],
+        "SELECT CONCAT('n', COUNT(*)) FROM t HAVING COUNT(*) > '1'": [
+            ["n4"]
+        ],
+        "SELECT id, n + 1 AS k FROM t HAVING k > 7 ORDER BY id": [
+            ["2", "8"],
+            ["3", "10"]
+        ],
+        "SELECT g, n + 1 AS k FROM t WHERE id = 2 OR id = 3 HAVING k > '7' ORDER BY k": [
+            ["b", "8"],
+            ["b", "10"]
+        ],
+        "SELECT CONCAT(g, '') AS name, n FROM t WHERE id = 2 OR id = 3 HAVING n > 1 ORDER BY n": [
+            ["b", "7"],
+            ["b", "9"]
+        ],
+        "WITH q AS (SELECT g, COUNT(*) AS c FROM t GROUP BY g) SELECT g FROM q WHERE q.c = '2'": [
+            ["b"]
+        ],
+        "WITH q (name, c) AS (SELECT g, COUNT(*) FROM t GROUP BY g) SELECT name FROM q WHERE c > '1'": [
+            ["b"]
+        ],
+        "WITH a AS (SELECT 1 AS n), b AS (SELECT n + 1 AS m FROM a) SELECT m FROM b WHERE b.m = '2'": [
+            ["2"]
+        ],
+        "SELECT GROUP_CONCAT(s, n) FROM t WHERE id < 3": [
+            ["abc5,bcd7"]
+        ],
+        "SELECT GROUP_CONCAT(s, '-', n ORDER BY id DESC SEPARATOR ';') FROM t WHERE id < 3": [
+            ["bcd-7;abc-5"]
+        ],
+        "SELECT GROUP_CONCAT(id ORDER BY id SEPARATOR '') FROM t": [
+            ["1234"]
+        ],
+        "SELECT FROM_UNIXTIME(NULL), UNIX_TIMESTAMP(NULL), YEAR(NULL), MONTH(NULL), DAY(NULL), DAYOFMONTH(NULL), HOUR(NULL), MINUTE(NULL), SECOND(NULL)": [
+            [null, null, null, null, null, null, null, null, null]
+        ],
+        "SELECT MD5(NULL), LCASE(NULL), UCASE(NULL), DATEDIFF(NULL, NOW()), DATEDIFF(NOW(), NULL), GREATEST(1, NULL), LEAST(NULL, 1), WEEK(NULL, 1), REVERSE(NULL)": [
+            [null, null, null, null, null, null, null, null, null]
+        ],
+        "SELECT LCASE(NULL) = LOWER(NULL), DAYOFWEEK(NULL), WEEKDAY(NULL), QUARTER(NULL), LAST_DAY(NULL), LOCATE(NULL, 'a'), LOCATE('a', NULL), TO_BASE64(NULL), FIELD(NULL, 1)": [
+            [null, null, null, null, null, null, null, null, "0"]
+        ],
+        "SELECT SUBSTRING_INDEX(NULL, '.', 1), LPAD(NULL, 3, '0'), RIGHT(NULL, 1), SHA1(NULL), FIND_IN_SET(NULL, 'a'), FIND_IN_SET('a', NULL), REPEAT(NULL, 2), CRC32(NULL)": [
+            [null, null, null, null, null, null, null, null]
+        ],
+        "SELECT GREATEST(4294967301, 6), LEAST(4294967301, 9999999999), FIELD(4294967301, 5, 4294967301)": [
+            ["4294967301", "4294967301", "2"]
+        ],
+        "SELECT FROM_UNIXTIME(4102444800), UNIX_TIMESTAMP('2100-01-01 00:00:00'), LPAD(9999999999, 12, '0'), MD5(9999999999)": [
+            ["2100-01-01 00:00:00", "4102444800", "009999999999", "e0ec043b3f9e198ec09041687e4d4e8d"]
+        ],
+        "SELECT GREATEST(1, 5, 3), LEAST(4, 2, 8), GREATEST('a', 'c', 'b'), GREATEST(1.5, 1), GREATEST(n, 6) FROM t WHERE id = 1": [
+            ["5", "2", "c", "1.5", "6"]
+        ],
+        "SELECT FIELD('b', 'a', 'b'), FIELD(3, 1, 2), FIELD(id, '3', '1') FROM t ORDER BY id": [
+            ["2", "0", "2"],
+            ["2", "0", "0"],
+            ["2", "0", "1"],
+            ["2", "0", "0"]
+        ],
+        "SELECT id FROM t WHERE id < 4 ORDER BY FIELD(id, '3', '1', '2')": [
+            ["3"],
+            ["1"],
+            ["2"]
+        ],
+        "SELECT YEAR('2024-02-29'), MONTH('2024-02-29'), DAY('2024-02-29'), DAYOFMONTH('2024-02-29'), HOUR('2024-02-29 10:20:30'), MINUTE('2024-02-29 10:20:30'), SECOND('2024-02-29 10:20:30')": [
+            ["2024", "2", "29", "29", "10", "20", "30"]
+        ],
+        "SELECT DAYOFWEEK('2024-02-29'), WEEKDAY('2024-02-29'), DAYOFYEAR('2024-02-29'), QUARTER('2024-02-29'), QUARTER('2024-10-01'), LAST_DAY('2024-02-05'), LAST_DAY('2023-12-31 10:00:00')": [
+            ["5", "3", "60", "1", "4", "2024-02-29", "2023-12-31"]
+        ],
+        "SELECT WEEK('2024-02-29'), WEEK('2024-02-29', 1), WEEK('2023-01-01'), WEEK('2023-01-01', 3)": [
+            ["8", "9", "1", "52"]
+        ],
+        "SELECT DATEDIFF('2024-01-03', '2024-01-01') > 7, DATEDIFF('2024-01-03', '2024-01-01') = 2, DATEDIFF('2024-01-01 23:59:59', '2024-01-02 00:00:01')": [
+            ["0", "1", "-1"]
+        ],
+        "SELECT UNIX_TIMESTAMP('2024-01-05 10:20:30'), UNIX_TIMESTAMP(created) FROM u ORDER BY id": [
+            ["1704450030", "1704450030"],
+            ["1704450030", "1709251199"],
+            ["1704450030", "1703980800"]
+        ],
+        "SELECT FROM_UNIXTIME(1), FROM_UNIXTIME(1700000000), FROM_UNIXTIME('1700000000'), FROM_UNIXTIME(1700000000, '%Y-%m-%d'), FROM_UNIXTIME(hits, '%H:%i:%s') FROM u WHERE hits > 0 ORDER BY id": [
+            ["1970-01-01 00:00:01", "2023-11-14 22:13:20", "2023-11-14 22:13:20", "2023-11-14", "00:00:03"],
+            ["1970-01-01 00:00:01", "2023-11-14 22:13:20", "2023-11-14 22:13:20", "2023-11-14", "00:00:10"]
+        ],
+        "SELECT SUBSTRING_INDEX('www.mysql.com', '.', 2), SUBSTRING_INDEX('www.mysql.com', '.', -2), SUBSTRING_INDEX('a@b.c', '@', -1), SUBSTRING_INDEX('abc', '.', 1), SUBSTRING_INDEX('abc', '.', 0), SUBSTRING_INDEX('abc', '', 1)": [
+            ["www.mysql", "mysql.com", "b.c", "abc", "", ""]
+        ],
+        "SELECT LPAD('5', 3, '0'), LPAD('hello', 2, '?'), RPAD('hi', 5, '?!'), LPAD(id, 4, '0') FROM t WHERE id = 3": [
+            ["005", "he", "hi?!?", "0003"]
+        ],
+        "SELECT RIGHT('foobar', 3), RIGHT('ab', 5), RIGHT('ab', 0), RIGHT('año', 2), LEFT('foobar', 2)": [
+            ["bar", "ab", "", "ño", "fo"]
+        ],
+        "SELECT SHA1('a'), SHA('a'), SHA2('a', 256), SHA2('a', 512), MD5('a'), CRC32('MySQL'), CRC32('a')": [
+            ["86f7e437faa5a7fce15d1ddcb9eaeaea377667b8", "86f7e437faa5a7fce15d1ddcb9eaeaea377667b8", "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb", "1f40fc92da241694750979ee6cf582f2d5d7d28e18335de05abc54d0560e0f5302860c652bf08d560252aa5e74210546f369fbbbce8c12cfc7957b2652fe9a75", "0cc175b9c0f1b6a831c399e269772661", "3259397556", "3904355907"]
+        ],
+        "SELECT FIND_IN_SET('b', 'a,b,c'), FIND_IN_SET('x', 'a,b'), FIND_IN_SET('5', '1,5'), FIND_IN_SET(n, '7,9') FROM t WHERE id = 3": [
+            ["2", "0", "2", "2"]
+        ],
+        "SELECT REPEAT('ab', 3), REPEAT('ab', 0), REPEAT('ab', -1), REVERSE('abc'), SPACE(3)": [
+            ["ababab", "", "", "cba", "   "]
+        ],
+        "SELECT STR_TO_DATE('29/02/2024', '%d/%m/%Y'), STR_TO_DATE('2024-01-05 10:20:30', '%Y-%m-%d %H:%i:%s'), STR_TO_DATE('nope', '%d/%m/%Y'), STR_TO_DATE('1 Jan 2024', '%e %b %Y')": [
+            ["2024-02-29", "2024-01-05 10:20:30", null, "2024-01-01"]
+        ],
+        "SELECT TIMESTAMPDIFF(DAY, '2024-01-01', '2024-03-01'), TIMESTAMPDIFF(MONTH, '2024-01-31', '2024-02-29'), TIMESTAMPDIFF(YEAR, '2000-02-29', '2024-02-28'), TIMESTAMPDIFF(HOUR, '2024-01-01', '2024-01-02 01:59:59')": [
+            ["60", "0", "23", "25"]
+        ],
+        "SELECT TIMESTAMPDIFF(MINUTE, '2024-01-01 10:00:00', '2024-01-01 09:00:30'), TIMESTAMPDIFF(SECOND, '1970-01-01', '2100-01-01'), TIMESTAMPDIFF(WEEK, '2024-01-01', '2024-01-16'), TIMESTAMPDIFF(QUARTER, '2024-01-01', '2024-12-31')": [
+            ["-59", "4102444800", "2", "3"]
+        ],
+        "SELECT LCASE('ÁB'), UCASE('áb'), TRUNCATE(1.999, 1), TRUNCATE(-1.999, 0), TRUNCATE(199, -2), STRCMP('a', 'b'), STRCMP('b', 'a'), STRCMP('a', 'a')": [
+            ["áb", "ÁB", "1.9", "-1", "100", "-1", "1", "0"]
+        ],
+        "SELECT ELT(2, 'a', 'b'), ELT(3, 'a', 'b'), CONCAT('a', NULL), CONCAT_WS('-', 'a', NULL, 'b'), CONCAT_WS(',', 9999999999, 1)": [
+            ["b", null, null, "a-b", "9999999999,1"]
+        ],
+        "SELECT LENGTH('año'), CHAR_LENGTH('año'), OCTET_LENGTH('año')": [
+            ["4", "3", "4"]
+        ],
+        "SELECT DATE_ADD('2024-01-31', INTERVAL 1 MONTH), DATE_ADD('2024-02-29 10:00:00', INTERVAL 1 YEAR), '2024-05-31' - INTERVAL 1 QUARTER, DATE_SUB('2024-03-31', INTERVAL '1' MONTH), DATE_SUB('2024-03-01', INTERVAL 1 DAY), DATE('2024-01-05 10:00:00'), TIME('2024-01-05 10:20:30')": [
+            ["2024-02-29", "2025-02-28 10:00:00", "2024-02-29", "2024-02-29", "2024-02-29", "2024-01-05", "10:20:30"]
+        ],
+        "SELECT ISNULL(NULL), ISNULL(1), IFNULL(NULL, 2), NULLIF(1, 1), INSTR('abc', 'c'), LOCATE('b', 'abcb', 3), REPLACE('aXbX', 'X', '-')": [
+            ["1", "0", "2", null, "3", "4", "a-b-"]
+        ],
+        "SELECT DATE_FORMAT('2024-02-29 00:05:09', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('2024-02-29 00:05:09', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')": [
+            ["Thu|Feb|2|29th|29|29|000000|00|12|12|05|060|0|12|February|02|AM", "12:05:09 AM|09|09|00:05:09|08|09|08|09|Thursday|4|2024|2024|2024|24|%|q n"]
+        ],
+        "SELECT DATE_FORMAT('2023-01-01 12:00:00', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('2023-01-01 12:00:00', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')": [
+            ["Sun|Jan|1|1st|01|1|000000|12|12|12|00|001|12|12|January|01|PM", "12:00:00 PM|00|00|12:00:00|01|00|01|52|Sunday|0|2023|2022|2023|23|%|q n"]
+        ],
+        "SELECT DATE_FORMAT('2022-12-31 11:59:59', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('2022-12-31 11:59:59', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')": [
+            ["Sat|Dec|12|31st|31|31|000000|11|11|11|59|365|11|11|December|12|AM", "11:59:59 AM|59|59|11:59:59|52|52|52|52|Saturday|6|2022|2022|2022|22|%|q n"]
+        ],
+        "SELECT DATE_FORMAT('2021-10-03 13:07:08.25', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('2021-10-03 13:07:08.25', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')": [
+            ["Sun|Oct|10|3rd|03|3|250000|13|01|01|07|276|13|1|October|10|PM", "01:07:08 PM|08|08|13:07:08|40|39|40|39|Sunday|0|2021|2021|2021|21|%|q n"]
+        ],
+        "SELECT DATE_FORMAT('2024-08-22 23:30:01', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('2024-08-22 23:30:01', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')": [
+            ["Thu|Aug|8|22nd|22|22|000000|23|11|11|30|235|23|11|August|08|PM", "11:30:01 PM|01|01|23:30:01|33|34|33|34|Thursday|4|2024|2024|2024|24|%|q n"]
+        ],
+        "SELECT DATE_FORMAT('2025-07-11', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('2025-07-11', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')": [
+            ["Fri|Jul|7|11th|11|11|000000|00|12|12|00|192|0|12|July|07|AM", "12:00:00 AM|00|00|00:00:00|27|28|27|28|Friday|5|2025|2025|2025|25|%|q n"]
+        ],
+        "SELECT DATE_FORMAT('2024-06-12 01:00:00', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('2024-06-12 01:00:00', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')": [
+            ["Wed|Jun|6|12th|12|12|000000|01|01|01|00|164|1|1|June|06|AM", "01:00:00 AM|00|00|01:00:00|23|24|23|24|Wednesday|3|2024|2024|2024|24|%|q n"]
+        ],
+        "SELECT WEEK('2015-01-01', 0), WEEK('2015-01-01', 1), WEEK('2015-01-01', 2), WEEK('2015-01-01', 3), WEEK('2015-01-01', 4), WEEK('2015-01-01', 5), WEEK('2015-01-01', 6), WEEK('2015-01-01', 7), DATE_FORMAT('2015-01-01', '%X-%V %x-%v'), WEEK('2015-01-02', 0), WEEK('2015-01-02', 1), WEEK('2015-01-02', 2), WEEK('2015-01-02', 3), WEEK('2015-01-02', 4), WEEK('2015-01-02', 5), WEEK('2015-01-02', 6), WEEK('2015-01-02', 7), DATE_FORMAT('2015-01-02', '%X-%V %x-%v'), WEEK('2015-01-03', 0), WEEK('2015-01-03', 1), WEEK('2015-01-03', 2), WEEK('2015-01-03', 3), WEEK('2015-01-03', 4), WEEK('2015-01-03', 5), WEEK('2015-01-03', 6), WEEK('2015-01-03', 7), DATE_FORMAT('2015-01-03', '%X-%V %x-%v'), WEEK('2015-01-04', 0), WEEK('2015-01-04', 1), WEEK('2015-01-04', 2), WEEK('2015-01-04', 3), WEEK('2015-01-04', 4), WEEK('2015-01-04', 5), WEEK('2015-01-04', 6), WEEK('2015-01-04', 7), DATE_FORMAT('2015-01-04', '%X-%V %x-%v'), WEEK('2015-01-05', 0), WEEK('2015-01-05', 1), WEEK('2015-01-05', 2), WEEK('2015-01-05', 3), WEEK('2015-01-05', 4), WEEK('2015-01-05', 5), WEEK('2015-01-05', 6), WEEK('2015-01-05', 7), DATE_FORMAT('2015-01-05', '%X-%V %x-%v'), WEEK('2015-01-07', 0), WEEK('2015-01-07', 1), WEEK('2015-01-07', 2), WEEK('2015-01-07', 3), WEEK('2015-01-07', 4), WEEK('2015-01-07', 5), WEEK('2015-01-07', 6), WEEK('2015-01-07', 7), DATE_FORMAT('2015-01-07', '%X-%V %x-%v'), WEEK('2015-12-28', 0), WEEK('2015-12-28', 1), WEEK('2015-12-28', 2), WEEK('2015-12-28', 3), WEEK('2015-12-28', 4), WEEK('2015-12-28', 5), WEEK('2015-12-28', 6), WEEK('2015-12-28', 7), DATE_FORMAT('2015-12-28', '%X-%V %x-%v'), WEEK('2015-12-29', 0), WEEK('2015-12-29', 1), WEEK('2015-12-29', 2), WEEK('2015-12-29', 3), WEEK('2015-12-29', 4), WEEK('2015-12-29', 5), WEEK('2015-12-29', 6), WEEK('2015-12-29', 7), DATE_FORMAT('2015-12-29', '%X-%V %x-%v'), WEEK('2015-12-30', 0), WEEK('2015-12-30', 1), WEEK('2015-12-30', 2), WEEK('2015-12-30', 3), WEEK('2015-12-30', 4), WEEK('2015-12-30', 5), WEEK('2015-12-30', 6), WEEK('2015-12-30', 7), DATE_FORMAT('2015-12-30', '%X-%V %x-%v'), WEEK('2015-12-31', 0), WEEK('2015-12-31', 1), WEEK('2015-12-31', 2), WEEK('2015-12-31', 3), WEEK('2015-12-31', 4), WEEK('2015-12-31', 5), WEEK('2015-12-31', 6), WEEK('2015-12-31', 7), DATE_FORMAT('2015-12-31', '%X-%V %x-%v')": [
+            ["0", "1", "52", "1", "0", "0", "53", "52", "2014-52 2015-01", "0", "1", "52", "1", "0", "0", "53", "52", "2014-52 2015-01", "0", "1", "52", "1", "0", "0", "53", "52", "2014-52 2015-01", "1", "1", "1", "1", "1", "0", "1", "52", "2015-01 2015-01", "1", "2", "1", "2", "1", "1", "1", "1", "2015-01 2015-02", "1", "2", "1", "2", "1", "1", "1", "1", "2015-01 2015-02", "52", "53", "52", "53", "52", "52", "52", "52", "2015-52 2015-53", "52", "53", "52", "53", "52", "52", "52", "52", "2015-52 2015-53", "52", "53", "52", "53", "52", "52", "52", "52", "2015-52 2015-53", "52", "53", "52", "53", "52", "52", "52", "52", "2015-52 2015-53"]
+        ],
+        "SELECT WEEK('2016-01-01', 0), WEEK('2016-01-01', 1), WEEK('2016-01-01', 2), WEEK('2016-01-01', 3), WEEK('2016-01-01', 4), WEEK('2016-01-01', 5), WEEK('2016-01-01', 6), WEEK('2016-01-01', 7), DATE_FORMAT('2016-01-01', '%X-%V %x-%v'), WEEK('2016-01-02', 0), WEEK('2016-01-02', 1), WEEK('2016-01-02', 2), WEEK('2016-01-02', 3), WEEK('2016-01-02', 4), WEEK('2016-01-02', 5), WEEK('2016-01-02', 6), WEEK('2016-01-02', 7), DATE_FORMAT('2016-01-02', '%X-%V %x-%v'), WEEK('2016-01-03', 0), WEEK('2016-01-03', 1), WEEK('2016-01-03', 2), WEEK('2016-01-03', 3), WEEK('2016-01-03', 4), WEEK('2016-01-03', 5), WEEK('2016-01-03', 6), WEEK('2016-01-03', 7), DATE_FORMAT('2016-01-03', '%X-%V %x-%v'), WEEK('2016-01-04', 0), WEEK('2016-01-04', 1), WEEK('2016-01-04', 2), WEEK('2016-01-04', 3), WEEK('2016-01-04', 4), WEEK('2016-01-04', 5), WEEK('2016-01-04', 6), WEEK('2016-01-04', 7), DATE_FORMAT('2016-01-04', '%X-%V %x-%v'), WEEK('2016-01-05', 0), WEEK('2016-01-05', 1), WEEK('2016-01-05', 2), WEEK('2016-01-05', 3), WEEK('2016-01-05', 4), WEEK('2016-01-05', 5), WEEK('2016-01-05', 6), WEEK('2016-01-05', 7), DATE_FORMAT('2016-01-05', '%X-%V %x-%v'), WEEK('2016-01-07', 0), WEEK('2016-01-07', 1), WEEK('2016-01-07', 2), WEEK('2016-01-07', 3), WEEK('2016-01-07', 4), WEEK('2016-01-07', 5), WEEK('2016-01-07', 6), WEEK('2016-01-07', 7), DATE_FORMAT('2016-01-07', '%X-%V %x-%v'), WEEK('2016-12-28', 0), WEEK('2016-12-28', 1), WEEK('2016-12-28', 2), WEEK('2016-12-28', 3), WEEK('2016-12-28', 4), WEEK('2016-12-28', 5), WEEK('2016-12-28', 6), WEEK('2016-12-28', 7), DATE_FORMAT('2016-12-28', '%X-%V %x-%v'), WEEK('2016-12-29', 0), WEEK('2016-12-29', 1), WEEK('2016-12-29', 2), WEEK('2016-12-29', 3), WEEK('2016-12-29', 4), WEEK('2016-12-29', 5), WEEK('2016-12-29', 6), WEEK('2016-12-29', 7), DATE_FORMAT('2016-12-29', '%X-%V %x-%v'), WEEK('2016-12-30', 0), WEEK('2016-12-30', 1), WEEK('2016-12-30', 2), WEEK('2016-12-30', 3), WEEK('2016-12-30', 4), WEEK('2016-12-30', 5), WEEK('2016-12-30', 6), WEEK('2016-12-30', 7), DATE_FORMAT('2016-12-30', '%X-%V %x-%v'), WEEK('2016-12-31', 0), WEEK('2016-12-31', 1), WEEK('2016-12-31', 2), WEEK('2016-12-31', 3), WEEK('2016-12-31', 4), WEEK('2016-12-31', 5), WEEK('2016-12-31', 6), WEEK('2016-12-31', 7), DATE_FORMAT('2016-12-31', '%X-%V %x-%v')": [
+            ["0", "0", "52", "53", "0", "0", "52", "52", "2015-52 2015-53", "0", "0", "52", "53", "0", "0", "52", "52", "2015-52 2015-53", "1", "0", "1", "53", "1", "0", "1", "52", "2016-01 2015-53", "1", "1", "1", "1", "1", "1", "1", "1", "2016-01 2016-01", "1", "1", "1", "1", "1", "1", "1", "1", "2016-01 2016-01", "1", "1", "1", "1", "1", "1", "1", "1", "2016-01 2016-01", "52", "52", "52", "52", "52", "52", "52", "52", "2016-52 2016-52", "52", "52", "52", "52", "52", "52", "52", "52", "2016-52 2016-52", "52", "52", "52", "52", "52", "52", "52", "52", "2016-52 2016-52", "52", "52", "52", "52", "52", "52", "52", "52", "2016-52 2016-52"]
+        ],
+        "SELECT WEEK('2017-01-01', 0), WEEK('2017-01-01', 1), WEEK('2017-01-01', 2), WEEK('2017-01-01', 3), WEEK('2017-01-01', 4), WEEK('2017-01-01', 5), WEEK('2017-01-01', 6), WEEK('2017-01-01', 7), DATE_FORMAT('2017-01-01', '%X-%V %x-%v'), WEEK('2017-01-02', 0), WEEK('2017-01-02', 1), WEEK('2017-01-02', 2), WEEK('2017-01-02', 3), WEEK('2017-01-02', 4), WEEK('2017-01-02', 5), WEEK('2017-01-02', 6), WEEK('2017-01-02', 7), DATE_FORMAT('2017-01-02', '%X-%V %x-%v'), WEEK('2017-01-03', 0), WEEK('2017-01-03', 1), WEEK('2017-01-03', 2), WEEK('2017-01-03', 3), WEEK('2017-01-03', 4), WEEK('2017-01-03', 5), WEEK('2017-01-03', 6), WEEK('2017-01-03', 7), DATE_FORMAT('2017-01-03', '%X-%V %x-%v'), WEEK('2017-01-04', 0), WEEK('2017-01-04', 1), WEEK('2017-01-04', 2), WEEK('2017-01-04', 3), WEEK('2017-01-04', 4), WEEK('2017-01-04', 5), WEEK('2017-01-04', 6), WEEK('2017-01-04', 7), DATE_FORMAT('2017-01-04', '%X-%V %x-%v'), WEEK('2017-01-05', 0), WEEK('2017-01-05', 1), WEEK('2017-01-05', 2), WEEK('2017-01-05', 3), WEEK('2017-01-05', 4), WEEK('2017-01-05', 5), WEEK('2017-01-05', 6), WEEK('2017-01-05', 7), DATE_FORMAT('2017-01-05', '%X-%V %x-%v'), WEEK('2017-01-07', 0), WEEK('2017-01-07', 1), WEEK('2017-01-07', 2), WEEK('2017-01-07', 3), WEEK('2017-01-07', 4), WEEK('2017-01-07', 5), WEEK('2017-01-07', 6), WEEK('2017-01-07', 7), DATE_FORMAT('2017-01-07', '%X-%V %x-%v'), WEEK('2017-12-28', 0), WEEK('2017-12-28', 1), WEEK('2017-12-28', 2), WEEK('2017-12-28', 3), WEEK('2017-12-28', 4), WEEK('2017-12-28', 5), WEEK('2017-12-28', 6), WEEK('2017-12-28', 7), DATE_FORMAT('2017-12-28', '%X-%V %x-%v'), WEEK('2017-12-29', 0), WEEK('2017-12-29', 1), WEEK('2017-12-29', 2), WEEK('2017-12-29', 3), WEEK('2017-12-29', 4), WEEK('2017-12-29', 5), WEEK('2017-12-29', 6), WEEK('2017-12-29', 7), DATE_FORMAT('2017-12-29', '%X-%V %x-%v'), WEEK('2017-12-30', 0), WEEK('2017-12-30', 1), WEEK('2017-12-30', 2), WEEK('2017-12-30', 3), WEEK('2017-12-30', 4), WEEK('2017-12-30', 5), WEEK('2017-12-30', 6), WEEK('2017-12-30', 7), DATE_FORMAT('2017-12-30', '%X-%V %x-%v'), WEEK('2017-12-31', 0), WEEK('2017-12-31', 1), WEEK('2017-12-31', 2), WEEK('2017-12-31', 3), WEEK('2017-12-31', 4), WEEK('2017-12-31', 5), WEEK('2017-12-31', 6), WEEK('2017-12-31', 7), DATE_FORMAT('2017-12-31', '%X-%V %x-%v')": [
+            ["1", "0", "1", "52", "1", "0", "1", "52", "2017-01 2016-52", "1", "1", "1", "1", "1", "1", "1", "1", "2017-01 2017-01", "1", "1", "1", "1", "1", "1", "1", "1", "2017-01 2017-01", "1", "1", "1", "1", "1", "1", "1", "1", "2017-01 2017-01", "1", "1", "1", "1", "1", "1", "1", "1", "2017-01 2017-01", "1", "1", "1", "1", "1", "1", "1", "1", "2017-01 2017-01", "52", "52", "52", "52", "52", "52", "52", "52", "2017-52 2017-52", "52", "52", "52", "52", "52", "52", "52", "52", "2017-52 2017-52", "52", "52", "52", "52", "52", "52", "52", "52", "2017-52 2017-52", "53", "52", "53", "52", "53", "52", "1", "52", "2017-53 2017-52"]
+        ],
+        "SELECT WEEK('2018-01-01', 0), WEEK('2018-01-01', 1), WEEK('2018-01-01', 2), WEEK('2018-01-01', 3), WEEK('2018-01-01', 4), WEEK('2018-01-01', 5), WEEK('2018-01-01', 6), WEEK('2018-01-01', 7), DATE_FORMAT('2018-01-01', '%X-%V %x-%v'), WEEK('2018-01-02', 0), WEEK('2018-01-02', 1), WEEK('2018-01-02', 2), WEEK('2018-01-02', 3), WEEK('2018-01-02', 4), WEEK('2018-01-02', 5), WEEK('2018-01-02', 6), WEEK('2018-01-02', 7), DATE_FORMAT('2018-01-02', '%X-%V %x-%v'), WEEK('2018-01-03', 0), WEEK('2018-01-03', 1), WEEK('2018-01-03', 2), WEEK('2018-01-03', 3), WEEK('2018-01-03', 4), WEEK('2018-01-03', 5), WEEK('2018-01-03', 6), WEEK('2018-01-03', 7), DATE_FORMAT('2018-01-03', '%X-%V %x-%v'), WEEK('2018-01-04', 0), WEEK('2018-01-04', 1), WEEK('2018-01-04', 2), WEEK('2018-01-04', 3), WEEK('2018-01-04', 4), WEEK('2018-01-04', 5), WEEK('2018-01-04', 6), WEEK('2018-01-04', 7), DATE_FORMAT('2018-01-04', '%X-%V %x-%v'), WEEK('2018-01-05', 0), WEEK('2018-01-05', 1), WEEK('2018-01-05', 2), WEEK('2018-01-05', 3), WEEK('2018-01-05', 4), WEEK('2018-01-05', 5), WEEK('2018-01-05', 6), WEEK('2018-01-05', 7), DATE_FORMAT('2018-01-05', '%X-%V %x-%v'), WEEK('2018-01-07', 0), WEEK('2018-01-07', 1), WEEK('2018-01-07', 2), WEEK('2018-01-07', 3), WEEK('2018-01-07', 4), WEEK('2018-01-07', 5), WEEK('2018-01-07', 6), WEEK('2018-01-07', 7), DATE_FORMAT('2018-01-07', '%X-%V %x-%v'), WEEK('2018-12-28', 0), WEEK('2018-12-28', 1), WEEK('2018-12-28', 2), WEEK('2018-12-28', 3), WEEK('2018-12-28', 4), WEEK('2018-12-28', 5), WEEK('2018-12-28', 6), WEEK('2018-12-28', 7), DATE_FORMAT('2018-12-28', '%X-%V %x-%v'), WEEK('2018-12-29', 0), WEEK('2018-12-29', 1), WEEK('2018-12-29', 2), WEEK('2018-12-29', 3), WEEK('2018-12-29', 4), WEEK('2018-12-29', 5), WEEK('2018-12-29', 6), WEEK('2018-12-29', 7), DATE_FORMAT('2018-12-29', '%X-%V %x-%v'), WEEK('2018-12-30', 0), WEEK('2018-12-30', 1), WEEK('2018-12-30', 2), WEEK('2018-12-30', 3), WEEK('2018-12-30', 4), WEEK('2018-12-30', 5), WEEK('2018-12-30', 6), WEEK('2018-12-30', 7), DATE_FORMAT('2018-12-30', '%X-%V %x-%v'), WEEK('2018-12-31', 0), WEEK('2018-12-31', 1), WEEK('2018-12-31', 2), WEEK('2018-12-31', 3), WEEK('2018-12-31', 4), WEEK('2018-12-31', 5), WEEK('2018-12-31', 6), WEEK('2018-12-31', 7), DATE_FORMAT('2018-12-31', '%X-%V %x-%v')": [
+            ["0", "1", "53", "1", "1", "1", "1", "1", "2017-53 2018-01", "0", "1", "53", "1", "1", "1", "1", "1", "2017-53 2018-01", "0", "1", "53", "1", "1", "1", "1", "1", "2017-53 2018-01", "0", "1", "53", "1", "1", "1", "1", "1", "2017-53 2018-01", "0", "1", "53", "1", "1", "1", "1", "1", "2017-53 2018-01", "1", "1", "1", "1", "2", "1", "2", "1", "2018-01 2018-01", "51", "52", "51", "52", "52", "52", "52", "52", "2018-51 2018-52", "51", "52", "51", "52", "52", "52", "52", "52", "2018-51 2018-52", "52", "52", "52", "52", "53", "52", "1", "52", "2018-52 2018-52", "52", "53", "52", "1", "53", "53", "1", "53", "2018-52 2019-01"]
+        ],
+        "SELECT WEEK('2019-01-01', 0), WEEK('2019-01-01', 1), WEEK('2019-01-01', 2), WEEK('2019-01-01', 3), WEEK('2019-01-01', 4), WEEK('2019-01-01', 5), WEEK('2019-01-01', 6), WEEK('2019-01-01', 7), DATE_FORMAT('2019-01-01', '%X-%V %x-%v'), WEEK('2019-01-02', 0), WEEK('2019-01-02', 1), WEEK('2019-01-02', 2), WEEK('2019-01-02', 3), WEEK('2019-01-02', 4), WEEK('2019-01-02', 5), WEEK('2019-01-02', 6), WEEK('2019-01-02', 7), DATE_FORMAT('2019-01-02', '%X-%V %x-%v'), WEEK('2019-01-03', 0), WEEK('2019-01-03', 1), WEEK('2019-01-03', 2), WEEK('2019-01-03', 3), WEEK('2019-01-03', 4), WEEK('2019-01-03', 5), WEEK('2019-01-03', 6), WEEK('2019-01-03', 7), DATE_FORMAT('2019-01-03', '%X-%V %x-%v'), WEEK('2019-01-04', 0), WEEK('2019-01-04', 1), WEEK('2019-01-04', 2), WEEK('2019-01-04', 3), WEEK('2019-01-04', 4), WEEK('2019-01-04', 5), WEEK('2019-01-04', 6), WEEK('2019-01-04', 7), DATE_FORMAT('2019-01-04', '%X-%V %x-%v'), WEEK('2019-01-05', 0), WEEK('2019-01-05', 1), WEEK('2019-01-05', 2), WEEK('2019-01-05', 3), WEEK('2019-01-05', 4), WEEK('2019-01-05', 5), WEEK('2019-01-05', 6), WEEK('2019-01-05', 7), DATE_FORMAT('2019-01-05', '%X-%V %x-%v'), WEEK('2019-01-07', 0), WEEK('2019-01-07', 1), WEEK('2019-01-07', 2), WEEK('2019-01-07', 3), WEEK('2019-01-07', 4), WEEK('2019-01-07', 5), WEEK('2019-01-07', 6), WEEK('2019-01-07', 7), DATE_FORMAT('2019-01-07', '%X-%V %x-%v'), WEEK('2019-12-28', 0), WEEK('2019-12-28', 1), WEEK('2019-12-28', 2), WEEK('2019-12-28', 3), WEEK('2019-12-28', 4), WEEK('2019-12-28', 5), WEEK('2019-12-28', 6), WEEK('2019-12-28', 7), DATE_FORMAT('2019-12-28', '%X-%V %x-%v'), WEEK('2019-12-29', 0), WEEK('2019-12-29', 1), WEEK('2019-12-29', 2), WEEK('2019-12-29', 3), WEEK('2019-12-29', 4), WEEK('2019-12-29', 5), WEEK('2019-12-29', 6), WEEK('2019-12-29', 7), DATE_FORMAT('2019-12-29', '%X-%V %x-%v'), WEEK('2019-12-30', 0), WEEK('2019-12-30', 1), WEEK('2019-12-30', 2), WEEK('2019-12-30', 3), WEEK('2019-12-30', 4), WEEK('2019-12-30', 5), WEEK('2019-12-30', 6), WEEK('2019-12-30', 7), DATE_FORMAT('2019-12-30', '%X-%V %x-%v'), WEEK('2019-12-31', 0), WEEK('2019-12-31', 1), WEEK('2019-12-31', 2), WEEK('2019-12-31', 3), WEEK('2019-12-31', 4), WEEK('2019-12-31', 5), WEEK('2019-12-31', 6), WEEK('2019-12-31', 7), DATE_FORMAT('2019-12-31', '%X-%V %x-%v')": [
+            ["0", "1", "52", "1", "1", "0", "1", "53", "2018-52 2019-01", "0", "1", "52", "1", "1", "0", "1", "53", "2018-52 2019-01", "0", "1", "52", "1", "1", "0", "1", "53", "2018-52 2019-01", "0", "1", "52", "1", "1", "0", "1", "53", "2018-52 2019-01", "0", "1", "52", "1", "1", "0", "1", "53", "2018-52 2019-01", "1", "2", "1", "2", "2", "1", "2", "1", "2019-01 2019-02", "51", "52", "51", "52", "52", "51", "52", "51", "2019-51 2019-52", "52", "52", "52", "52", "53", "51", "1", "51", "2019-52 2019-52", "52", "53", "52", "1", "53", "52", "1", "52", "2019-52 2020-01", "52", "53", "52", "1", "53", "52", "1", "52", "2019-52 2020-01"]
+        ],
+        "SELECT WEEK('2020-01-01', 0), WEEK('2020-01-01', 1), WEEK('2020-01-01', 2), WEEK('2020-01-01', 3), WEEK('2020-01-01', 4), WEEK('2020-01-01', 5), WEEK('2020-01-01', 6), WEEK('2020-01-01', 7), DATE_FORMAT('2020-01-01', '%X-%V %x-%v'), WEEK('2020-01-02', 0), WEEK('2020-01-02', 1), WEEK('2020-01-02', 2), WEEK('2020-01-02', 3), WEEK('2020-01-02', 4), WEEK('2020-01-02', 5), WEEK('2020-01-02', 6), WEEK('2020-01-02', 7), DATE_FORMAT('2020-01-02', '%X-%V %x-%v'), WEEK('2020-01-03', 0), WEEK('2020-01-03', 1), WEEK('2020-01-03', 2), WEEK('2020-01-03', 3), WEEK('2020-01-03', 4), WEEK('2020-01-03', 5), WEEK('2020-01-03', 6), WEEK('2020-01-03', 7), DATE_FORMAT('2020-01-03', '%X-%V %x-%v'), WEEK('2020-01-04', 0), WEEK('2020-01-04', 1), WEEK('2020-01-04', 2), WEEK('2020-01-04', 3), WEEK('2020-01-04', 4), WEEK('2020-01-04', 5), WEEK('2020-01-04', 6), WEEK('2020-01-04', 7), DATE_FORMAT('2020-01-04', '%X-%V %x-%v'), WEEK('2020-01-05', 0), WEEK('2020-01-05', 1), WEEK('2020-01-05', 2), WEEK('2020-01-05', 3), WEEK('2020-01-05', 4), WEEK('2020-01-05', 5), WEEK('2020-01-05', 6), WEEK('2020-01-05', 7), DATE_FORMAT('2020-01-05', '%X-%V %x-%v'), WEEK('2020-01-07', 0), WEEK('2020-01-07', 1), WEEK('2020-01-07', 2), WEEK('2020-01-07', 3), WEEK('2020-01-07', 4), WEEK('2020-01-07', 5), WEEK('2020-01-07', 6), WEEK('2020-01-07', 7), DATE_FORMAT('2020-01-07', '%X-%V %x-%v'), WEEK('2020-12-28', 0), WEEK('2020-12-28', 1), WEEK('2020-12-28', 2), WEEK('2020-12-28', 3), WEEK('2020-12-28', 4), WEEK('2020-12-28', 5), WEEK('2020-12-28', 6), WEEK('2020-12-28', 7), DATE_FORMAT('2020-12-28', '%X-%V %x-%v'), WEEK('2020-12-29', 0), WEEK('2020-12-29', 1), WEEK('2020-12-29', 2), WEEK('2020-12-29', 3), WEEK('2020-12-29', 4), WEEK('2020-12-29', 5), WEEK('2020-12-29', 6), WEEK('2020-12-29', 7), DATE_FORMAT('2020-12-29', '%X-%V %x-%v'), WEEK('2020-12-30', 0), WEEK('2020-12-30', 1), WEEK('2020-12-30', 2), WEEK('2020-12-30', 3), WEEK('2020-12-30', 4), WEEK('2020-12-30', 5), WEEK('2020-12-30', 6), WEEK('2020-12-30', 7), DATE_FORMAT('2020-12-30', '%X-%V %x-%v'), WEEK('2020-12-31', 0), WEEK('2020-12-31', 1), WEEK('2020-12-31', 2), WEEK('2020-12-31', 3), WEEK('2020-12-31', 4), WEEK('2020-12-31', 5), WEEK('2020-12-31', 6), WEEK('2020-12-31', 7), DATE_FORMAT('2020-12-31', '%X-%V %x-%v')": [
+            ["0", "1", "52", "1", "1", "0", "1", "52", "2019-52 2020-01", "0", "1", "52", "1", "1", "0", "1", "52", "2019-52 2020-01", "0", "1", "52", "1", "1", "0", "1", "52", "2019-52 2020-01", "0", "1", "52", "1", "1", "0", "1", "52", "2019-52 2020-01", "1", "1", "1", "1", "2", "0", "2", "52", "2020-01 2020-01", "1", "2", "1", "2", "2", "1", "2", "1", "2020-01 2020-02", "52", "53", "52", "53", "53", "52", "53", "52", "2020-52 2020-53", "52", "53", "52", "53", "53", "52", "53", "52", "2020-52 2020-53", "52", "53", "52", "53", "53", "52", "53", "52", "2020-52 2020-53", "52", "53", "52", "53", "53", "52", "53", "52", "2020-52 2020-53"]
+        ],
+        "SELECT WEEK('2021-01-01', 0), WEEK('2021-01-01', 1), WEEK('2021-01-01', 2), WEEK('2021-01-01', 3), WEEK('2021-01-01', 4), WEEK('2021-01-01', 5), WEEK('2021-01-01', 6), WEEK('2021-01-01', 7), DATE_FORMAT('2021-01-01', '%X-%V %x-%v'), WEEK('2021-01-02', 0), WEEK('2021-01-02', 1), WEEK('2021-01-02', 2), WEEK('2021-01-02', 3), WEEK('2021-01-02', 4), WEEK('2021-01-02', 5), WEEK('2021-01-02', 6), WEEK('2021-01-02', 7), DATE_FORMAT('2021-01-02', '%X-%V %x-%v'), WEEK('2021-01-03', 0), WEEK('2021-01-03', 1), WEEK('2021-01-03', 2), WEEK('2021-01-03', 3), WEEK('2021-01-03', 4), WEEK('2021-01-03', 5), WEEK('2021-01-03', 6), WEEK('2021-01-03', 7), DATE_FORMAT('2021-01-03', '%X-%V %x-%v'), WEEK('2021-01-04', 0), WEEK('2021-01-04', 1), WEEK('2021-01-04', 2), WEEK('2021-01-04', 3), WEEK('2021-01-04', 4), WEEK('2021-01-04', 5), WEEK('2021-01-04', 6), WEEK('2021-01-04', 7), DATE_FORMAT('2021-01-04', '%X-%V %x-%v'), WEEK('2021-01-05', 0), WEEK('2021-01-05', 1), WEEK('2021-01-05', 2), WEEK('2021-01-05', 3), WEEK('2021-01-05', 4), WEEK('2021-01-05', 5), WEEK('2021-01-05', 6), WEEK('2021-01-05', 7), DATE_FORMAT('2021-01-05', '%X-%V %x-%v'), WEEK('2021-01-07', 0), WEEK('2021-01-07', 1), WEEK('2021-01-07', 2), WEEK('2021-01-07', 3), WEEK('2021-01-07', 4), WEEK('2021-01-07', 5), WEEK('2021-01-07', 6), WEEK('2021-01-07', 7), DATE_FORMAT('2021-01-07', '%X-%V %x-%v'), WEEK('2021-12-28', 0), WEEK('2021-12-28', 1), WEEK('2021-12-28', 2), WEEK('2021-12-28', 3), WEEK('2021-12-28', 4), WEEK('2021-12-28', 5), WEEK('2021-12-28', 6), WEEK('2021-12-28', 7), DATE_FORMAT('2021-12-28', '%X-%V %x-%v'), WEEK('2021-12-29', 0), WEEK('2021-12-29', 1), WEEK('2021-12-29', 2), WEEK('2021-12-29', 3), WEEK('2021-12-29', 4), WEEK('2021-12-29', 5), WEEK('2021-12-29', 6), WEEK('2021-12-29', 7), DATE_FORMAT('2021-12-29', '%X-%V %x-%v'), WEEK('2021-12-30', 0), WEEK('2021-12-30', 1), WEEK('2021-12-30', 2), WEEK('2021-12-30', 3), WEEK('2021-12-30', 4), WEEK('2021-12-30', 5), WEEK('2021-12-30', 6), WEEK('2021-12-30', 7), DATE_FORMAT('2021-12-30', '%X-%V %x-%v'), WEEK('2021-12-31', 0), WEEK('2021-12-31', 1), WEEK('2021-12-31', 2), WEEK('2021-12-31', 3), WEEK('2021-12-31', 4), WEEK('2021-12-31', 5), WEEK('2021-12-31', 6), WEEK('2021-12-31', 7), DATE_FORMAT('2021-12-31', '%X-%V %x-%v')": [
+            ["0", "0", "52", "53", "0", "0", "53", "52", "2020-52 2020-53", "0", "0", "52", "53", "0", "0", "53", "52", "2020-52 2020-53", "1", "0", "1", "53", "1", "0", "1", "52", "2021-01 2020-53", "1", "1", "1", "1", "1", "1", "1", "1", "2021-01 2021-01", "1", "1", "1", "1", "1", "1", "1", "1", "2021-01 2021-01", "1", "1", "1", "1", "1", "1", "1", "1", "2021-01 2021-01", "52", "52", "52", "52", "52", "52", "52", "52", "2021-52 2021-52", "52", "52", "52", "52", "52", "52", "52", "52", "2021-52 2021-52", "52", "52", "52", "52", "52", "52", "52", "52", "2021-52 2021-52", "52", "52", "52", "52", "52", "52", "52", "52", "2021-52 2021-52"]
+        ],
+        "SELECT WEEK('2022-01-01', 0), WEEK('2022-01-01', 1), WEEK('2022-01-01', 2), WEEK('2022-01-01', 3), WEEK('2022-01-01', 4), WEEK('2022-01-01', 5), WEEK('2022-01-01', 6), WEEK('2022-01-01', 7), DATE_FORMAT('2022-01-01', '%X-%V %x-%v'), WEEK('2022-01-02', 0), WEEK('2022-01-02', 1), WEEK('2022-01-02', 2), WEEK('2022-01-02', 3), WEEK('2022-01-02', 4), WEEK('2022-01-02', 5), WEEK('2022-01-02', 6), WEEK('2022-01-02', 7), DATE_FORMAT('2022-01-02', '%X-%V %x-%v'), WEEK('2022-01-03', 0), WEEK('2022-01-03', 1), WEEK('2022-01-03', 2), WEEK('2022-01-03', 3), WEEK('2022-01-03', 4), WEEK('2022-01-03', 5), WEEK('2022-01-03', 6), WEEK('2022-01-03', 7), DATE_FORMAT('2022-01-03', '%X-%V %x-%v'), WEEK('2022-01-04', 0), WEEK('2022-01-04', 1), WEEK('2022-01-04', 2), WEEK('2022-01-04', 3), WEEK('2022-01-04', 4), WEEK('2022-01-04', 5), WEEK('2022-01-04', 6), WEEK('2022-01-04', 7), DATE_FORMAT('2022-01-04', '%X-%V %x-%v'), WEEK('2022-01-05', 0), WEEK('2022-01-05', 1), WEEK('2022-01-05', 2), WEEK('2022-01-05', 3), WEEK('2022-01-05', 4), WEEK('2022-01-05', 5), WEEK('2022-01-05', 6), WEEK('2022-01-05', 7), DATE_FORMAT('2022-01-05', '%X-%V %x-%v'), WEEK('2022-01-07', 0), WEEK('2022-01-07', 1), WEEK('2022-01-07', 2), WEEK('2022-01-07', 3), WEEK('2022-01-07', 4), WEEK('2022-01-07', 5), WEEK('2022-01-07', 6), WEEK('2022-01-07', 7), DATE_FORMAT('2022-01-07', '%X-%V %x-%v'), WEEK('2022-12-28', 0), WEEK('2022-12-28', 1), WEEK('2022-12-28', 2), WEEK('2022-12-28', 3), WEEK('2022-12-28', 4), WEEK('2022-12-28', 5), WEEK('2022-12-28', 6), WEEK('2022-12-28', 7), DATE_FORMAT('2022-12-28', '%X-%V %x-%v'), WEEK('2022-12-29', 0), WEEK('2022-12-29', 1), WEEK('2022-12-29', 2), WEEK('2022-12-29', 3), WEEK('2022-12-29', 4), WEEK('2022-12-29', 5), WEEK('2022-12-29', 6), WEEK('2022-12-29', 7), DATE_FORMAT('2022-12-29', '%X-%V %x-%v'), WEEK('2022-12-30', 0), WEEK('2022-12-30', 1), WEEK('2022-12-30', 2), WEEK('2022-12-30', 3), WEEK('2022-12-30', 4), WEEK('2022-12-30', 5), WEEK('2022-12-30', 6), WEEK('2022-12-30', 7), DATE_FORMAT('2022-12-30', '%X-%V %x-%v'), WEEK('2022-12-31', 0), WEEK('2022-12-31', 1), WEEK('2022-12-31', 2), WEEK('2022-12-31', 3), WEEK('2022-12-31', 4), WEEK('2022-12-31', 5), WEEK('2022-12-31', 6), WEEK('2022-12-31', 7), DATE_FORMAT('2022-12-31', '%X-%V %x-%v')": [
+            ["0", "0", "52", "52", "0", "0", "52", "52", "2021-52 2021-52", "1", "0", "1", "52", "1", "0", "1", "52", "2022-01 2021-52", "1", "1", "1", "1", "1", "1", "1", "1", "2022-01 2022-01", "1", "1", "1", "1", "1", "1", "1", "1", "2022-01 2022-01", "1", "1", "1", "1", "1", "1", "1", "1", "2022-01 2022-01", "1", "1", "1", "1", "1", "1", "1", "1", "2022-01 2022-01", "52", "52", "52", "52", "52", "52", "52", "52", "2022-52 2022-52", "52", "52", "52", "52", "52", "52", "52", "52", "2022-52 2022-52", "52", "52", "52", "52", "52", "52", "52", "52", "2022-52 2022-52", "52", "52", "52", "52", "52", "52", "52", "52", "2022-52 2022-52"]
+        ],
+        "SELECT WEEK('2023-01-01', 0), WEEK('2023-01-01', 1), WEEK('2023-01-01', 2), WEEK('2023-01-01', 3), WEEK('2023-01-01', 4), WEEK('2023-01-01', 5), WEEK('2023-01-01', 6), WEEK('2023-01-01', 7), DATE_FORMAT('2023-01-01', '%X-%V %x-%v'), WEEK('2023-01-02', 0), WEEK('2023-01-02', 1), WEEK('2023-01-02', 2), WEEK('2023-01-02', 3), WEEK('2023-01-02', 4), WEEK('2023-01-02', 5), WEEK('2023-01-02', 6), WEEK('2023-01-02', 7), DATE_FORMAT('2023-01-02', '%X-%V %x-%v'), WEEK('2023-01-03', 0), WEEK('2023-01-03', 1), WEEK('2023-01-03', 2), WEEK('2023-01-03', 3), WEEK('2023-01-03', 4), WEEK('2023-01-03', 5), WEEK('2023-01-03', 6), WEEK('2023-01-03', 7), DATE_FORMAT('2023-01-03', '%X-%V %x-%v'), WEEK('2023-01-04', 0), WEEK('2023-01-04', 1), WEEK('2023-01-04', 2), WEEK('2023-01-04', 3), WEEK('2023-01-04', 4), WEEK('2023-01-04', 5), WEEK('2023-01-04', 6), WEEK('2023-01-04', 7), DATE_FORMAT('2023-01-04', '%X-%V %x-%v'), WEEK('2023-01-05', 0), WEEK('2023-01-05', 1), WEEK('2023-01-05', 2), WEEK('2023-01-05', 3), WEEK('2023-01-05', 4), WEEK('2023-01-05', 5), WEEK('2023-01-05', 6), WEEK('2023-01-05', 7), DATE_FORMAT('2023-01-05', '%X-%V %x-%v'), WEEK('2023-01-07', 0), WEEK('2023-01-07', 1), WEEK('2023-01-07', 2), WEEK('2023-01-07', 3), WEEK('2023-01-07', 4), WEEK('2023-01-07', 5), WEEK('2023-01-07', 6), WEEK('2023-01-07', 7), DATE_FORMAT('2023-01-07', '%X-%V %x-%v'), WEEK('2023-12-28', 0), WEEK('2023-12-28', 1), WEEK('2023-12-28', 2), WEEK('2023-12-28', 3), WEEK('2023-12-28', 4), WEEK('2023-12-28', 5), WEEK('2023-12-28', 6), WEEK('2023-12-28', 7), DATE_FORMAT('2023-12-28', '%X-%V %x-%v'), WEEK('2023-12-29', 0), WEEK('2023-12-29', 1), WEEK('2023-12-29', 2), WEEK('2023-12-29', 3), WEEK('2023-12-29', 4), WEEK('2023-12-29', 5), WEEK('2023-12-29', 6), WEEK('2023-12-29', 7), DATE_FORMAT('2023-12-29', '%X-%V %x-%v'), WEEK('2023-12-30', 0), WEEK('2023-12-30', 1), WEEK('2023-12-30', 2), WEEK('2023-12-30', 3), WEEK('2023-12-30', 4), WEEK('2023-12-30', 5), WEEK('2023-12-30', 6), WEEK('2023-12-30', 7), DATE_FORMAT('2023-12-30', '%X-%V %x-%v'), WEEK('2023-12-31', 0), WEEK('2023-12-31', 1), WEEK('2023-12-31', 2), WEEK('2023-12-31', 3), WEEK('2023-12-31', 4), WEEK('2023-12-31', 5), WEEK('2023-12-31', 6), WEEK('2023-12-31', 7), DATE_FORMAT('2023-12-31', '%X-%V %x-%v')": [
+            ["1", "0", "1", "52", "1", "0", "1", "52", "2023-01 2022-52", "1", "1", "1", "1", "1", "1", "1", "1", "2023-01 2023-01", "1", "1", "1", "1", "1", "1", "1", "1", "2023-01 2023-01", "1", "1", "1", "1", "1", "1", "1", "1", "2023-01 2023-01", "1", "1", "1", "1", "1", "1", "1", "1", "2023-01 2023-01", "1", "1", "1", "1", "1", "1", "1", "1", "2023-01 2023-01", "52", "52", "52", "52", "52", "52", "52", "52", "2023-52 2023-52", "52", "52", "52", "52", "52", "52", "52", "52", "2023-52 2023-52", "52", "52", "52", "52", "52", "52", "52", "52", "2023-52 2023-52", "53", "52", "53", "52", "53", "52", "1", "52", "2023-53 2023-52"]
+        ],
+        "SELECT WEEK('2024-01-01', 0), WEEK('2024-01-01', 1), WEEK('2024-01-01', 2), WEEK('2024-01-01', 3), WEEK('2024-01-01', 4), WEEK('2024-01-01', 5), WEEK('2024-01-01', 6), WEEK('2024-01-01', 7), DATE_FORMAT('2024-01-01', '%X-%V %x-%v'), WEEK('2024-01-02', 0), WEEK('2024-01-02', 1), WEEK('2024-01-02', 2), WEEK('2024-01-02', 3), WEEK('2024-01-02', 4), WEEK('2024-01-02', 5), WEEK('2024-01-02', 6), WEEK('2024-01-02', 7), DATE_FORMAT('2024-01-02', '%X-%V %x-%v'), WEEK('2024-01-03', 0), WEEK('2024-01-03', 1), WEEK('2024-01-03', 2), WEEK('2024-01-03', 3), WEEK('2024-01-03', 4), WEEK('2024-01-03', 5), WEEK('2024-01-03', 6), WEEK('2024-01-03', 7), DATE_FORMAT('2024-01-03', '%X-%V %x-%v'), WEEK('2024-01-04', 0), WEEK('2024-01-04', 1), WEEK('2024-01-04', 2), WEEK('2024-01-04', 3), WEEK('2024-01-04', 4), WEEK('2024-01-04', 5), WEEK('2024-01-04', 6), WEEK('2024-01-04', 7), DATE_FORMAT('2024-01-04', '%X-%V %x-%v'), WEEK('2024-01-05', 0), WEEK('2024-01-05', 1), WEEK('2024-01-05', 2), WEEK('2024-01-05', 3), WEEK('2024-01-05', 4), WEEK('2024-01-05', 5), WEEK('2024-01-05', 6), WEEK('2024-01-05', 7), DATE_FORMAT('2024-01-05', '%X-%V %x-%v'), WEEK('2024-01-07', 0), WEEK('2024-01-07', 1), WEEK('2024-01-07', 2), WEEK('2024-01-07', 3), WEEK('2024-01-07', 4), WEEK('2024-01-07', 5), WEEK('2024-01-07', 6), WEEK('2024-01-07', 7), DATE_FORMAT('2024-01-07', '%X-%V %x-%v'), WEEK('2024-12-28', 0), WEEK('2024-12-28', 1), WEEK('2024-12-28', 2), WEEK('2024-12-28', 3), WEEK('2024-12-28', 4), WEEK('2024-12-28', 5), WEEK('2024-12-28', 6), WEEK('2024-12-28', 7), DATE_FORMAT('2024-12-28', '%X-%V %x-%v'), WEEK('2024-12-29', 0), WEEK('2024-12-29', 1), WEEK('2024-12-29', 2), WEEK('2024-12-29', 3), WEEK('2024-12-29', 4), WEEK('2024-12-29', 5), WEEK('2024-12-29', 6), WEEK('2024-12-29', 7), DATE_FORMAT('2024-12-29', '%X-%V %x-%v'), WEEK('2024-12-30', 0), WEEK('2024-12-30', 1), WEEK('2024-12-30', 2), WEEK('2024-12-30', 3), WEEK('2024-12-30', 4), WEEK('2024-12-30', 5), WEEK('2024-12-30', 6), WEEK('2024-12-30', 7), DATE_FORMAT('2024-12-30', '%X-%V %x-%v'), WEEK('2024-12-31', 0), WEEK('2024-12-31', 1), WEEK('2024-12-31', 2), WEEK('2024-12-31', 3), WEEK('2024-12-31', 4), WEEK('2024-12-31', 5), WEEK('2024-12-31', 6), WEEK('2024-12-31', 7), DATE_FORMAT('2024-12-31', '%X-%V %x-%v')": [
+            ["0", "1", "53", "1", "1", "1", "1", "1", "2023-53 2024-01", "0", "1", "53", "1", "1", "1", "1", "1", "2023-53 2024-01", "0", "1", "53", "1", "1", "1", "1", "1", "2023-53 2024-01", "0", "1", "53", "1", "1", "1", "1", "1", "2023-53 2024-01", "0", "1", "53", "1", "1", "1", "1", "1", "2023-53 2024-01", "1", "1", "1", "1", "2", "1", "2", "1", "2024-01 2024-01", "51", "52", "51", "52", "52", "52", "52", "52", "2024-51 2024-52", "52", "52", "52", "52", "53", "52", "1", "52", "2024-52 2024-52", "52", "53", "52", "1", "53", "53", "1", "53", "2024-52 2025-01", "52", "53", "52", "1", "53", "53", "1", "53", "2024-52 2025-01"]
+        ],
+        "SELECT WEEK('2025-01-01', 0), WEEK('2025-01-01', 1), WEEK('2025-01-01', 2), WEEK('2025-01-01', 3), WEEK('2025-01-01', 4), WEEK('2025-01-01', 5), WEEK('2025-01-01', 6), WEEK('2025-01-01', 7), DATE_FORMAT('2025-01-01', '%X-%V %x-%v'), WEEK('2025-01-02', 0), WEEK('2025-01-02', 1), WEEK('2025-01-02', 2), WEEK('2025-01-02', 3), WEEK('2025-01-02', 4), WEEK('2025-01-02', 5), WEEK('2025-01-02', 6), WEEK('2025-01-02', 7), DATE_FORMAT('2025-01-02', '%X-%V %x-%v'), WEEK('2025-01-03', 0), WEEK('2025-01-03', 1), WEEK('2025-01-03', 2), WEEK('2025-01-03', 3), WEEK('2025-01-03', 4), WEEK('2025-01-03', 5), WEEK('2025-01-03', 6), WEEK('2025-01-03', 7), DATE_FORMAT('2025-01-03', '%X-%V %x-%v'), WEEK('2025-01-04', 0), WEEK('2025-01-04', 1), WEEK('2025-01-04', 2), WEEK('2025-01-04', 3), WEEK('2025-01-04', 4), WEEK('2025-01-04', 5), WEEK('2025-01-04', 6), WEEK('2025-01-04', 7), DATE_FORMAT('2025-01-04', '%X-%V %x-%v'), WEEK('2025-01-05', 0), WEEK('2025-01-05', 1), WEEK('2025-01-05', 2), WEEK('2025-01-05', 3), WEEK('2025-01-05', 4), WEEK('2025-01-05', 5), WEEK('2025-01-05', 6), WEEK('2025-01-05', 7), DATE_FORMAT('2025-01-05', '%X-%V %x-%v'), WEEK('2025-01-07', 0), WEEK('2025-01-07', 1), WEEK('2025-01-07', 2), WEEK('2025-01-07', 3), WEEK('2025-01-07', 4), WEEK('2025-01-07', 5), WEEK('2025-01-07', 6), WEEK('2025-01-07', 7), DATE_FORMAT('2025-01-07', '%X-%V %x-%v'), WEEK('2025-12-28', 0), WEEK('2025-12-28', 1), WEEK('2025-12-28', 2), WEEK('2025-12-28', 3), WEEK('2025-12-28', 4), WEEK('2025-12-28', 5), WEEK('2025-12-28', 6), WEEK('2025-12-28', 7), DATE_FORMAT('2025-12-28', '%X-%V %x-%v'), WEEK('2025-12-29', 0), WEEK('2025-12-29', 1), WEEK('2025-12-29', 2), WEEK('2025-12-29', 3), WEEK('2025-12-29', 4), WEEK('2025-12-29', 5), WEEK('2025-12-29', 6), WEEK('2025-12-29', 7), DATE_FORMAT('2025-12-29', '%X-%V %x-%v'), WEEK('2025-12-30', 0), WEEK('2025-12-30', 1), WEEK('2025-12-30', 2), WEEK('2025-12-30', 3), WEEK('2025-12-30', 4), WEEK('2025-12-30', 5), WEEK('2025-12-30', 6), WEEK('2025-12-30', 7), DATE_FORMAT('2025-12-30', '%X-%V %x-%v'), WEEK('2025-12-31', 0), WEEK('2025-12-31', 1), WEEK('2025-12-31', 2), WEEK('2025-12-31', 3), WEEK('2025-12-31', 4), WEEK('2025-12-31', 5), WEEK('2025-12-31', 6), WEEK('2025-12-31', 7), DATE_FORMAT('2025-12-31', '%X-%V %x-%v')": [
+            ["0", "1", "52", "1", "1", "0", "1", "53", "2024-52 2025-01", "0", "1", "52", "1", "1", "0", "1", "53", "2024-52 2025-01", "0", "1", "52", "1", "1", "0", "1", "53", "2024-52 2025-01", "0", "1", "52", "1", "1", "0", "1", "53", "2024-52 2025-01", "1", "1", "1", "1", "2", "0", "2", "53", "2025-01 2025-01", "1", "2", "1", "2", "2", "1", "2", "1", "2025-01 2025-02", "52", "52", "52", "52", "53", "51", "53", "51", "2025-52 2025-52", "52", "53", "52", "1", "53", "52", "53", "52", "2025-52 2026-01", "52", "53", "52", "1", "53", "52", "53", "52", "2025-52 2026-01", "52", "53", "52", "1", "53", "52", "53", "52", "2025-52 2026-01"]
+        ],
+        "SELECT WEEK('2026-01-01', 0), WEEK('2026-01-01', 1), WEEK('2026-01-01', 2), WEEK('2026-01-01', 3), WEEK('2026-01-01', 4), WEEK('2026-01-01', 5), WEEK('2026-01-01', 6), WEEK('2026-01-01', 7), DATE_FORMAT('2026-01-01', '%X-%V %x-%v'), WEEK('2026-01-02', 0), WEEK('2026-01-02', 1), WEEK('2026-01-02', 2), WEEK('2026-01-02', 3), WEEK('2026-01-02', 4), WEEK('2026-01-02', 5), WEEK('2026-01-02', 6), WEEK('2026-01-02', 7), DATE_FORMAT('2026-01-02', '%X-%V %x-%v'), WEEK('2026-01-03', 0), WEEK('2026-01-03', 1), WEEK('2026-01-03', 2), WEEK('2026-01-03', 3), WEEK('2026-01-03', 4), WEEK('2026-01-03', 5), WEEK('2026-01-03', 6), WEEK('2026-01-03', 7), DATE_FORMAT('2026-01-03', '%X-%V %x-%v'), WEEK('2026-01-04', 0), WEEK('2026-01-04', 1), WEEK('2026-01-04', 2), WEEK('2026-01-04', 3), WEEK('2026-01-04', 4), WEEK('2026-01-04', 5), WEEK('2026-01-04', 6), WEEK('2026-01-04', 7), DATE_FORMAT('2026-01-04', '%X-%V %x-%v'), WEEK('2026-01-05', 0), WEEK('2026-01-05', 1), WEEK('2026-01-05', 2), WEEK('2026-01-05', 3), WEEK('2026-01-05', 4), WEEK('2026-01-05', 5), WEEK('2026-01-05', 6), WEEK('2026-01-05', 7), DATE_FORMAT('2026-01-05', '%X-%V %x-%v'), WEEK('2026-01-07', 0), WEEK('2026-01-07', 1), WEEK('2026-01-07', 2), WEEK('2026-01-07', 3), WEEK('2026-01-07', 4), WEEK('2026-01-07', 5), WEEK('2026-01-07', 6), WEEK('2026-01-07', 7), DATE_FORMAT('2026-01-07', '%X-%V %x-%v'), WEEK('2026-12-28', 0), WEEK('2026-12-28', 1), WEEK('2026-12-28', 2), WEEK('2026-12-28', 3), WEEK('2026-12-28', 4), WEEK('2026-12-28', 5), WEEK('2026-12-28', 6), WEEK('2026-12-28', 7), DATE_FORMAT('2026-12-28', '%X-%V %x-%v'), WEEK('2026-12-29', 0), WEEK('2026-12-29', 1), WEEK('2026-12-29', 2), WEEK('2026-12-29', 3), WEEK('2026-12-29', 4), WEEK('2026-12-29', 5), WEEK('2026-12-29', 6), WEEK('2026-12-29', 7), DATE_FORMAT('2026-12-29', '%X-%V %x-%v'), WEEK('2026-12-30', 0), WEEK('2026-12-30', 1), WEEK('2026-12-30', 2), WEEK('2026-12-30', 3), WEEK('2026-12-30', 4), WEEK('2026-12-30', 5), WEEK('2026-12-30', 6), WEEK('2026-12-30', 7), DATE_FORMAT('2026-12-30', '%X-%V %x-%v'), WEEK('2026-12-31', 0), WEEK('2026-12-31', 1), WEEK('2026-12-31', 2), WEEK('2026-12-31', 3), WEEK('2026-12-31', 4), WEEK('2026-12-31', 5), WEEK('2026-12-31', 6), WEEK('2026-12-31', 7), DATE_FORMAT('2026-12-31', '%X-%V %x-%v')": [
+            ["0", "1", "52", "1", "0", "0", "53", "52", "2025-52 2026-01", "0", "1", "52", "1", "0", "0", "53", "52", "2025-52 2026-01", "0", "1", "52", "1", "0", "0", "53", "52", "2025-52 2026-01", "1", "1", "1", "1", "1", "0", "1", "52", "2026-01 2026-01", "1", "2", "1", "2", "1", "1", "1", "1", "2026-01 2026-02", "1", "2", "1", "2", "1", "1", "1", "1", "2026-01 2026-02", "52", "53", "52", "53", "52", "52", "52", "52", "2026-52 2026-53", "52", "53", "52", "53", "52", "52", "52", "52", "2026-52 2026-53", "52", "53", "52", "53", "52", "52", "52", "52", "2026-52 2026-53", "52", "53", "52", "53", "52", "52", "52", "52", "2026-52 2026-53"]
+        ],
+        "SELECT WEEK('2027-01-01', 0), WEEK('2027-01-01', 1), WEEK('2027-01-01', 2), WEEK('2027-01-01', 3), WEEK('2027-01-01', 4), WEEK('2027-01-01', 5), WEEK('2027-01-01', 6), WEEK('2027-01-01', 7), DATE_FORMAT('2027-01-01', '%X-%V %x-%v'), WEEK('2027-01-02', 0), WEEK('2027-01-02', 1), WEEK('2027-01-02', 2), WEEK('2027-01-02', 3), WEEK('2027-01-02', 4), WEEK('2027-01-02', 5), WEEK('2027-01-02', 6), WEEK('2027-01-02', 7), DATE_FORMAT('2027-01-02', '%X-%V %x-%v'), WEEK('2027-01-03', 0), WEEK('2027-01-03', 1), WEEK('2027-01-03', 2), WEEK('2027-01-03', 3), WEEK('2027-01-03', 4), WEEK('2027-01-03', 5), WEEK('2027-01-03', 6), WEEK('2027-01-03', 7), DATE_FORMAT('2027-01-03', '%X-%V %x-%v'), WEEK('2027-01-04', 0), WEEK('2027-01-04', 1), WEEK('2027-01-04', 2), WEEK('2027-01-04', 3), WEEK('2027-01-04', 4), WEEK('2027-01-04', 5), WEEK('2027-01-04', 6), WEEK('2027-01-04', 7), DATE_FORMAT('2027-01-04', '%X-%V %x-%v'), WEEK('2027-01-05', 0), WEEK('2027-01-05', 1), WEEK('2027-01-05', 2), WEEK('2027-01-05', 3), WEEK('2027-01-05', 4), WEEK('2027-01-05', 5), WEEK('2027-01-05', 6), WEEK('2027-01-05', 7), DATE_FORMAT('2027-01-05', '%X-%V %x-%v'), WEEK('2027-01-07', 0), WEEK('2027-01-07', 1), WEEK('2027-01-07', 2), WEEK('2027-01-07', 3), WEEK('2027-01-07', 4), WEEK('2027-01-07', 5), WEEK('2027-01-07', 6), WEEK('2027-01-07', 7), DATE_FORMAT('2027-01-07', '%X-%V %x-%v'), WEEK('2027-12-28', 0), WEEK('2027-12-28', 1), WEEK('2027-12-28', 2), WEEK('2027-12-28', 3), WEEK('2027-12-28', 4), WEEK('2027-12-28', 5), WEEK('2027-12-28', 6), WEEK('2027-12-28', 7), DATE_FORMAT('2027-12-28', '%X-%V %x-%v'), WEEK('2027-12-29', 0), WEEK('2027-12-29', 1), WEEK('2027-12-29', 2), WEEK('2027-12-29', 3), WEEK('2027-12-29', 4), WEEK('2027-12-29', 5), WEEK('2027-12-29', 6), WEEK('2027-12-29', 7), DATE_FORMAT('2027-12-29', '%X-%V %x-%v'), WEEK('2027-12-30', 0), WEEK('2027-12-30', 1), WEEK('2027-12-30', 2), WEEK('2027-12-30', 3), WEEK('2027-12-30', 4), WEEK('2027-12-30', 5), WEEK('2027-12-30', 6), WEEK('2027-12-30', 7), DATE_FORMAT('2027-12-30', '%X-%V %x-%v'), WEEK('2027-12-31', 0), WEEK('2027-12-31', 1), WEEK('2027-12-31', 2), WEEK('2027-12-31', 3), WEEK('2027-12-31', 4), WEEK('2027-12-31', 5), WEEK('2027-12-31', 6), WEEK('2027-12-31', 7), DATE_FORMAT('2027-12-31', '%X-%V %x-%v')": [
+            ["0", "0", "52", "53", "0", "0", "52", "52", "2026-52 2026-53", "0", "0", "52", "53", "0", "0", "52", "52", "2026-52 2026-53", "1", "0", "1", "53", "1", "0", "1", "52", "2027-01 2026-53", "1", "1", "1", "1", "1", "1", "1", "1", "2027-01 2027-01", "1", "1", "1", "1", "1", "1", "1", "1", "2027-01 2027-01", "1", "1", "1", "1", "1", "1", "1", "1", "2027-01 2027-01", "52", "52", "52", "52", "52", "52", "52", "52", "2027-52 2027-52", "52", "52", "52", "52", "52", "52", "52", "52", "2027-52 2027-52", "52", "52", "52", "52", "52", "52", "52", "52", "2027-52 2027-52", "52", "52", "52", "52", "52", "52", "52", "52", "2027-52 2027-52"]
+        ],
+        "SELECT WEEK('2028-01-01', 0), WEEK('2028-01-01', 1), WEEK('2028-01-01', 2), WEEK('2028-01-01', 3), WEEK('2028-01-01', 4), WEEK('2028-01-01', 5), WEEK('2028-01-01', 6), WEEK('2028-01-01', 7), DATE_FORMAT('2028-01-01', '%X-%V %x-%v'), WEEK('2028-01-02', 0), WEEK('2028-01-02', 1), WEEK('2028-01-02', 2), WEEK('2028-01-02', 3), WEEK('2028-01-02', 4), WEEK('2028-01-02', 5), WEEK('2028-01-02', 6), WEEK('2028-01-02', 7), DATE_FORMAT('2028-01-02', '%X-%V %x-%v'), WEEK('2028-01-03', 0), WEEK('2028-01-03', 1), WEEK('2028-01-03', 2), WEEK('2028-01-03', 3), WEEK('2028-01-03', 4), WEEK('2028-01-03', 5), WEEK('2028-01-03', 6), WEEK('2028-01-03', 7), DATE_FORMAT('2028-01-03', '%X-%V %x-%v'), WEEK('2028-01-04', 0), WEEK('2028-01-04', 1), WEEK('2028-01-04', 2), WEEK('2028-01-04', 3), WEEK('2028-01-04', 4), WEEK('2028-01-04', 5), WEEK('2028-01-04', 6), WEEK('2028-01-04', 7), DATE_FORMAT('2028-01-04', '%X-%V %x-%v'), WEEK('2028-01-05', 0), WEEK('2028-01-05', 1), WEEK('2028-01-05', 2), WEEK('2028-01-05', 3), WEEK('2028-01-05', 4), WEEK('2028-01-05', 5), WEEK('2028-01-05', 6), WEEK('2028-01-05', 7), DATE_FORMAT('2028-01-05', '%X-%V %x-%v'), WEEK('2028-01-07', 0), WEEK('2028-01-07', 1), WEEK('2028-01-07', 2), WEEK('2028-01-07', 3), WEEK('2028-01-07', 4), WEEK('2028-01-07', 5), WEEK('2028-01-07', 6), WEEK('2028-01-07', 7), DATE_FORMAT('2028-01-07', '%X-%V %x-%v'), WEEK('2028-12-28', 0), WEEK('2028-12-28', 1), WEEK('2028-12-28', 2), WEEK('2028-12-28', 3), WEEK('2028-12-28', 4), WEEK('2028-12-28', 5), WEEK('2028-12-28', 6), WEEK('2028-12-28', 7), DATE_FORMAT('2028-12-28', '%X-%V %x-%v'), WEEK('2028-12-29', 0), WEEK('2028-12-29', 1), WEEK('2028-12-29', 2), WEEK('2028-12-29', 3), WEEK('2028-12-29', 4), WEEK('2028-12-29', 5), WEEK('2028-12-29', 6), WEEK('2028-12-29', 7), DATE_FORMAT('2028-12-29', '%X-%V %x-%v'), WEEK('2028-12-30', 0), WEEK('2028-12-30', 1), WEEK('2028-12-30', 2), WEEK('2028-12-30', 3), WEEK('2028-12-30', 4), WEEK('2028-12-30', 5), WEEK('2028-12-30', 6), WEEK('2028-12-30', 7), DATE_FORMAT('2028-12-30', '%X-%V %x-%v'), WEEK('2028-12-31', 0), WEEK('2028-12-31', 1), WEEK('2028-12-31', 2), WEEK('2028-12-31', 3), WEEK('2028-12-31', 4), WEEK('2028-12-31', 5), WEEK('2028-12-31', 6), WEEK('2028-12-31', 7), DATE_FORMAT('2028-12-31', '%X-%V %x-%v')": [
+            ["0", "0", "52", "52", "0", "0", "52", "52", "2027-52 2027-52", "1", "0", "1", "52", "1", "0", "1", "52", "2028-01 2027-52", "1", "1", "1", "1", "1", "1", "1", "1", "2028-01 2028-01", "1", "1", "1", "1", "1", "1", "1", "1", "2028-01 2028-01", "1", "1", "1", "1", "1", "1", "1", "1", "2028-01 2028-01", "1", "1", "1", "1", "1", "1", "1", "1", "2028-01 2028-01", "52", "52", "52", "52", "52", "52", "52", "52", "2028-52 2028-52", "52", "52", "52", "52", "52", "52", "52", "52", "2028-52 2028-52", "52", "52", "52", "52", "52", "52", "52", "52", "2028-52 2028-52", "53", "52", "53", "52", "53", "52", "1", "52", "2028-53 2028-52"]
+        ],
+        "SELECT TIMESTAMPDIFF(SECOND, '2024-01-31 10:20:30', '2024-02-29 10:20:29'), TIMESTAMPDIFF(MINUTE, '2024-01-31 10:20:30', '2024-02-29 10:20:29'), TIMESTAMPDIFF(HOUR, '2024-01-31 10:20:30', '2024-02-29 10:20:29'), TIMESTAMPDIFF(DAY, '2024-01-31 10:20:30', '2024-02-29 10:20:29'), TIMESTAMPDIFF(WEEK, '2024-01-31 10:20:30', '2024-02-29 10:20:29'), TIMESTAMPDIFF(MONTH, '2024-01-31 10:20:30', '2024-02-29 10:20:29'), TIMESTAMPDIFF(QUARTER, '2024-01-31 10:20:30', '2024-02-29 10:20:29'), TIMESTAMPDIFF(YEAR, '2024-01-31 10:20:30', '2024-02-29 10:20:29')": [
+            ["2505599", "41759", "695", "28", "4", "0", "0", "0"]
+        ],
+        "SELECT TIMESTAMPDIFF(SECOND, '2023-03-05 08:59:58', '2025-03-05 08:59:58'), TIMESTAMPDIFF(MINUTE, '2023-03-05 08:59:58', '2025-03-05 08:59:58'), TIMESTAMPDIFF(HOUR, '2023-03-05 08:59:58', '2025-03-05 08:59:58'), TIMESTAMPDIFF(DAY, '2023-03-05 08:59:58', '2025-03-05 08:59:58'), TIMESTAMPDIFF(WEEK, '2023-03-05 08:59:58', '2025-03-05 08:59:58'), TIMESTAMPDIFF(MONTH, '2023-03-05 08:59:58', '2025-03-05 08:59:58'), TIMESTAMPDIFF(QUARTER, '2023-03-05 08:59:58', '2025-03-05 08:59:58'), TIMESTAMPDIFF(YEAR, '2023-03-05 08:59:58', '2025-03-05 08:59:58')": [
+            ["63158400", "1052640", "17544", "731", "104", "24", "8", "2"]
+        ],
+        "SELECT TIMESTAMPDIFF(SECOND, '2024-12-31 23:59:59', '2024-01-01 00:00:00'), TIMESTAMPDIFF(MINUTE, '2024-12-31 23:59:59', '2024-01-01 00:00:00'), TIMESTAMPDIFF(HOUR, '2024-12-31 23:59:59', '2024-01-01 00:00:00'), TIMESTAMPDIFF(DAY, '2024-12-31 23:59:59', '2024-01-01 00:00:00'), TIMESTAMPDIFF(WEEK, '2024-12-31 23:59:59', '2024-01-01 00:00:00'), TIMESTAMPDIFF(MONTH, '2024-12-31 23:59:59', '2024-01-01 00:00:00'), TIMESTAMPDIFF(QUARTER, '2024-12-31 23:59:59', '2024-01-01 00:00:00'), TIMESTAMPDIFF(YEAR, '2024-12-31 23:59:59', '2024-01-01 00:00:00')": [
+            ["-31622399", "-527039", "-8783", "-365", "-52", "-11", "-3", "0"]
+        ],
+        "SELECT TIMESTAMPDIFF(SECOND, '2020-02-29', '2024-02-28 23:59:59'), TIMESTAMPDIFF(MINUTE, '2020-02-29', '2024-02-28 23:59:59'), TIMESTAMPDIFF(HOUR, '2020-02-29', '2024-02-28 23:59:59'), TIMESTAMPDIFF(DAY, '2020-02-29', '2024-02-28 23:59:59'), TIMESTAMPDIFF(WEEK, '2020-02-29', '2024-02-28 23:59:59'), TIMESTAMPDIFF(MONTH, '2020-02-29', '2024-02-28 23:59:59'), TIMESTAMPDIFF(QUARTER, '2020-02-29', '2024-02-28 23:59:59'), TIMESTAMPDIFF(YEAR, '2020-02-29', '2024-02-28 23:59:59')": [
+            ["126230399", "2103839", "35063", "1460", "208", "47", "15", "3"]
+        ],
+        "SELECT TIMESTAMPDIFF(SECOND, '2024-05-05 05:06:07', '2024-05-05 05:06:07'), TIMESTAMPDIFF(MINUTE, '2024-05-05 05:06:07', '2024-05-05 05:06:07'), TIMESTAMPDIFF(HOUR, '2024-05-05 05:06:07', '2024-05-05 05:06:07'), TIMESTAMPDIFF(DAY, '2024-05-05 05:06:07', '2024-05-05 05:06:07'), TIMESTAMPDIFF(WEEK, '2024-05-05 05:06:07', '2024-05-05 05:06:07'), TIMESTAMPDIFF(MONTH, '2024-05-05 05:06:07', '2024-05-05 05:06:07'), TIMESTAMPDIFF(QUARTER, '2024-05-05 05:06:07', '2024-05-05 05:06:07'), TIMESTAMPDIFF(YEAR, '2024-05-05 05:06:07', '2024-05-05 05:06:07')": [
+            ["0", "0", "0", "0", "0", "0", "0", "0"]
+        ],
+        "SELECT STR_TO_DATE('2024-01-05 23:59:59', '%Y-%m-%d %H:%i:%s'), STR_TO_DATE('2024-01-31 9', '%Y-%m-%d %k'), STR_TO_DATE('5.1.2024 07:08 PM', '%d.%c.%Y %h:%i %p'), STR_TO_DATE('11:12:13 AM 2024-01-05', '%r %Y-%m-%d')": [
+            ["2024-01-05 23:59:59", "2024-01-31 09:00:00", "2024-01-05 19:08:00", "2024-01-05 11:12:13"]
+        ],
+        "SELECT STR_TO_DATE('Friday, 5 January 2024', '%W, %e %M %Y'), STR_TO_DATE('Fri 5 jun 24', '%a %e %b %y'), STR_TO_DATE('  2024 - 01 - 05', '%Y - %m - %d'), STR_TO_DATE('2024-01-05 and more', '%Y-%m-%d'), STR_TO_DATE('20240105', '%Y%m%d')": [
+            ["2024-01-05", "2024-06-05", "2024-01-05", "2024-01-05", "2024-01-05"]
+        ],
+        "SELECT STR_TO_DATE('2024-03-05', '%Y-%M-%d'), STR_TO_DATE('2024+01+05', '%Y+%m+%d'), STR_TO_DATE('x2024-01-05', '%Y-%m-%d'), STR_TO_DATE('2024-01-05 24:00:00', '%Y-%m-%d %T'), STR_TO_DATE('2024-01-05 13:00 PM', '%Y-%m-%d %h:%i %p')": [
+            [null, "2024-01-05", null, null, null]
+        ],
+        "SELECT STR_TO_DATE('12:05', '%h:%i'), STR_TO_DATE('10:05 PM', '%H:%i %p'), STR_TO_DATE('00:05 AM', '%h:%i %p'), STR_TO_DATE('12:05 PM', '%l:%i %p'), STR_TO_DATE('07:05', '%I:%i'), STR_TO_DATE('PM 01', '%p %h')": [
+            ["00:05:00", null, null, "12:05:00", "07:05:00", null]
+        ],
+        "(SELECT id FROM t) EXCEPT (SELECT t_id FROM u) ORDER BY id": [
+            ["3"],
+            ["4"]
+        ],
+        "(SELECT id FROM t)INTERSECT(SELECT t_id FROM u) ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "(SELECT id FROM t WHERE id = 1)UNION ALL(SELECT id FROM t WHERE id = 1)": [
+            ["1"],
+            ["1"]
+        ],
+        "SELECT u.id FROM u STRAIGHT_JOIN t ON t.id = u.t_id WHERE t.x > 6 ORDER BY u.id": [
+            ["2"],
+            ["3"]
+        ],
+        "WITH RECURSIVE r (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < '5') SELECT n FROM r WHERE n > '3'": [
+            ["4"],
+            ["5"]
+        ],
+        "SELECT n + 1 AS c FROM t GROUP BY n ORDER BY c > '8' DESC, c": [
+            ["10"],
+            ["6"],
+            ["8"],
+            [null]
+        ],
+        "SELECT COUNT(*) FROM t GROUP BY n + 1 > '7' ORDER BY 1": [
+            ["1"],
+            ["1"],
+            ["2"]
+        ],
+        "SELECT (n = 5 OR n = 7) = '1', (n IS NULL) = '0', (NOT n) = '0', (x LIKE '5%') = '1', (n && 0) = '0', (n||0) = '1' FROM t ORDER BY id": [
+            ["1", "1", "1", "1", "1", "1"],
+            ["1", "1", "1", "0", "1", "1"],
+            ["0", "1", "1", "0", "1", "1"],
+            [null, "0", null, null, "1", null]
+        ],
+        "SELECT -n > '-6', - 5 < '-4', + n = '5', BINARY x > 5 FROM t ORDER BY id": [
+            ["1", "1", "1", "0"],
+            ["0", "1", "0", "1"],
+            ["0", "1", "0", "1"],
+            [null, "1", null, null]
+        ],
+        "SELECT id FROM t WHERE'8'<n+1 OR n+1 BETWEEN'5'AND'6' ORDER BY id": [
+            ["1"],
+            ["3"]
+        ],
+        "SELECT id FROM t WHERE n + 1 BETWEEN x AND 100 OR x BETWEEN 6 AND CONCAT(x, 0) ORDER BY id": [
+            ["1"],
+            ["2"],
+            ["3"]
+        ],
+        "SELECT id FROM t WHERE '5' BETWEEN n AND 10 OR '20' BETWEEN 6 AND x ORDER BY id": [
+            ["1"],
+            ["2"],
+            ["3"]
+        ],
+        "SELECT id FROM t WHERE SUBSTRING(x, 1) BETWEEN '4' AND '30' ORDER BY id": [],
+        "SELECT id FROM t WHERE SUBSTRING(x, 1) IN (5 , '20' ) OR '7' IN (n, 0) ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT LEFT (x, 1) > 1, RIGHT(x, 1) = '0', 10 + n * 2 / 4, t.n / 2, 5.5 / 2 FROM t ORDER BY id": [
+            ["1", "0", "12.5000", "2.5000", "2.75000"],
+            ["1", "1", "13.5000", "3.5000", "2.75000"],
+            ["0", "1", "14.5000", "4.5000", "2.75000"],
+            [null, null, null, null, "2.75000"]
+        ],
+        "SELECT id FROM u WHERE title = '2024-1-5'": [],
+        "SELECT id FROM u WHERE created > '2024-01-05 10:20:29' ORDER BY id": [
+            ["1"],
+            ["2"]
+        ],
+        "SELECT id FROM u WHERE day = '2024-1-5'": [
+            ["1"]
+        ],
+        "SELECT TRIM(LEADING 'ab' FROM 'ababcab'), TRIM(trailing 'ab' FROM 'ababcab'), TRIM(BOTH 'ab' FROM 'ababcab'), TRIM('ab' FROM 'ababcab')": [
+            ["cab", "ababc", "c", "c"]
+        ],
+        "SELECT TRIM(LEADING FROM '  a '), TRIM(TRAILING FROM '  a '), TRIM(BOTH FROM '  a '), TRIM('' FROM ' a '), TRIM('  a ')": [
+            ["a ", "  a", "a", " a ", "a"]
+        ],
+        "SELECT TRIM(LEADING NULL FROM 'a'), TRIM('a' FROM NULL), TRIM(BOTH 'aa' FROM 'aaa'), TRIM(BOTH 'aa' FROM 'aaaaa'), TRIM(12 FROM 1231)": [
+            [null, null, "a", "a", "31"]
+        ],
+        "SELECT TRIM(LEADING 'ñ' FROM 'ññaÑ'), TRIM('a' FROM 'aaa'), TRIM(TRAILING 'x' FROM 'X')": [
+            ["aÑ", "", "X"]
+        ],
+        "SELECT id, TRIM(LEADING LEFT(s, 1) FROM s), TRIM(BOTH '0' FROM TRIM(x)) FROM t WHERE TRIM(LEADING '1' FROM x) <> x ORDER BY id": [
+            ["3", "de", "1"]
+        ],
+        "SELECT SOUNDEX('Quadratically'), SOUNDEX('Hello'), SOUNDEX(''), SOUNDEX('a'), SOUNDEX('Ábaco'), SOUNDEX(' 12Robert'), SOUNDEX('Tymczak')": [
+            ["Q36324", "H400", "", "A000", "Á120", "R163", "T520"]
+        ],
+        "SELECT SOUNDEX('bb'), SOUNDEX('ñandú'), SOUNDEX(12), SOUNDEX(NULL), SOUNDEX('sch-warz'), SOUNDEX('zAcKmanngh')": [
+            ["B000", "ñ530", "", null, "S620", "Z520"]
+        ],
+        "SELECT FORMAT(1234.5, 2), FORMAT(-1234567.891, 1), FORMAT('12', 0), FORMAT(0.5, 0), FORMAT(1, -1), FORMAT(NULL, 1), FORMAT('x', 2)": [
+            ["1,234.50", "-1,234,567.9", "12", "1", "1", null, "0.00"]
+        ],
+        "SELECT JSON_UNQUOTE('\"b\"'), JSON_UNQUOTE('b'), JSON_UNQUOTE('\"a\\\\u00f1\\\\n\\\\\"\"'), JSON_UNQUOTE('[1,\"a\"]'), JSON_UNQUOTE(NULL), JSON_UNQUOTE('\"'), JSON_UNQUOTE(12)": [
+            ["b", "b", "añ\n\"", "[1,\"a\"]", null, "\"", "12"]
+        ]
+    },
+    "writes": {
+        "INSERT INTO t (id, s, lt) VALUES (10, '2024-1-5', '2024-01-01T10:00:00Z')": [
+            ["2024-1-5", "2024-01-01T10:00:00Z"]
+        ],
+        "UPDATE t SET s = '2024-13-45 10:00:00', lt = '2024-2-3 1:2:3' WHERE id = 10": [
+            ["2024-13-45 10:00:00", "2024-2-3 1:2:3"]
+        ],
+        "INSERT INTO u (id, title, day, created) VALUES (10, '2024-1-5', '2024-1-5', '2024-1-5 1:2:3')": [
+            ["2024-1-5", "2024-01-05", "2024-01-05 01:02:03"]
+        ],
+        "UPDATE u SET title = '2024-01-01T10:00:00Z', day = '2024-3-4' WHERE id = 10": [
+            ["2024-01-01T10:00:00Z", "2024-03-04"]
+        ],
+        "INSERT INTO t (id, n) VALUES (20, '1.7'), (21, 2.5), (22, '-1.5')": [
+            ["2"],
+            ["3"],
+            ["-2"]
+        ],
+        "UPDATE t SET n = n * 1.3 WHERE id = 20": [
+            ["3"]
+        ],
+        "UPDATE t SET n = 7 / 2 WHERE id = 20": [
+            ["4"]
+        ],
+        "INSERT INTO t (id, n) SELECT 23, AVG(n) FROM t WHERE id IN (1, 2, 21)": [
+            ["5"]
+        ],
+        "UPDATE t SET d = '0.333333333' WHERE id = 20": [
+            ["0.33333"]
+        ],
+        "UPDATE t SET d = 1 / 3, r = '0.333333333' WHERE id = 20": [
+            ["0.33333", "0.333333333"]
+        ],
+        "INSERT INTO t (id, d) VALUES (24, '2.000005'), (25, 2.0000049), (26, NULL)": [
+            ["2.00001"],
+            ["2.00000"],
+            [null]
+        ],
+        "INSERT INTO t (id, d) SELECT 27, SUM(d) / 7 FROM t WHERE id < 4": [
+            ["0.92857"]
+        ],
+        "INSERT INTO u VALUES (11, 1, 'whole', NULL, NULL, '1.005', '2.5')": [
+            ["1.01", "3"]
+        ],
+        "INSERT INTO u (id, score) VALUES (11, 0) ON DUPLICATE KEY UPDATE score = score + 0.125, hits = VALUES(id)": [
+            ["1.14", "11"]
+        ],
+        "DELETE FROM u WHERE hits + 0 = '11'": [
+            ["0"]
+        ],
+        "UPDATE t LEFT JOIN u ON u.t_id = t.id SET t.x = 'none' WHERE u.id IS NULL": [
+            ["1", "5"],
+            ["2", "20"],
+            ["3", "none"],
+            ["4", "none"],
+            ["10", "none"],
+            ["20", "none"],
+            ["21", "none"],
+            ["22", "none"],
+            ["23", "none"],
+            ["24", "none"],
+            ["25", "none"],
+            ["26", "none"],
+            ["27", "none"]
+        ],
+        "UPDATE t AS a INNER JOIN u ON u.t_id = a.id LEFT OUTER JOIN u AS w ON w.t_id = u.t_id AND w.id > u.id SET a.x = CONCAT(u.title, IFNULL(w.id, '-')), g = 'joined' WHERE a.id < 5": [
+            ["1", "x-", "joined"],
+            ["2", "123", "joined"],
+            ["3", "none", "b"],
+            ["4", "none", null],
+            ["10", "none", null],
+            ["20", "none", null],
+            ["21", "none", null],
+            ["22", "none", null],
+            ["23", "none", null],
+            ["24", "none", null],
+            ["25", "none", null],
+            ["26", "none", null],
+            ["27", "none", null]
+        ],
+        "UPDATE u LEFT JOIN (SELECT id, MAX(n) AS top FROM t GROUP BY id) AS m ON m.id = u.t_id SET hits = m.top": [
+            ["1", "5"],
+            ["2", "7"],
+            ["3", "7"],
+            ["10", null]
+        ],
+        "UPDATE t JOIN u USING (id) SET t.x = 'same id' WHERE hits IS NULL OR hits >= 0": [
+            ["1", "same id"],
+            ["2", "same id"],
+            ["3", "same id"],
+            ["4", "none"],
+            ["10", "same id"],
+            ["20", "none"],
+            ["21", "none"],
+            ["22", "none"],
+            ["23", "none"],
+            ["24", "none"],
+            ["25", "none"],
+            ["26", "none"],
+            ["27", "none"]
+        ],
+        "UPDATE t LEFT JOIN u ON u.t_id = t.id SET s = 'all'": [
+            ["1", "all"],
+            ["2", "all"],
+            ["3", "all"],
+            ["4", "all"],
+            ["10", "all"],
+            ["20", "all"],
+            ["21", "all"],
+            ["22", "all"],
+            ["23", "all"],
+            ["24", "all"],
+            ["25", "all"],
+            ["26", "all"],
+            ["27", "all"]
+        ],
+        "CREATE TABLE copy_a (id INT, PRIMARY KEY (id)) AS SELECT MIN(id) AS id FROM t GROUP BY g": [
+            ["1"],
+            ["3"],
+            ["4"]
+        ],
+        "DELETE t FROM t LEFT JOIN copy_a ON copy_a.id = t.id WHERE copy_a.id IS NULL AND t.id > 20": [
+            ["1"],
+            ["2"],
+            ["3"],
+            ["4"],
+            ["10"],
+            ["20"]
+        ],
+        "CREATE TEMPORARY TABLE copy_b SELECT id, s, d, n * 2 AS twice FROM t WHERE id < '3'": [
+            ["1", "all", "1.50000", "10"],
+            ["2", "all", "2.00000", "14"]
+        ],
+        "CREATE TABLE copy_c LIKE u": [
+            ["0"]
+        ],
+        "INSERT INTO copy_c (id, title, score) SELECT id, title, '1.005' FROM u": [
+            ["1", "x", "1.01"],
+            ["2", "12", "1.01"],
+            ["3", "5", "1.01"],
+            ["10", "2024-01-01T10:00:00Z", "1.01"]
+        ],
+        "RENAME TABLE copy_a TO copy_d, copy_c TO copy_a": [
+            ["1", "x"],
+            ["2", "12"],
+            ["3", "5"],
+            ["10", "2024-01-01T10:00:00Z"]
+        ],
+        "ALTER TABLE copy_b RENAME TO copy_e": [
+            ["1", "all", "1.50000", "10"],
+            ["2", "all", "2.00000", "14"]
+        ],
+        "DELETE `a` FROM `copy_a` AS `a` LEFT JOIN `copy_e` AS `e` ON `e`.`id` = `a`.`id` WHERE `e`.`id` IS NULL": [
+            ["1"],
+            ["2"]
+        ],
+        "DELETE FROM a USING copy_a a JOIN copy_e AS e ON e.id = a.id WHERE e.twice > 2": []
+    }
+}

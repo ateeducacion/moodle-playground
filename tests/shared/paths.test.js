@@ -47,7 +47,9 @@ describe("resolveRemoteUrl", () => {
         profile: "runtime",
         opcache: "1",
         cron: "1",
+        db: "mysql",
       });
+      assert.strictEqual(url.searchParams.get("db"), "mysql");
 
       assert.strictEqual(url.pathname, "/moodle-playground/remote.html");
       assert.strictEqual(url.searchParams.get("scope"), "main");
@@ -70,6 +72,25 @@ describe("resolveRemoteUrl", () => {
       assert.strictEqual(url.searchParams.get("profile"), "runtime");
       assert.strictEqual(url.searchParams.get("opcache"), "1");
       assert.strictEqual(url.searchParams.get("cron"), "1");
+    } finally {
+      globalThis.window = originalWindow;
+    }
+  });
+
+  it("leaves out every optional flag that was not given", () => {
+    const originalWindow = globalThis.window;
+    globalThis.window = {
+      location: { href: "https://example.com/moodle-playground/index.html" },
+    };
+
+    try {
+      const url = resolveRemoteUrl("main", "php83-moodle45", "/");
+
+      assert.deepStrictEqual([...url.searchParams.keys()].sort(), [
+        "path",
+        "runtime",
+        "scope",
+      ]);
     } finally {
       globalThis.window = originalWindow;
     }

@@ -393,6 +393,7 @@ export function parseQueryParams(urlOrSearchParams) {
     profile: params.get("profile") || null,
     opcache: params.get("opcache") || null,
     cron: params.get("cron") || null,
+    db: params.get("db") || null,
   };
 }
 

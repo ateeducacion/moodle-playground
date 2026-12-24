@@ -631,6 +631,7 @@ async function bootstrapRemote() {
   const profile = url.searchParams.get("profile") || null;
   const opcache = url.searchParams.get("opcache") || null;
   const cron = url.searchParams.get("cron") || null;
+  const db = url.searchParams.get("db") || null;
   activePath = requestedPath;
   const config = await loadPlaygroundConfig();
   let blueprint = loadBlueprint(scopeId);
@@ -735,6 +736,9 @@ async function bootstrapRemote() {
     if (opcache) {
       workerUrl.searchParams.set("opcache", opcache);
     }
+    if (db) {
+      workerUrl.searchParams.set("db", db);
+    }
     traceRuntimeSelection(
       scopeId,
       debug,
@@ -789,6 +793,7 @@ async function bootstrapRemote() {
       profile,
       opcache,
       cron,
+      db,
       forceCleanBoot: cleanBoot,
     },
   });

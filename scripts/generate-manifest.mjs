@@ -121,6 +121,24 @@ if (args.snapshot) {
     manifest.snapshot.jsrev = revision;
   }
 
+  // The same site in the schema of the MySQL dialect, gzip-compressed
+  // (ADR-0056). sha256 and size describe the file as shipped.
+  if (args.snapshotMysql) {
+    const mysqlPath = resolve(args.snapshotMysql);
+    const mysqlStats = statSync(mysqlPath);
+
+    manifest.snapshot.mysql = {
+      path: relative(resolve(manifestPath, ".."), mysqlPath).replaceAll(
+        "\\",
+        "/",
+      ),
+      fileName: basename(mysqlPath),
+      size: mysqlStats.size,
+      sha256: sha256For(mysqlPath),
+      compression: "gzip",
+    };
+  }
+
   if (args.snapshotLocalcache) {
     const seedPath = resolve(args.snapshotLocalcache);
     const seedStats = statSync(seedPath);

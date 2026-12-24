@@ -535,3 +535,44 @@ if (args.includes("list")) {
     assert.match(result.stderr, /CLOUDFLARE_ACCOUNT_ID is required/);
   });
 });
+
+describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
+  // A "curl" that answers like the real one, without the network.
+  function patch(curl) {
+    const dir = tempDir();
+    const source = join(dir, "moodle");
+    const bin = join(dir, "bin");
+    mkdirSync(join(source, "lib", "dml"), { recursive: true });
+    mkdirSync(bin);
+    writeFileSync(join(bin, "curl"), `#!/bin/sh\n${curl}\n`);
+    chmodSync(join(bin, "curl"), 0o755);
+    const result = spawnSync("sh", [script("patch-moodle-source.sh"), source], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${bin}${delimiter}${process.env.PATH}`,
+        MYSQL_SHIM_CACHE_DIR: join(dir, "cache"),
+      },
+    });
+    return { result, dml: (name) => existsSync(join(source, "lib/dml", name)) };
+  }
+
+  it("leaves that mode out when the translator cannot be downloaded", () => {
+    const { result, dml } = patch("exit 22");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /WARNING: building without the MySQL mode/);
+    assert.equal(dml("mysqli_sqlite_moodle_database.php"), false);
+    assert.equal(dml("mysql_shim"), false);
+    // The regular driver is not affected.
+    assert.equal(dml("sqlite3_pdo_moodle_database.php"), true);
+  });
+
+  it("stops when the download is not the pinned one", () => {
+    // The file to write comes after --output.
+    const { result } = patch(
+      'while [ "$1" != "--output" ]; do shift; done; echo other > "$2"',
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /does not match its pinned checksum/);
+  });
+});

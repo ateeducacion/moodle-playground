@@ -38,6 +38,28 @@ describe("createMoodleConfigPhp", () => {
     assert.ok(config.includes("$CFG->dbtype = 'sqlite3'"));
   });
 
+  it("selects the patched SQLite driver by default", () => {
+    for (const dbDialect of [undefined, "sqlite", "other"]) {
+      const config = createMoodleConfigPhp({ ...baseParams, dbDialect });
+      assert.ok(config.includes("$CFG->dbtype = 'sqlite3';\n"));
+      assert.ok(config.includes("$CFG->dblibrary = 'pdo';\n"));
+      assert.ok(!config.includes("mysqli"));
+    }
+  });
+
+  it("selects Moodle's MySQL driver on SQLite for the MySQL dialect", () => {
+    const config = createMoodleConfigPhp({ ...baseParams, dbDialect: "mysql" });
+    assert.ok(config.includes("$CFG->dbtype = 'mysqli';\n"));
+    assert.ok(config.includes("$CFG->dblibrary = 'sqlite';\n"));
+    assert.ok(!config.includes("sqlite3"));
+    // The data still lives in the file the runtime chose.
+    assert.ok(
+      config.includes(
+        "'file' => '/persist/moodledata/moodle_main_php83.sq3.php'",
+      ),
+    );
+  });
+
   it("sets correct wwwroot", () => {
     const config = createMoodleConfigPhp(baseParams);
     assert.ok(config.includes("https://example.com/playground"));

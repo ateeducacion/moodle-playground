@@ -301,6 +301,47 @@ cause this. `build_installed_themes_task` is removed from the queue instead of r
 because it blocks PHP for close to a minute. See
 [ADR-0054](architecture/adr/ADR-0054-browser-cron-one-task-per-queue-slot.md).
 
+## 9. The MySQL dialect mode (`?db=mysql`) is experimental
+
+Status:
+
+- expected limitation
+
+Impact:
+
+- low — the mode is opt-in; the default SQLite driver is not affected
+
+Moodle uses its own MySQL driver and SQL generator, but the engine underneath is
+still SQLite ([ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)), so
+some behaviour differs from a MySQL server:
+
+- there is one connection: named locks are always granted and nothing blocks
+- text comparison is case-insensitive for ASCII only and never accent-insensitive
+- a `DATE` column is never equal to a `DATETIME` column, and a `_bin` column compared
+  with an ordinary one follows the one on the left
+- `VARCHAR` lengths are not enforced, and numbers follow SQLite
+- a string is compared as a number only when all of it is one (`'abc'` is not 0),
+  and two columns of different types follow SQLite's rules
+- decimals are shown without their final zeros
+- `GROUP BY … WITH ROLLUP`, generated columns, spatial functions and the less common
+  functions fail with an error
+- there are no views, triggers or routines, and affected rows count the rows that
+  matched, not the ones that changed
+- `MATCH … AGAINST` is a word and prefix match with no relevance weighting
+
+Changing between `?db=mysql` and the default starts a clean site. A bundle built
+with `MYSQL_SNAPSHOT=0` has no snapshot for this mode, so its first boot runs the
+full installer in the browser. If the translator could not be downloaded during the
+build, the build prints a warning and leaves the mode out; opening that bundle with
+`?db=mysql` then stops with a message that says so. The default mode is not affected.
+
+Where to continue:
+
+- `php/mysql-shim/`
+- `patches/shared/lib/dml/mysqli_sqlite_moodle_database.php`
+- `src/shared/db-dialect.js`
+- `scripts/generate-mysql-snapshot.sh`
+
 ## Shared scopes
 
 Only one active tab may own a scope. A second tab using the same `?scope=`
