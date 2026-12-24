@@ -267,7 +267,7 @@ final class EngineTest extends TestCase
         self::assertFalse($first->hasRows);
         self::assertSame([], $first->columns);
         self::assertSame([1, 1], [$first->affectedRows, $first->insertId]);
-        self::assertSame([2, 3], [$second->affectedRows, $second->insertId]);
+        self::assertSame([2, 2], [$second->affectedRows, $second->insertId]);
         self::assertSame([2, 0], [$update->affectedRows, $update->insertId]);
         self::assertSame([1, 0], [$delete->affectedRows, $delete->insertId]);
         self::assertSame(['direct' => 4, 'translated' => 1, 'canned' => 0], $engine->stats());
@@ -988,5 +988,86 @@ final class EngineTest extends TestCase
         }
 
         self::assertSame(['direct' => 26, 'translated' => 5, 'canned' => 0], $engine->stats());
+    }
+
+    public function testTheIdsOfAnInsert(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::withUsers(['passthrough' => $passthrough]);
+            $engine->query('CREATE TABLE plain (id INT PRIMARY KEY, name VARCHAR(9))');
+            $last = static fn (): int => (int) $engine->query('SELECT LAST_INSERT_ID()')->rows[0][0];
+            self::assertSame(0, $last());
+            foreach ([
+                // Statement, id for the driver, LAST_INSERT_ID().
+                ["INSERT INTO mdl_user (name) VALUES ('a'), ('b'), ('c')", 1, 1],
+                ["INSERT IGNORE INTO mdl_user (name) VALUES ('a')", 0, 1],
+                ["INSERT INTO plain VALUES (50, 'x')", 0, 1],
+                ["INSERT INTO mdl_user (id, name) VALUES (90, 'z')", 90, 1],
+                ["INSERT INTO mdl_user (name, `ID`) VALUES (CONCAT('n', 'o'), 92)", 92, 1],
+                ["INSERT INTO mdl_user (name, id) VALUES (CONCAT('p', 'q'), NULL), ('r', NULL)", 93, 93],
+                ["INSERT INTO mdl_user VALUES (NULL, 's', NULL, NULL, NULL)", 95, 95],
+                ["INSERT INTO mdl_user VALUES (0, 't', NULL, NULL, NULL)", 96, 96],
+                ["INSERT INTO `mdl_user` (name) SELECT CONCAT(name, '1') FROM mdl_user WHERE id < 3", 97, 97],
+                ['INSERT INTO mdl_user (id, name) SELECT id + 1000, CONCAT(name, 2) FROM mdl_user WHERE id = 1', 1001, 97],
+                ["UPDATE mdl_user SET name = 'q' WHERE id = 1", 0, 97],
+                ["REPLACE INTO mdl_user (name) VALUES ('zz')", 1002, 1002],
+                ["INSERT INTO mdl_user (name) VALUES ('new') ON DUPLICATE KEY UPDATE age = 1", 1003, 1003],
+                ['DELETE FROM mdl_user WHERE id = 1', 0, 1003],
+            ] as [$sql, $id, $function]) {
+                self::assertSame([$id, $function], [$engine->query($sql)->insertId, $last()], ($passthrough ? '' : 'translated: ') . $sql);
+            }
+        }
+    }
+
+    public function testAutocommitCanBeTurnedOff(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::withUsers(['passthrough' => $passthrough]);
+            $count = static fn (): int => (int) $engine->query('SELECT COUNT(*) FROM mdl_user')->rows[0][0];
+            foreach (['SET autocommit=0', 'SET SESSION autocommit = OFF', 'SET @@autocommit = 0'] as $off) {
+                $engine->query($off);
+                $engine->query("INSERT INTO mdl_user (name) VALUES ('a')");
+                self::assertSame(1, $count(), $off);
+                $engine->query('ROLLBACK');
+                self::assertSame(0, $count(), $off);
+            }
+            $engine->query("INSERT INTO mdl_user (name) VALUES ('a')");
+            $engine->query('COMMIT');
+            $engine->query("INSERT INTO mdl_user (name) VALUES ('b')");
+            // Turning it on keeps what there was.
+            $engine->query('SET autocommit = 1');
+            $engine->query('ROLLBACK');
+            self::assertSame(2, $count());
+            $engine->query("INSERT INTO mdl_user (name) VALUES ('c')");
+            $engine->query('ROLLBACK');
+            self::assertSame(3, $count());
+        }
+    }
+
+    public function testADateThatDoesNotExist(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::engine(['passthrough' => $passthrough]);
+            $engine->query('CREATE TABLE d (id INT, day DATE, moment DATETIME)');
+            foreach (["INSERT INTO d VALUES (1, '2024-02-30', NULL)", "INSERT INTO d (moment) VALUES ('2023-02-29 10:00:00')"] as $sql) {
+                try {
+                    $engine->query($sql);
+                    self::fail($sql);
+                } catch (QueryException $e) {
+                    self::assertSame([1292, '22007'], [$e->errno, $e->sqlState]);
+                }
+            }
+            $engine->query("SET SESSION sql_mode = ''");
+            $engine->query("INSERT INTO d VALUES (1, '2024-02-30', '2023-02-29 10:00:00')");
+            self::assertSame([['0000-00-00', '0000-00-00 00:00:00']], $engine->query('SELECT day, moment FROM d')->rows);
+        }
+    }
+
+    public function testANamelessStringIsCalledLikeItsText(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::engine(['passthrough' => $passthrough]);
+            self::assertSame(['abc', "it's", 'dq', 'x'], $engine->query("SELECT 'abc', 'it''s', \"dq\", 'abc' AS x")->columns);
+        }
     }
 }

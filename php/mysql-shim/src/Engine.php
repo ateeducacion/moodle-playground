@@ -31,6 +31,9 @@ final class Engine
     private bool $lexical = true;
     private readonly Schema $schema;
     private readonly SchemaChanges $changes;
+    private readonly InsertIds $ids;
+    /** With SET autocommit = 0, every statement is in a transaction. */
+    private bool $autocommit = true;
     /** What SET foreign_key_checks asked for inside a transaction, where SQLite cannot change it. */
     private ?bool $foreignKeys = null;
     /** @var array{direct: int, translated: int, canned: int} */
@@ -50,7 +53,12 @@ final class Engine
             'SELECT COLUMN_NAME, DATA_TYPE, NUMERIC_SCALE, EXTRA FROM information_schema.columns'
             . ' WHERE table_schema = DATABASE() AND table_name = ' . $this->pdo->quote($table) . ' ORDER BY ORDINAL_POSITION'
         )->fetchAll(\PDO::FETCH_NUM));
-        $this->changes = new SchemaChanges($pdo, $this->query(...));
+        $this->changes = new SchemaChanges(
+            $pdo,
+            $this->query(...),
+            fn (string $sql): string => $this->lexical ? Rewriter::rewrite($sql, SqlScanner::scan($sql), $this->schema) : $sql,
+        );
+        $this->ids = new InsertIds($pdo, $this->schema);
     }
 
     /**
@@ -115,6 +123,10 @@ final class Engine
             return $answer;
         }
 
+        if (!$this->autocommit) {
+            $this->beginTransaction($scan->skeleton);
+        }
+
         [$original, $originalScan] = [$sql, $scan];
         if ($this->lexical) {
             $sql = Rewriter::rewrite($original, $scan, $this->schema);
@@ -127,7 +139,7 @@ final class Engine
             $kind = PassthroughPolicy::directKind($scan);
             if ($kind !== null && $this->mayRunDirectly($kind, $scan->skeleton)) {
                 try {
-                    $result = $this->runDirectly($kind, (string) $scan->sqlite);
+                    $result = $this->runDirectly($kind, $scan);
                     ++$this->stats['direct'];
 
                     return $result;
@@ -191,17 +203,36 @@ final class Engine
         return $columns !== [];
     }
 
-    private function runDirectly(string $kind, string $sqlite): Result
+    private function runDirectly(string $kind, ScannedSql $scan): Result
     {
-        $statement = $this->pdo->query($sqlite);
+        $statement = $this->pdo->query((string) $scan->sqlite);
         if ($kind === PassthroughPolicy::SELECT) {
             return Result::read($statement);
         }
+        $rows = $statement->rowCount();
 
-        return Result::done(
-            $statement->rowCount(),
-            $kind === PassthroughPolicy::INSERT ? (int) $this->pdo->lastInsertId() : 0,
-        );
+        return Result::done($rows, $kind === PassthroughPolicy::INSERT ? $this->ids->after($scan->skeleton, $rows) : 0);
+    }
+
+    /** With autocommit off, a transaction starts with the first statement after the previous one. */
+    private function beginTransaction(string $skeleton): void
+    {
+        if (!$this->translator()->inTransaction() && preg_match('~^\s*(?:SET|START|BEGIN|COMMIT|ROLLBACK)\b~i', $skeleton) !== 1) {
+            $this->translator()->query('START TRANSACTION');
+        }
+    }
+
+    /** The translator remembers this setting, but does nothing with it. */
+    private function readAutocommit(\WP_MySQL_On_SQLite $translator, string $skeleton): void
+    {
+        if (stripos($skeleton, 'autocommit') === false) {
+            return;
+        }
+        $value = $translator->query('SELECT @@autocommit')->fetchColumn();
+        $this->autocommit = !in_array(strtoupper((string) $value), ['0', 'OFF'], true);
+        if ($this->autocommit && $translator->inTransaction()) {
+            $translator->query('COMMIT');
+        }
     }
 
     private function translate(string $sql, ScannedSql $scan): Result
@@ -234,6 +265,7 @@ final class Engine
             } elseif ($verb === 'SET') {
                 $this->readModes($translator);
                 $this->readForeignKeyChecks($translator, $skeleton);
+                $this->readAutocommit($translator, $skeleton);
             }
             $this->applyForeignKeyChecks($translator);
         }
@@ -242,10 +274,9 @@ final class Engine
             return Result::read($statement);
         }
 
-        return Result::done(
-            $statement->rowCount(),
-            $verb === 'INSERT' || $verb === 'REPLACE' ? (int) $translator->lastInsertId() : 0,
-        );
+        $rows = $statement->rowCount();
+
+        return Result::done($rows, $verb === 'INSERT' || $verb === 'REPLACE' ? $this->ids->after($skeleton, $rows) : 0);
     }
 
     /**
@@ -299,6 +330,7 @@ final class Engine
     {
         $this->strict = $translator->is_sql_mode_active('STRICT_TRANS_TABLES')
             || $translator->is_sql_mode_active('STRICT_ALL_TABLES');
+        $this->schema->strict = $this->strict;
         // With ANSI_QUOTES a double quote delimits an identifier, which the scanner reads as a string.
         // With PIPES_AS_CONCAT, "||" is not OR.
         $this->lexical = !$translator->is_sql_mode_active('ANSI_QUOTES') && !$translator->is_sql_mode_active('PIPES_AS_CONCAT');

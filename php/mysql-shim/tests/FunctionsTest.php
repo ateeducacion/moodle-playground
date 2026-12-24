@@ -277,4 +277,57 @@ final class FunctionsTest extends TestCase
 
         self::assertSame('ÁB', $pdo->query("SELECT a FROM t WHERE LOWER(a) = 'áb'")->fetchColumn());
     }
+
+    public function testRound(): void
+    {
+        foreach ([
+            ["'2.675', 2", '2.68'], ["'1.005', 2", '1.01'], ["'-2.5'", '-3'], ["'2.4'", '2'], ["'1234', -2", '1200'], ["'1250', '-2'", '1300'],
+            // Longer than what a float keeps.
+            ["'9007199254740993', 2", '9007199254740993'], ["' 7 '", '7'], ["'-7'", '-7'], ["'abc'", '0'], ["'1.5', NULL", null], ['NULL, 1', null],
+            ["'0.1234567890123456789', 40", '0.12345678901234568'],
+        ] as [$arguments, $expected]) {
+            self::assertSame($expected, self::value('mysql_round(' . $arguments . ')'), $arguments);
+        }
+    }
+
+    public function testNumbersAreRoundedAndStringsAreCut(): void
+    {
+        foreach ([
+            '55.5' => '56', '54.4' => '54', '-1.5' => '-2', '7' => '7', '9223372036854775807' => '9223372036854775807',
+            "'55.9'" => '55', "' -12abc'" => '-12', "'3.9e5'" => '3', "'abc'" => '0', "''" => '0', 'NULL' => null,
+        ] as $value => $expected) {
+            self::assertSame($expected, self::value('mysql_signed(quote(' . $value . '))'), (string) $value);
+        }
+    }
+
+    public function testSubstring(): void
+    {
+        foreach ([
+            "'ñandú', '1'" => 'ñandú', "'ñandú', '2'" => 'andú', "'ñandú', '2', '3'" => 'and', "'ñandú', '-2'" => 'dú', "'ñandú', '-5', '1'" => 'ñ',
+            "'ñandú', '5'" => 'ú', "'ñandú', '5', '9'" => 'ú',
+            // Outside of the text.
+            "'ñandú', '0'" => '', "'ñandú', '6'" => '', "'ñandú', '-6'" => '', "'ñandú', '1', '0'" => '', "'ñandú', '1', '-1'" => '',
+            // Rounded.
+            "'ñandú', '1.5'" => 'andú', "'ñandú', '1', '1.5'" => 'ña', "'ñandú', '1.4', '1.4'" => 'ñ',
+        ] as $arguments => $expected) {
+            self::assertSame($expected, self::value('mysql_substring(' . $arguments . ')'), $arguments);
+        }
+        self::assertNull(self::value("mysql_substring('a', NULL)"));
+        self::assertNull(self::value("mysql_substring('a', '1', NULL)"));
+    }
+
+    public function testTimeDiff(): void
+    {
+        foreach ([
+            ['10:00:00', '08:30:00', '01:30:00'], ['08:30:00', '10:00:00', '-01:30:00'], ['100:00:01', '0:00', '100:00:01'], ['-1:00:00', '1:00:05', '-02:00:05'],
+            ['2024-01-10 00:00:00', '2024-01-01 00:00:00', '216:00:00'], ['2024-01-01 00:00:00', '2024-01-10 00:00:01', '-216:00:01'],
+            ['2024-01-01', '2023-12-31 23:59:59', '00:00:01'], ['10:00:00', '10:00:00', '00:00:00'], ['10:00:00.75', '09:00:00', '01:00:00'],
+            // The longest there is.
+            ['2024-12-31', '2020-01-01', '838:59:59'], ['2020-01-01', '2024-12-31', '-838:59:59'],
+            // A time and a date, or neither.
+            ['10:00:00', '2024-01-01 00:00:00', null], ['nonsense', '10:00:00', null], ['10:00:00', 'nonsense', null], ['2024-02-30', '2024-02-01', null],
+        ] as [$a, $b, $expected]) {
+            self::assertSame($expected, self::value("mysql_timediff('$a', '$b')"), "$a, $b");
+        }
+    }
 }

@@ -30,7 +30,7 @@ final class Calls
     private const TEXT = [
         'MD5' => [1, 1], 'SHA' => [1, 1], 'SHA1' => [1, 1], 'SHA2' => [2, 2], 'SUBSTRING_INDEX' => [3, 3],
         'LPAD' => [3, 3], 'RPAD' => [3, 3], 'RIGHT' => [2, 2], 'REPEAT' => [2, 2], 'REVERSE' => [1, 1],
-        'STR_TO_DATE' => [2, 2], 'SOUNDEX' => [1, 1], 'FORMAT' => [2, 2], 'JSON_UNQUOTE' => [1, 1],
+        'STR_TO_DATE' => [2, 2], 'SOUNDEX' => [1, 1], 'FORMAT' => [2, 2], 'JSON_UNQUOTE' => [1, 1], 'TIMEDIFF' => [2, 2],
     ];
 
     /** The same, for the ones that return a number. */
@@ -65,7 +65,9 @@ final class Calls
             $name === 'FIELD' && $count > 1 => self::field($arguments),
             $name === 'ELT' && $count > 1 => self::elt($arguments),
             $name === 'STRCMP' && $count === 2 => self::strcmp($arguments[0], $arguments[1]),
-            $name === 'TRUNCATE' && $count === 2 => 'CAST(' . self::php($name, $arguments) . ' AS NUMERIC)',
+            $name === 'TRUNCATE' && $count === 2, $name === 'ROUND' && $count > 0 && $count < 3 => 'CAST(' . self::php($name, $arguments) . ' AS NUMERIC)',
+            // The integer division of MySQL: see Expressions.
+            $name === 'MYSQL_DIV' && $count === 2 => 'CAST(' . $arguments[0] . ' / ' . $arguments[1] . ' AS INTEGER)',
             $name === 'FROM_UNIXTIME' && $count === 1 => 'DATETIME(' . $arguments[0] . " + 0, 'unixepoch')",
             $name === 'FROM_UNIXTIME' && $count === 2 => self::dateFormat('DATETIME(' . $arguments[0] . " + 0, 'unixepoch')", $arguments[1]),
             $name === 'UNIX_TIMESTAMP' && $count < 2 => self::datePart('%s', $arguments[0] ?? "'now'"),
@@ -79,16 +81,24 @@ final class Calls
             $name === 'WEEKDAY' && $count === 1 => '((' . self::datePart('%w', $arguments[0]) . ' + 6) % 7)',
             // INSTR() in SQLite tells upper from lower case.
             $name === 'INSTR' && $count === 2 => self::sql('LOCATE', [$arguments[1], $arguments[0]]),
+            $name === 'SUBSTRING' && $count > 1 => self::substring($arguments),
+            // The value as JSON: a string has its quotes, and true is not 1. Expressions asks for the other form.
+            $name === 'JSON_EXTRACT' && $count === 2 => '(' . $arguments[0] . ' -> ' . $arguments[1] . ')',
+            $name === 'MYSQL_JSON_VALUE' && $count === 2 => 'JSON_EXTRACT(' . $arguments[0] . ', ' . $arguments[1] . ')',
+            $name === 'HEX' && $count === 1 => self::hex($arguments[0]),
+            // The base goes first in both, but the translator swaps them.
+            $name === 'LOG' && $count === 2 => 'CASE WHEN ' . $arguments[0] . ' > 0 AND ' . $arguments[0] . ' <> 1 AND ' . $arguments[1] . ' > 0'
+                . ' THEN LOG2(' . $arguments[1] . ') / LOG2(' . $arguments[0] . ') END',
             // Any value of the group will do, and that is what SQLite gives for a column on its own.
             $name === 'ANY_VALUE' && $count === 1 => '(' . $arguments[0] . ')',
             $name === 'ISNULL' && $count === 1 => '(' . $arguments[0] . ' IS NULL)',
-            $name === 'LCASE' && $count === 1 => 'LOWER(' . $arguments[0] . ')',
-            $name === 'UCASE' && $count === 1 => 'UPPER(' . $arguments[0] . ')',
+            ($name === 'LCASE' || $name === 'LOWER') && $count === 1 => 'LOWER(CAST(' . $arguments[0] . ' AS TEXT))',
+            ($name === 'UCASE' || $name === 'UPPER') && $count === 1 => 'UPPER(CAST(' . $arguments[0] . ' AS TEXT))',
             // Bytes in MySQL, characters in SQLite.
             $name === 'LENGTH' && $count === 1 => 'LENGTH(CAST(' . $arguments[0] . ' AS BLOB))',
             $name === 'SPACE' && $count === 1 => self::php('REPEAT', ["' '", $arguments[0]]),
             $name === 'UUID' && $count === 0 => 'mysql_uuid()',
-            $name === 'LAST_INSERT_ID' && $count === 0 => 'LAST_INSERT_ROWID()',
+            $name === 'LAST_INSERT_ID' && $count === 0 => 'CAST(mysql_last_insert_id() AS INTEGER)',
             default => null,
         };
     }
@@ -119,18 +129,29 @@ final class Calls
 
     /**
      * SQLite's MAX() and MIN() of several values. With a string among them, MySQL compares
-     * all of them as strings.
+     * all of them as strings, and takes "A" and "a" as the same.
      *
      * @param list<string> $arguments
      */
     private static function extreme(string $function, array $arguments): string
     {
+        // The first collation there is counts, and a column has its own, also in a CAST.
+        $collation = array_filter($arguments, self::isColumn(...)) === [] ? ' COLLATE NOCASE' : '';
+        if (preg_match('~ COLLATE \S+$~D', $arguments[0], $written) === 1) {
+            $collation = $written[0];
+            $arguments[0] = substr($arguments[0], 0, -strlen($collation));
+        }
         foreach ($arguments as $argument) {
             if ($argument[0] === "'") {
                 $arguments = array_map(static fn (string $argument): string => 'CAST(' . $argument . ' AS TEXT)', $arguments);
                 break;
             }
         }
+        if ($function === 'MIN') {
+            // Of two values that are equal, "a" and "A", MySQL gives the first and this function the last.
+            $arguments = array_reverse($arguments);
+        }
+        $arguments[0] .= $collation;
 
         return $function . '(' . implode(', ', $arguments) . ')';
     }
@@ -143,7 +164,8 @@ final class Calls
      */
     private static function field(array $arguments): string
     {
-        $sql = 'CASE ' . array_shift($arguments);
+        $value = array_shift($arguments);
+        $sql = 'CASE ' . $value . (self::isColumn($value) || str_contains($value, ' COLLATE ') ? '' : ' COLLATE NOCASE');
         foreach ($arguments as $i => $argument) {
             $sql .= ' WHEN ' . $argument . ' THEN ' . ($i + 1);
             if (preg_match('~^\'(-?\d+(?:\.\d+)?)\'$~D', $argument, $number) === 1) {
@@ -167,9 +189,31 @@ final class Calls
         return $sql . ' END';
     }
 
+    /** Whether an expression is a plain column, which has a collation. */
+    private static function isColumn(string $sql): bool
+    {
+        return preg_match('~^(?:(?:`(?:[^`]|``)+`|"(?:[^"]|"")+"|[A-Za-z_][\w$]*)(?:\.(?!$)|$))+$~D', $sql) === 1;
+    }
+
+    /** @param list<string> $arguments */
+    private static function substring(array $arguments): ?string
+    {
+        // SQLite gives the same for a position from 1 on, and that is what most statements have.
+        $isPlain = preg_match('~^[1-9]\d*$~D', $arguments[1]) === 1 && preg_match('~^\d+$~D', $arguments[2] ?? '0') === 1;
+
+        return $isPlain ? 'SUBSTR(' . implode(', ', $arguments) . ')' : self::php('SUBSTRING', $arguments);
+    }
+
+    /** HEX() of a number is its hexadecimal form, and of anything else, the one of its bytes. */
+    private static function hex(string $value): string
+    {
+        return 'CASE TYPEOF(' . $value . ") WHEN 'null' THEN NULL WHEN 'integer' THEN PRINTF('%X', " . $value . ")"
+            . " WHEN 'real' THEN PRINTF('%X', CAST(ROUND(" . $value . ') AS INTEGER)) ELSE HEX(' . $value . ') END';
+    }
+
     private static function strcmp(string $a, string $b): string
     {
-        [$a, $b] = ['CAST(' . $a . ' AS TEXT) COLLATE NOCASE', 'CAST(' . $b . ' AS TEXT)'];
+        [$a, $b] = ['CAST(' . $a . ' AS TEXT)' . (str_contains($a, ' COLLATE ') ? '' : ' COLLATE NOCASE'), 'CAST(' . $b . ' AS TEXT)'];
 
         return '((' . $a . ' > ' . $b . ') - (' . $a . ' < ' . $b . '))';
     }

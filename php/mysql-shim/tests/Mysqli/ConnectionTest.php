@@ -40,7 +40,8 @@ final class ConnectionTest extends TestCase
         $connection = self::connection();
 
         self::assertTrue($connection->query("INSERT INTO t (name) VALUES ('a'), ('b')"));
-        self::assertSame(2, $connection->insert_id);
+        // The first one, like MySQL.
+        self::assertSame(1, $connection->insert_id);
         self::assertSame(2, $connection->affected_rows);
         self::assertSame(0, $connection->field_count);
 
@@ -251,5 +252,24 @@ final class ConnectionTest extends TestCase
         $engine = Engine::open(':memory:', ['translator' => MYSQL_SHIM_TRANSLATOR]);
 
         self::assertSame($engine, (new Connection($engine, 'x'))->engine());
+    }
+
+    public function testNumbersDoNotDependOnThePrecisionOfPhp(): void
+    {
+        $connection = self::connection();
+        $connection->query("INSERT INTO t (name, score) VALUES ('a', 1234567890.1234567), ('b', 0.00001), ('c', 3)");
+        $precision = ini_get('precision');
+        try {
+            // Moodle sets it.
+            ini_set('precision', '14');
+            self::assertSame(
+                [['1234567890.1234567'], ['0.00001'], ['3']],
+                $connection->query('SELECT score FROM t ORDER BY name')->fetch_all(),
+            );
+            // What is computed does not show the error of a float.
+            self::assertSame([['0.3', '0.00001']], $connection->query('SELECT 0.1 + 0.2, MIN(score) FROM t')->fetch_all());
+        } finally {
+            ini_set('precision', $precision);
+        }
     }
 }

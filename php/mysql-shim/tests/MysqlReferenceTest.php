@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MysqlShim\Tests;
 
 use MysqlShim\Engine;
+use MysqlShim\QueryException;
 use MysqlShim\Result;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -45,6 +46,45 @@ final class MysqlReferenceTest extends TestCase
                 $engine->query($write);
                 self::assertRows($expected[$write], $engine->query($read), true, $write);
             }
+        }
+    }
+
+    /** @return iterable<string, array{bool, list<string>, list<string|array{columns: list<string>, rows: list<list<string|null>>}>}> */
+    public static function scriptProvider(): iterable
+    {
+        $expected = json_decode((string) file_get_contents(__DIR__ . '/reference/scripts.json'), true, 512, JSON_THROW_ON_ERROR);
+        foreach (require __DIR__ . '/reference/scripts.php' as $name => $statements) {
+            yield $name => [true, $statements, $expected[$name]];
+            yield 'translated: ' . $name => [false, $statements, $expected[$name]];
+        }
+    }
+
+    /**
+     * @param list<string>                                                                      $statements
+     * @param list<string|array{columns: list<string>, rows: list<list<string|null>>}> $expected
+     */
+    #[DataProvider('scriptProvider')]
+    public function testRunsLikeTheServer(bool $passthrough, array $statements, array $expected): void
+    {
+        $engine = Engine::open(':memory:', ['translator' => MYSQL_SHIM_TRANSLATOR, 'passthrough' => $passthrough]);
+        $isOld = version_compare((string) $engine->pdo()->getAttribute(\PDO::ATTR_SERVER_VERSION), '3.46', '<');
+        self::assertCount(count($statements), $expected);
+        foreach ($statements as $i => $sql) {
+            if ($isOld && str_contains($sql, ' INTERVAL ')) {
+                continue;
+            }
+            try {
+                $result = $engine->query($sql);
+            } catch (QueryException $e) {
+                self::assertSame($expected[$i], 'error ' . $e->errno, $sql . "\n" . $e->getMessage());
+                continue;
+            }
+            if (is_string($expected[$i])) {
+                self::assertSame($expected[$i], 'done', $sql);
+                continue;
+            }
+            self::assertSame($expected[$i]['columns'], $result->columns, $sql);
+            self::assertRows($expected[$i]['rows'], $result, false, $sql);
         }
     }
 

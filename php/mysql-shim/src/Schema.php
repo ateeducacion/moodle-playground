@@ -16,6 +16,10 @@ final class Schema
     private array $storage = [];
     /** @var array<string, array<string, array{type: string, scale: int, extra: string}>> */
     private array $columns = [];
+    /** @var array<string, array<string, true>> */
+    private array $binary = [];
+    /** Whether a value that does not fit its column is an error. The engine keeps it up to date. */
+    public bool $strict = true;
 
     /**
      * @param \Closure(string): list<array{0: mixed, 1: mixed, 2: mixed, 3: mixed}> $describe
@@ -34,6 +38,24 @@ final class Schema
         }
 
         return $this->storage[$table][strtolower($column)] ?? null;
+    }
+
+    /**
+     * Whether a text column was declared with a binary collation, which tells "a" from "A".
+     * It is in the definition that SQLite keeps.
+     */
+    public function isBinary(string $table, string $column): bool
+    {
+        if (!isset($this->binary[$table])) {
+            $definition = $this->pdo->query(
+                'SELECT sql FROM (SELECT sql, name, type, 0 AS n FROM sqlite_temp_master UNION ALL SELECT sql, name, type, 1 FROM sqlite_master)'
+                . " WHERE type = 'table' AND name = " . $this->pdo->quote($table) . ' COLLATE NOCASE ORDER BY n LIMIT 1'
+            )->fetchColumn();
+            preg_match_all('~^\s*[`"]([^`"]+)[`"]\s+TEXT\b[^\n]*?\sCOLLATE\s+BINARY\b~mi', (string) $definition, $columns);
+            $this->binary[$table] = array_change_key_case(array_fill_keys($columns[1], true));
+        }
+
+        return isset($this->binary[$table][strtolower($column)]);
     }
 
     /**
@@ -62,5 +84,6 @@ final class Schema
     {
         $this->storage = [];
         $this->columns = [];
+        $this->binary = [];
     }
 }

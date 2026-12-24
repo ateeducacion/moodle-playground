@@ -494,8 +494,8 @@ final class DriverTest extends TestCase
 
         self::assertSame(2, $statement->rowCount());
         self::assertSame(0, $statement->columnCount());
-        self::assertSame('2', $connection->lastInsertId());
-        self::assertSame('2', $connection->lastInsertId('ignored'));
+        self::assertSame('1', $connection->lastInsertId());
+        self::assertSame('1', $connection->lastInsertId('ignored'));
         self::assertNull($statement->errorCode());
         self::assertSame(['00000', null, null], $statement->errorInfo());
 

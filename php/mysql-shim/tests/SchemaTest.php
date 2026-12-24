@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MysqlShim\Tests;
 
+use MysqlShim\Engine;
 use MysqlShim\Schema;
 use PHPUnit\Framework\TestCase;
 
@@ -49,5 +50,24 @@ final class SchemaTest extends TestCase
         $schema->forget();
         $schema->columns('t');
         self::assertSame(['t', 'u', 't'], $asked);
+    }
+
+    public function testWhichColumnsAreBinary(): void
+    {
+        $engine = Engine::open(':memory:', ['translator' => MYSQL_SHIM_TRANSLATOR]);
+        $engine->query('CREATE TABLE t (id INT, a VARCHAR(9), b VARCHAR(9) COLLATE utf8mb4_bin NOT NULL, `C c` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin)');
+        $engine->query('CREATE TABLE u (id INT, a VARCHAR(9), b VARCHAR(9) COLLATE utf8mb4_general_ci) COLLATE utf8mb4_bin');
+        $schema = new Schema($engine->pdo(), static fn () => null);
+
+        self::assertSame([false, false, true, true], array_map(static fn (string $column): bool => $schema->isBinary('t', $column), ['id', 'a', 'B', 'c c']));
+        self::assertSame([false, true, false], array_map(static fn (string $column): bool => $schema->isBinary('U', $column), ['id', 'a', 'b']));
+        self::assertFalse($schema->isBinary('nope', 'a'));
+
+        // The table that hides it.
+        $engine->query('CREATE TEMPORARY TABLE t (a VARCHAR(9) COLLATE utf8mb4_bin, b VARCHAR(9))');
+        self::assertTrue($schema->isBinary('t', 'b'));
+        $schema->forget();
+        self::assertFalse($schema->isBinary('t', 'b'));
+        self::assertTrue($schema->isBinary('t', 'a'));
     }
 }

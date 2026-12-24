@@ -19,16 +19,18 @@ final class Result
         public readonly array $rows,
         public readonly int $affectedRows,
         public readonly int $insertId,
+        public readonly array $computed = [],
     ) {
     }
 
     /**
      * @param list<string>      $columns
      * @param list<list<mixed>> $rows
+     * @param list<bool>        $computed Which columns are not the ones of a table.
      */
-    public static function rows(array $columns, array $rows): self
+    public static function rows(array $columns, array $rows, array $computed = []): self
     {
-        return new self(true, $columns, $rows, 0, 0);
+        return new self(true, $columns, $rows, 0, 0, $computed);
     }
 
     public static function done(int $affectedRows = 0, int $insertId = 0): self
@@ -41,9 +43,14 @@ final class Result
      */
     public static function read(\PDOStatement $statement): self
     {
-        $columns = [];
+        $columns = $computed = [];
         for ($i = 0, $count = $statement->columnCount(); $i < $count; ++$i) {
-            $columns[] = (string) $statement->getColumnMeta($i)['name'];
+            $meta = $statement->getColumnMeta($i);
+            // SQLite names a string without an alias as it is written. MySQL leaves out the quotes.
+            $columns[] = preg_match('~^\'((?:[^\']|\'\')*)\'$~D', (string) $meta['name'], $literal) === 1
+                ? str_replace("''", "'", $literal[1])
+                : (string) $meta['name'];
+            $computed[] = ($meta['table'] ?? $meta['mysqli:orgtable'] ?? '') === '';
         }
 
         // An error in the middle of the rows. Before PHP 8.5 it does not throw: fetchAll() returns the ones it had.
@@ -57,6 +64,6 @@ final class Result
             throw new QueryException((string) ($error[2] ?? 'The rows could not be read'), (string) $error[0], (int) ($error[1] ?? 1105));
         }
 
-        return self::rows($columns, $rows);
+        return self::rows($columns, $rows, $computed);
     }
 }

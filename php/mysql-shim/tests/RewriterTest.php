@@ -72,25 +72,30 @@ final class RewriterTest extends TestCase
         ];
         yield 'position' => [
             "SELECT POSITION(('ood') IN ('Moodle'))",
-            "SELECT LOCATE(('ood') , ('Moodle'))",
+            "SELECT LOCATE(('ood') , ('Moodle')) AS `POSITION(('ood') IN ('Moodle'))`",
         ];
         yield 'position with a subquery list before it' => [
             "SELECT position (a in b) FROM t WHERE c IN (1, 2)",
-            'SELECT LOCATE(a , b) FROM t WHERE c IN (1, 2)',
+            'SELECT LOCATE(a , b) AS `position (a in b)` FROM t WHERE c IN (1, 2)',
         ];
         yield 'position with a nested in' => [
             "SELECT POSITION(IF(a IN (1, 2), 'x', 'y') IN b)",
-            "SELECT LOCATE(IF(a IN (1, 2), 'x', 'y') , b)",
+            "SELECT LOCATE(IF(a IN (1, 2), 'x', 'y') , b) AS `POSITION(IF(a IN (1, 2), 'x', 'y') IN b)`",
         ];
+        yield 'extract' => [
+            "SELECT EXTRACT(YEAR FROM a), extract( Month\n FROM b) AS m, EXTRACT(DAY FROM '2024-05-06') FROM t WHERE EXTRACT(HOUR FROM (a)) = 5",
+            "SELECT YEAR(a) AS `EXTRACT(YEAR FROM a)`, Month(b) AS m, DAY('2024-05-06') AS `EXTRACT(DAY FROM '2024-05-06')` FROM t WHERE HOUR((a)) = 5",
+        ];
+        yield 'extract of a query' => ['SELECT EXTRACT(SECOND FROM (SELECT MAX(a) FROM t))', 'SELECT SECOND((SELECT MAX(a) FROM t)) AS `EXTRACT(SECOND FROM (SELECT MAX(a) FROM t))`'];
         yield 'bitwise xor of groups' => ['SELECT ((10) ^ (3)) AS res', 'SELECT (CAST(bitxor(CAST((10) AS CHAR), CAST((3) AS CHAR)) AS SIGNED)) AS res'];
-        yield 'bitwise xor of plain operands' => ['SELECT a.flags ^ 255, 1^`b`', 'SELECT CAST(bitxor(CAST(a.flags AS CHAR), CAST(255 AS CHAR)) AS SIGNED), CAST(bitxor(CAST(1 AS CHAR), CAST(`b` AS CHAR)) AS SIGNED)'];
-        yield 'bitwise xor of nested groups' => ['SELECT (a + (b * 2))^(c)', 'SELECT CAST(bitxor(CAST((a + (b * 2)) AS CHAR), CAST((c) AS CHAR)) AS SIGNED)'];
+        yield 'bitwise xor of plain operands' => ['SELECT a.flags ^ 255, 1^`b`', 'SELECT CAST(bitxor(CAST(a.flags AS CHAR), CAST(255 AS CHAR)) AS SIGNED) AS `a.flags ^ 255`, CAST(bitxor(CAST(1 AS CHAR), CAST(`b` AS CHAR)) AS SIGNED) AS `1^``b```'];
+        yield 'bitwise xor of nested groups' => ['SELECT (a + (b * 2))^(c)', 'SELECT CAST(bitxor(CAST((a + (b * 2)) AS CHAR), CAST((c) AS CHAR)) AS SIGNED) AS `(a + (b * 2))^(c)`'];
         yield 'bitwise xor after a keyword' => ['SELECT a FROM t WHERE (a) ^ (b) = 1 AND(c)^(d) = 2', 'SELECT a FROM t WHERE CAST(bitxor(CAST((a) AS CHAR), CAST((b) AS CHAR)) AS SIGNED) = 1 AND CAST(bitxor(CAST((c) AS CHAR), CAST((d) AS CHAR)) AS SIGNED) = 2'];
-        yield 'bitwise xor of a call' => ['SELECT COALESCE(a, 0) ^ ABS(b)', 'SELECT CAST(bitxor(CAST(COALESCE(a, 0) AS CHAR), CAST(ABS(b) AS CHAR)) AS SIGNED)'];
-        yield 'bitwise xor with a literal' => ["SELECT '6' ^ 3, 'a'", "SELECT CAST(bitxor(CAST('6' AS CHAR), CAST(3 AS CHAR)) AS SIGNED), 'a'"];
+        yield 'bitwise xor of a call' => ['SELECT COALESCE(a, 0) ^ ABS(b)', 'SELECT CAST(bitxor(CAST(COALESCE(a, 0) AS CHAR), CAST(ABS(b) AS CHAR)) AS SIGNED) AS `COALESCE(a, 0) ^ ABS(b)`'];
+        yield 'bitwise xor with a literal' => ["SELECT '6' ^ 3, 'a'", "SELECT CAST(bitxor(CAST('6' AS CHAR), CAST(3 AS CHAR)) AS SIGNED) AS `'6' ^ 3`, 'a'"];
         yield 'group concat with separator' => [
             "SELECT GROUP_CONCAT(name SEPARATOR ', ') FROM t",
-            "SELECT GROUP_CONCAT(name, ', ') FROM t",
+            "SELECT GROUP_CONCAT(name, ', ') AS `GROUP_CONCAT(name SEPARATOR ', ')` FROM t",
         ];
         yield 'group concat with order and separator' => [
             "SELECT a, GROUP_CONCAT(b ORDER BY b ASC SEPARATOR ', ') AS f FROM t GROUP BY a",
@@ -98,19 +103,19 @@ final class RewriterTest extends TestCase
         ];
         yield 'group concat keeps literal order' => [
             "SELECT 'x', group_concat(COALESCE(b, 'none') order by IFNULL(c, 'z') separator '|'), 'y'",
-            "SELECT 'x', GROUP_CONCAT(COALESCE(b, 'none'), '|' order by IFNULL(c, 'z')), 'y'",
+            "SELECT 'x', GROUP_CONCAT(COALESCE(b, 'none'), '|' order by IFNULL(c, 'z')) AS `group_concat(COALESCE(b, 'none') order by IFNULL(c, 'z') separator '|')`, 'y'",
         ];
         yield 'distinct group concat with separator' => [
             "SELECT GROUP_CONCAT(DISTINCT u.lastname SEPARATOR '<,>') FROM u",
-            "SELECT group_concat_distinct(u.lastname, '<,>') FROM u",
+            "SELECT group_concat_distinct(CASE WHEN TYPEOF(u.lastname) COLLATE NOCASE = 'integer' THEN CAST(u.lastname AS CHAR) ELSE u.lastname END, '<,>') AS `GROUP_CONCAT(DISTINCT u.lastname SEPARATOR '<,>')` FROM u",
         ];
         yield 'distinct group concat sorted by itself' => [
             "SELECT GROUP_CONCAT(DISTINCT u.lastname ORDER BY u.lastname SEPARATOR '<,>') AS c FROM u",
-            "SELECT group_concat_distinct(u.lastname, '<,>', 'ASC') AS c FROM u",
+            "SELECT group_concat_distinct(CASE WHEN TYPEOF(u.lastname) COLLATE NOCASE = 'integer' THEN CAST(u.lastname AS CHAR) ELSE u.lastname END, '<,>', 'ASC') AS c FROM u",
         ];
         yield 'distinct group concat sorted descending, default separator' => [
             'SELECT group_concat( distinct a order by a desc ) FROM u',
-            "SELECT group_concat_distinct(a, ',', 'DESC') FROM u",
+            "SELECT group_concat_distinct(CASE WHEN TYPEOF(a) COLLATE NOCASE = 'integer' THEN CAST(a AS CHAR) ELSE a END, ',', 'DESC') AS `group_concat( distinct a order by a desc )` FROM u",
         ];
         yield 'distinct group concat of an expression' => [
             "SELECT GROUP_CONCAT(DISTINCT CONCAT(COALESCE(a, '<^>'), '<|>', b) ORDER BY CONCAT(COALESCE(a, '<^>'), '<|>', b) SEPARATOR '<,>')",
@@ -122,7 +127,7 @@ final class RewriterTest extends TestCase
         ];
         yield 'aggregate with nested calls, then more conditions' => [
             "SELECT a FROM t GROUP BY a HAVING COUNT(DISTINCT COALESCE(b, 0)) = '3' AND a <> 'x' ORDER BY a",
-            "SELECT a FROM t GROUP BY a HAVING COUNT(DISTINCT COALESCE(b, 0)) = 3 AND a <> 'x' ORDER BY a",
+            "SELECT a FROM t GROUP BY a HAVING COUNT(DISTINCT COALESCE(b, 0) COLLATE NOCASE) = 3 AND a <> 'x' ORDER BY a",
         ];
         yield 'case compared with a number in a string' => [
             "SELECT * FROM d WHERE (CASE WHEN d.a < d.b THEN d.b ELSE d.a END < '1797984722') AND '0' = d.pinned",
@@ -142,7 +147,7 @@ final class RewriterTest extends TestCase
         ];
         yield 'comparison in a select list and in a when' => [
             "SELECT COUNT(a) = '1', CASE WHEN SUM(b) > '5' THEN 1 END FROM t",
-            'SELECT COUNT(a) = 1, CASE WHEN SUM(b) > 5 THEN 1 END FROM t',
+            "SELECT COUNT(a) = 1 AS `COUNT(a) = '1'`, CASE WHEN SUM(b) > 5 THEN 1 END AS `CASE WHEN SUM(b) > '5' THEN 1 END` FROM t",
         ];
         yield 'comparison in an update condition' => [
             "UPDATE t SET a = 1 WHERE COALESCE(b, 0) = '5'",
@@ -154,15 +159,15 @@ final class RewriterTest extends TestCase
         ];
         yield 'full-text search in boolean mode' => [
             "SELECT match (title) against ('+a -b' in boolean mode) FROM f",
-            "SELECT fulltext_match('+a -b', 'BOOLEAN', title) FROM f",
+            "SELECT fulltext_match('+a -b', 'BOOLEAN', title) AS `match (title) against ('+a -b' in boolean mode)` FROM f",
         ];
         yield 'full-text search with explicit natural mode and expansion' => [
             "SELECT MATCH (title) AGAINST (CONCAT('a', 'b') IN NATURAL LANGUAGE MODE WITH QUERY EXPANSION), MATCH (t) AGAINST ('x' WITH QUERY EXPANSION) FROM f",
-            "SELECT fulltext_match(CONCAT('a', 'b'), 'NATURAL', title), fulltext_match('x', 'NATURAL', t) FROM f",
+            "SELECT fulltext_match(CONCAT('a', 'b'), 'NATURAL', title) AS `MATCH (title) AGAINST (CONCAT('a', 'b') IN NATURAL LANGUAGE MODE WITH QUERY EXPANSION)`, fulltext_match('x', 'NATURAL', t) AS `MATCH (t) AGAINST ('x' WITH QUERY EXPANSION)` FROM f",
         ];
         yield 'full-text boolean mode is read from the modifier only' => [
             "SELECT MATCH (t) AGAINST (CONCAT(boolean, 'x')) FROM f",
-            "SELECT fulltext_match(CONCAT(boolean, 'x'), 'NATURAL', t) FROM f",
+            "SELECT fulltext_match(CONCAT(boolean, 'x'), 'NATURAL', t) AS `MATCH (t) AGAINST (CONCAT(boolean, 'x'))` FROM f",
         ];
         yield 'a match without against before a real one' => [
             "SELECT MATCH (a), MATCH (b AGAINST, MATCH (t) AGAINST ('x') FROM f",
@@ -186,11 +191,11 @@ final class RewriterTest extends TestCase
         ];
         yield 'every arithmetic operator' => [
             "SELECT a*2 = '1', b / c <> '2', d % 3 != '4', e - 1 <= '5', f + g - h >= '6' FROM t",
-            'SELECT a*2 = 1, b * 1.0 / c <> 2, d % 3 != 4, e - 1 <= 5, f + g - h >= 6 FROM t',
+            "SELECT a*2 = 1 AS `a*2 = '1'`, b * 1.0 / c <> 2 AS `b / c <> '2'`, d % 3 != 4 AS `d % 3 != '4'`, e - 1 <= 5 AS `e - 1 <= '5'`, f + g - h >= 6 AS `f + g - h >= '6'` FROM t",
         ];
         yield 'arithmetic with literals' => [
             "SELECT a - '5' > '3', '2' * b <= '9' FROM t",
-            "SELECT a - '5' > 3, '2' * b <= 9 FROM t",
+            "SELECT a - '5' > 3 AS `a - '5' > '3'`, '2' * b <= 9 AS `'2' * b <= '9'` FROM t",
         ];
         yield 'arithmetic with groups and a case' => [
             "SELECT 1 FROM t WHERE 2 * (a + b) - CASE WHEN c THEN 1 ELSE 0 END * d < '7'",
@@ -202,7 +207,7 @@ final class RewriterTest extends TestCase
         ];
         yield 'arithmetic at the very start of the left side' => [
             "SELECT -a = '1'",
-            'SELECT -a = 1',
+            "SELECT -a = 1 AS `-a = '1'`",
         ];
         yield 'arithmetic next to a column alone' => [
             "SELECT 1 FROM t WHERE a = '1' AND b+1 = '2' AND c = '3'",
@@ -238,7 +243,7 @@ final class RewriterTest extends TestCase
         ];
         yield 'comparison of a call, then of one that is part of something else' => [
             "SELECT 1 FROM t WHERE COUNT(a) = '1' AND b DIV COUNT(c) = '2'",
-            'SELECT 1 FROM t WHERE COUNT(a) = 1 AND CAST(b / COUNT(c) AS SIGNED) = 2',
+            'SELECT 1 FROM t WHERE COUNT(a) = 1 AND mysql_div(b, COUNT(c)) = 2',
         ];
         yield 'arithmetic, then an operator without its left side' => [
             "SELECT 1 FROM t WHERE a + b = '1' AND * c = '2'",
@@ -274,7 +279,7 @@ final class RewriterTest extends TestCase
         ];
         yield 'comparison at the very start of a parenthesised statement' => [
             "(SELECT COUNT(a) = '1' FROM t)",
-            'SELECT COUNT(a) = 1 FROM t',
+            "SELECT COUNT(a) = 1 AS `COUNT(a) = '1'` FROM t",
         ];
         yield 'comparison with an alias' => [
             "SELECT SUM(a) >= '10' AS enough, (b) < '1' as few FROM t",
@@ -298,15 +303,15 @@ final class RewriterTest extends TestCase
         ];
         yield 'xor after a keyword in lower case' => [
             'select (1) ^ (2)',
-            'select CAST(bitxor(CAST((1) AS CHAR), CAST((2) AS CHAR)) AS SIGNED)',
+            'select CAST(bitxor(CAST((1) AS CHAR), CAST((2) AS CHAR)) AS SIGNED) AS `(1) ^ (2)`',
         ];
         yield 'distinct group concat with a column named distinctly' => [
             "SELECT GROUP_CONCAT(not_distinct x SEPARATOR ', ') FROM t",
-            "SELECT GROUP_CONCAT(not_distinct x, ', ') FROM t",
+            "SELECT GROUP_CONCAT(not_distinct x, ', ') AS `GROUP_CONCAT(not_distinct x SEPARATOR ', ')` FROM t",
         ];
         yield 'several rewrites at once' => [
             "SELECT POSITION('a' IN b) FROM t WHERE c LIKE 'x' COLLATE utf8mb4_bin ESCAPE '\\\\' LIMIT 1, 18446744073709551615",
-            "SELECT LOCATE('a' , b) FROM t WHERE c LIKE BINARY 'x'  LIMIT 1, 9223372036854775807",
+            "SELECT LOCATE('a' , b) AS `POSITION('a' IN b)` FROM t WHERE c LIKE BINARY 'x'  LIMIT 1, 9223372036854775807",
         ];
         yield 'null safe comparison' => [
             "SELECT * FROM t WHERE COUNT(*) <=> '2'",
@@ -318,7 +323,7 @@ final class RewriterTest extends TestCase
         ];
         yield 'operators that are not arithmetic' => [
             "SELECT 1 FROM t WHERE a DIV b = '5' AND c | d = '6' AND e & f = '7' AND g || h = '8' AND i MOD j = '9'",
-            "SELECT 1 FROM t WHERE CAST(a / b AS SIGNED) = 5 AND c | d = 6 AND e & f = 7 AND g OR h = '8' AND i % j = 9",
+            "SELECT 1 FROM t WHERE mysql_div(a, b) = 5 AND c | d = 6 AND e & f = 7 AND g OR h = '8' AND i % j = 9",
         ];
         yield 'a number or a literal alone' => [
             "SELECT 1 FROM t WHERE 1 = '1' AND 'x' = '2' AND 1.5 > '3'",
@@ -334,7 +339,7 @@ final class RewriterTest extends TestCase
         ];
         yield 'a name in the select list' => [
             "SELECT cnt = '1' FROM (SELECT COUNT(*) AS cnt FROM u) x ORDER BY cnt = '2'",
-            'SELECT cnt = 1 FROM (SELECT COUNT(*) AS cnt FROM u) x ORDER BY cnt = 2',
+            "SELECT cnt = 1 AS `cnt = '1'` FROM (SELECT COUNT(*) AS cnt FROM u) x ORDER BY cnt = 2",
         ];
         yield 'a name in a function call' => [
             "SELECT * FROM (SELECT COUNT(*) AS cnt FROM u) x WHERE x.cnt(1) = '1'",
@@ -353,7 +358,8 @@ final class RewriterTest extends TestCase
         if ($expected === null) {
             // The two copies of the expression hold different literals; they must not be mixed up.
             self::assertSame(
-                "SELECT group_concat_distinct(CONCAT(COALESCE(a, '<^>'), '<|>', b), '<,>', 'ASC')",
+                "SELECT group_concat_distinct(CONCAT(COALESCE(a, '<^>'), '<|>', b), '<,>', 'ASC') AS `"
+                    . "GROUP_CONCAT(DISTINCT CONCAT(COALESCE(a, '<^>'), '<|>', b) ORDER BY CONCAT(COALESCE(a, '<^>'), '<|>', b) SEPARATOR '<,>')`",
                 $rewritten,
             );
 
@@ -375,6 +381,8 @@ final class RewriterTest extends TestCase
         yield 'placeholder' => ["SELECT * FROM t WHERE a = ? AND b LIKE 'x' ESCAPE '\\\\'"];
         yield 'nul byte' => ["SELECT 1 \0 LIMIT 1, 18446744073709551615"];
         yield 'position without in' => ['SELECT POSITION(a, b)'];
+        yield 'extract of two parts' => ['SELECT EXTRACT(YEAR_MONTH FROM a) FROM t'];
+        yield 'extract from the name of a function' => ['SELECT JSON_EXTRACT(a, b), EXTRACT(YEAR, a) FROM t'];
         yield 'position never closed' => ['SELECT POSITION(a IN b'];
         yield 'xor without a left operand' => ['SELECT ^ 3'];
         yield 'xor after a keyword' => ['SELECT a FROM t WHERE ^ 3'];
@@ -384,7 +392,7 @@ final class RewriterTest extends TestCase
         yield 'distinct group concat sorted by a different literal' => ["SELECT GROUP_CONCAT(DISTINCT CONCAT(a, 'x') ORDER BY CONCAT(a, 'y') SEPARATOR ',') FROM t"];
         yield 'distinct group concat sorted by something else' => ["SELECT GROUP_CONCAT(DISTINCT a ORDER BY b SEPARATOR ',') FROM t"];
         yield 'column compared with a number in a string' => ["SELECT * FROM t WHERE a = '5' AND t.b > '2'"];
-        yield 'expression compared with text' => ["SELECT * FROM t WHERE LOWER(a) = 'abc' AND COUNT(*) > '1e3'"];
+        yield 'expression compared with text' => ["SELECT * FROM t WHERE a = 'abc' AND COUNT(*) > '1e3'"];
         yield 'expression compared with a number' => ['SELECT * FROM t WHERE COUNT(*) > 2'];
         yield 'comparison that is part of arithmetic on the right' => ["SELECT * FROM t WHERE COUNT(*) > '2' + 1"];
         yield 'comparison after a keyword that is not a boundary' => ["SELECT * FROM t WHERE a BETWEEN (b) = '2' AND 3"];

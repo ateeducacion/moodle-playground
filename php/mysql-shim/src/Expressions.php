@@ -14,6 +14,10 @@ namespace MysqlShim;
  * operators, the parentheses around the queries of a UNION, and what is stored in a
  * column that does not fit the value also differ.
  *
+ * SQLite takes "A" and "a" as the same text only when a column is involved, and MySQL also
+ * for the result of an expression: here such an expression gets a collation. Dates are text
+ * for SQLite, so the ones a column meets are written like the ones it holds.
+ *
  * This is a single pass over the tokens of the statement. It knows expressions and the
  * order of the clauses, and nothing else: it is not a parser, and it returns the
  * statement as it is when the parentheses do not match. The result is still MySQL,
@@ -93,6 +97,30 @@ final class Expressions
         'MAX' => 0, 'MIN' => 0, 'ANY_VALUE' => 0,
     ];
 
+    /** Functions that give a date, and the type of column it would be stored in. */
+    private const DATE_FUNCTIONS = [
+        'DATE' => 'date', 'LAST_DAY' => 'date', 'CURDATE' => 'date', 'CURRENT_DATE' => 'date', 'NOW' => 'datetime',
+        'CURRENT_TIMESTAMP' => 'datetime', 'LOCALTIME' => 'datetime', 'LOCALTIMESTAMP' => 'datetime', 'TIME' => 'time',
+    ];
+
+    /** The collation of a binary column. The parser of the translator needs the quotes: BINARY is a word of MySQL. */
+    private const BYTES = ' COLLATE `BINARY`';
+
+    /** Functions that compare their arguments: see Calls. */
+    private const COMPARING = ['GREATEST' => true, 'LEAST' => true, 'FIELD' => true, 'STRCMP' => true];
+
+    /** Functions that may have DISTINCT before their argument. */
+    private const AGGREGATES = ['COUNT' => true, 'SUM' => true, 'AVG' => true, 'MIN' => true, 'MAX' => true];
+
+    /** Words between SELECT and the first value. */
+    private const MODIFIERS = '~^(?:ALL|DISTINCT|DISTINCTROW|HIGH_PRIORITY|SQL_\w+)$~D';
+
+    /** The arithmetic operators, from the last that MySQL works out to the first. For SQLite the first four are equal. */
+    private const PRECEDENCE = [
+        '|' => 1, '&' => 2, '<<' => 3, '>>' => 3, '+' => 4, '-' => 4, '*' => 5, '/' => 5, '%' => 5, 'DIV' => 5, 'MOD' => 5, '^' => 6,
+    ];
+    private const LAST_BITWISE = 3;
+
     private const DATE_TYPES = ['date' => true, 'datetime' => true, 'timestamp' => true, 'time' => true, 'year' => true];
     private const INTEGER_TYPES = [
         'tinyint' => true, 'smallint' => true, 'mediumint' => true, 'int' => true, 'integer' => true, 'bigint' => true,
@@ -126,21 +154,37 @@ final class Expressions
     private string $target = '';
     /** @var list<string>|null */
     private ?array $targetColumns = null;
+    /** Whether the rows of the query being read are compared with each other: DISTINCT or UNION. */
+    private bool $unique = false;
+    /** @var array<int, bool> Which values it selects are text that needs a collation. */
+    private array $selected = [];
+    /** @var array<string, array> The expressions it gives a name to, by that name. */
+    private array $named = [];
+    /** @var array<string, true> Names of expressions that have a collation of their own. */
+    private array $collated = [];
+    /** @var array<string, true> Names of expressions that are compared byte by byte. */
+    private array $binary = [];
     /** Whether a name was used before the FROM that explains it. */
     private bool $early = false;
     private int $wrapped = 0;
+    private readonly bool $hasUnion;
 
-    /** @param list<string> $literals Grows when a literal is added. */
+    /**
+     * @param list<string>          $literals Grows when a literal is added.
+     * @param array<string, string> $names    What some parts were before the rewriter changed them.
+     */
     private function __construct(
         string $sql,
         private array &$literals,
         private readonly ?Schema $schema,
         private readonly bool $roundIntegers,
+        private readonly array $names,
     ) {
         preg_match_all(self::TOKENS, $sql, $matches);
         $this->tokens = $matches[0];
         $this->types = $matches['MARK'];
         $this->count = count($this->tokens);
+        $this->hasUnion = preg_match('~\b(?:UNION|EXCEPT|INTERSECT)\b~i', $sql) === 1;
     }
 
     /**
@@ -148,11 +192,16 @@ final class Expressions
      * @param bool         $roundIntegers Round what is assigned to an integer column. MySQL always does;
      *                                    SQLite only complains when the value has decimals.
      */
-    public static function rewrite(string $sql, array &$literals, ?Schema $schema = null, bool $roundIntegers = false): string
+    public static function rewrite(string $sql, array &$literals, ?Schema $schema = null, bool $roundIntegers = false, array $names = []): string
     {
         // A string next to a word needs a space if it becomes a number: WHERE'5' < n. Not in _utf8mb4'a' or x'ff'.
-        $spaced = (string) preg_replace(['~(\x00\d+\x00)(?=\w)~', '~\b(?!_|[nxb]\x00)([a-z]\w*)(?=\x00)~i'], '$1 ', $sql);
-        $pass = new self($spaced, $literals, $schema, $roundIntegers);
+        // So does a parenthesis that may become a call: AND(a)^(b).
+        $spaced = (string) preg_replace([
+            '~(\x00\d+\x00)(?=\w)~',
+            '~\b(?!_|[nxb]\x00)([a-z]\w*)(?=\x00)~i',
+            '~(?<![\w`.])(AND|OR|XOR|NOT|WHERE|ON|HAVING|SELECT|DISTINCT|CASE|WHEN|THEN|ELSE|BY|BETWEEN)(?=\()~i',
+        ], '$1 ', $sql);
+        $pass = new self($spaced, $literals, $schema, $roundIntegers, $names);
         if (!$pass->matchParentheses()) {
             return $sql;
         }
@@ -236,14 +285,21 @@ final class Expressions
     /**
      * Everything up to the parenthesis that closes this one, or to the end.
      *
-     * @return array{text: string, kinds: list<int>, items: list<array|null>, query: bool, tail: bool}
-     *         "items" are the values it lists, null for one that is not a plain value; "tail" says that the query cannot be a part of a UNION as it is.
+     * @param bool $union  Whether it is a query of a UNION.
+     * @param bool $writes Whether an INSERT writes the rows of this query.
+     * @param bool $window Whether it is what follows OVER.
+     *
+     * @return array{text: string, kinds: list<int>, items: list<array|null>, query: bool, tail: bool, binary: bool}
+     *         "items" are the values it lists, null for one that is not a plain value; "tail" says that the query cannot be a part of a UNION as it is;
+     *         "binary" says that some value is compared byte by byte.
      */
-    private function level(bool $top = false): array
+    private function level(bool $top = false, bool $union = false, bool $writes = false, bool $window = false): array
     {
-        $outer = [$this->clause, $this->target, $this->targetColumns];
+        $outer = [$this->clause, $this->target, $this->targetColumns, $this->unique, $this->selected, $this->named];
         $query = false;
         $tail = false;
+        $binary = false;
+        $union = $union || $this->isUnion();
         $kinds = [];
         $items = [];
         $item = 0;
@@ -253,19 +309,26 @@ final class Expressions
 
         while ($this->at < $this->count && $this->tokens[$this->at] !== ')') {
             $token = $this->tokens[$this->at];
-            if ($operand && $token === '(' && $this->startsQuery($this->at) && $this->isOperand($top)) {
-                $text .= $this->unionOperand();
+            if (($operand || $this->clause === 'INTO') && $token === '(' && $this->startsQuery($this->at) && $this->isOperand($top)) {
+                $text .= $this->unionOperand($this->clause === 'INTO' || $writes);
                 [$query, $tail, $operand] = [true, true, false];
                 $text .= $this->space();
                 continue;
             }
             $operand = false;
             $word = $this->word($this->at);
+            if ($window && ($word === 'PARTITION' || $word === 'ORDER') && $this->word($this->at + 2) === 'BY') {
+                $text .= $this->clause('ORDER') . $this->space();
+                continue;
+            }
             if (isset(self::CLAUSES[$word]) && !$this->isCall($word)) {
                 if ($word === 'SELECT' || $word === 'WITH') {
-                    if (!$query && !$top) {
+                    if (!$query && !$top && !$writes) {
                         // A subquery is not what an INSERT writes.
                         $this->target = '';
+                    }
+                    if (!$query) {
+                        $this->selected = [];
                     }
                     $query = true;
                 }
@@ -283,6 +346,10 @@ final class Expressions
                     $tail = true;
                 }
                 $text .= $this->clause($word);
+                if ($word === 'SELECT') {
+                    [$this->unique, $this->named] = [$union, []];
+                    $text .= $this->modifiers();
+                }
                 if ($operand && in_array($this->word($this->next()), ['ALL', 'DISTINCT'], true)) {
                     $text .= $this->space() . $this->tokens[$this->at++];
                 }
@@ -301,7 +368,7 @@ final class Expressions
             }
 
             $before = $this->at;
-            if ($query || $top) {
+            if ($query || $top || ($window && $this->clause === 'BY')) {
                 [$piece, $value] = $this->item($item);
             } else {
                 $value = $this->expression();
@@ -312,15 +379,47 @@ final class Expressions
                 $piece = $this->tokens[$this->at++];
                 $value = ['kind' => self::UNKNOWN, 'operand' => null];
             }
+            $binary = $binary || (!$query && $this->isBinary($value['operand'] ?? $value));
             if ($this->clause === 'SELECT' || !$query) {
                 $kinds[$item] = isset($kinds[$item]) ? self::UNKNOWN : $this->resolved($value);
                 $items[$item] = isset($items[$item]) ? null : $value['operand'] ?? null;
             }
             $text .= $piece . $this->space();
         }
-        [$this->clause, $this->target, $this->targetColumns] = $outer;
+        [$this->clause, $this->target, $this->targetColumns, $this->unique, $this->selected, $this->named] = $outer;
 
-        return ['text' => $text, 'kinds' => array_values($kinds), 'items' => array_values($items), 'query' => $query, 'tail' => $tail];
+        return [
+            'text' => $text, 'kinds' => array_values($kinds), 'items' => array_values($items),
+            'query' => $query, 'tail' => $tail, 'binary' => $binary,
+        ];
+    }
+
+    /** Whether the queries from here to the end of this level are joined by a UNION that removes repeated rows. */
+    private function isUnion(): bool
+    {
+        for ($i = $this->at; $this->hasUnion && $i < $this->count && $this->tokens[$i] !== ')'; ++$i) {
+            $i = $this->closing[$i] ?? $i;
+            $word = $this->word($i);
+            if ($word === 'EXCEPT' || $word === 'INTERSECT' || ($word === 'UNION' && $this->word($i + 2) !== 'ALL')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** DISTINCT and the other words that go before what a query selects. */
+    private function modifiers(): string
+    {
+        $text = '';
+        while (preg_match(self::MODIFIERS, $word = $this->word($i = $this->next())) === 1) {
+            $this->unique = $this->unique || str_starts_with($word, 'DISTINCT');
+            while ($this->at <= $i) {
+                $text .= $this->tokens[$this->at++];
+            }
+        }
+
+        return $text;
     }
 
     /** Reads the word that starts a clause, and what else belongs to it. */
@@ -393,10 +492,30 @@ final class Expressions
             case 'VALUES':
                 return [$this->row(), $other];
             case 'SELECT':
+                $start = $this->at;
                 $value = $this->expression();
-                $text = $this->target === '' ? $value['text'] : $this->store($value, $this->target, $this->column($index));
+                $written = strtr(implode('', array_slice($this->tokens, $start, $this->at - $start)), $this->names);
+                $this->selected[$index] ??= $this->needsCollation($value['operand']);
+                $text = $this->unique ? $this->collate($value) : $value['text'];
+                if ($this->target !== '') {
+                    return [$this->store(['text' => $text] + $value, $this->target, $this->column($index)) . $this->alias($value), $value];
+                }
+                $alias = $this->alias($value);
 
-                return [$text . $this->alias($value), $value];
+                // MySQL calls it what the statement says, and not what it has become.
+                return [$text . ($alias === '' && $text !== $written ? $this->nameAs($written) : $alias), $value];
+            case 'BY':
+                $value = $this->expression();
+                if (preg_match('~^\d+$~D', $value['text']) === 1) {
+                    // The position of a value that is selected.
+                    return [$value['text'] . ($this->selected[(int) $value['text'] - 1] ?? false ? ' COLLATE NOCASE' : ''), $value];
+                }
+                if ($value['operand'] !== null) {
+                    $value['operand'] = $this->plain($value['operand']);
+                    $value['text'] = $value['operand']['text'];
+                }
+
+                return [$this->collate($value), $value];
             default:
                 $value = $this->expression();
 
@@ -450,6 +569,23 @@ final class Expressions
         }
 
         return $text;
+    }
+
+    /**
+     * The name for a value that had none.
+     *
+     * @param string $written What the statement says, with its literals numbered.
+     */
+    private function nameAs(string $written): string
+    {
+        $isText = preg_match('~^\x00(\d+)\x00$~D', $written, $literal) === 1;
+        $name = $isText ? $this->literals[(int) $literal[1]] : (string) preg_replace_callback(
+            '~\x00(\d+)\x00~',
+            fn (array $m): string => SqlScanner::quote($this->literals[(int) $m[1]]),
+            $written,
+        );
+
+        return $name === '' || str_contains($name, "\0") ? '' : ' AS `' . str_replace('`', '``', $name) . '`';
     }
 
     /** The table and the columns after INSERT INTO. */
@@ -581,11 +717,18 @@ final class Expressions
         while ($this->at <= $i) {
             $text .= $this->tokens[$this->at++];
         }
-        $this->name(
-            $type === 'word' ? $this->tokens[$i] : $this->literals[self::index($this->tokens[$i])],
-            $value['kind'],
-            $value['operand']['name'] ?? '',
-        );
+        $name = $type === 'word' ? $this->tokens[$i] : $this->literals[self::index($this->tokens[$i])];
+        $this->name($name, $value['kind'], $value['operand']['name'] ?? '');
+        $name = strtolower(self::lastPart($name));
+        if (!isset($value['operand']['name'])) {
+            $this->named[$name] = $value;
+        }
+        if ($value['operand'] !== null && $this->isCollated($value['operand'])) {
+            $this->collated[$name] = true;
+        }
+        if ($this->isBinary($value['operand'])) {
+            $this->binary[$name] = true;
+        }
 
         return $text;
     }
@@ -614,11 +757,15 @@ final class Expressions
     }
 
     /** SQLite takes no parentheses around the queries of a UNION. */
-    private function unionOperand(): string
+    private function unionOperand(bool $writes): string
     {
         $before = ($this->types[$this->at - 1] ?? '') === 'word' ? ' ' : '';
         ++$this->at;
-        $query = $this->level();
+        // What it is joined with comes after its parenthesis, or before.
+        $outer = $this->at--;
+        $isUnion = $this->unique || $this->isUnion();
+        $this->at = $outer;
+        $query = $this->level(false, $isUnion, $writes);
         ++$this->at;
         $after = ($this->types[$this->at] ?? '') === 'word' ? ' ' : '';
 
@@ -646,7 +793,8 @@ final class Expressions
             $word = $this->word($i);
             if ($token === ')' || $token === ',' || $token === ';' || $word === 'AS'
                 || (isset(self::CLAUSES[$word]) && !$this->isCall($word, $i))
-                || $word === 'WHEN' || $word === 'THEN' || $word === 'ELSE' || $word === 'END') {
+                || $word === 'WHEN' || $word === 'THEN' || $word === 'ELSE' || $word === 'END'
+                || ($isValue && ($word === 'ASC' || $word === 'DESC'))) {
                 break;
             }
             if ($isValue && in_array($this->types[$i], ['word', 'literal', 'number'], true) && !isset(self::CONNECTORS[$word])) {
@@ -667,17 +815,13 @@ final class Expressions
             if ($token === '||' || $token === '&&') {
                 // OR and AND in MySQL. SQLite joins strings with the first, and does not know the second.
                 $text .= ($gap === '' ? ' ' : $gap) . ($token === '||' ? 'OR' : 'AND') . (($this->types[$this->at] ?? '') === 'space' ? '' : ' ');
+            } elseif (in_array($word, ['LIKE', 'REGEXP', 'RLIKE'], true) && $this->isBinary($last) && $this->word($this->next()) !== 'BINARY') {
+                // SQLite looks at the collation of the column for "=", and not here.
+                $text .= $gap . ($word === 'LIKE' ? 'LIKE' : 'REGEXP') . ' BINARY';
             } else {
                 $text .= $gap . $token;
             }
-            if ($word === 'INTERVAL') {
-                $boolean = false;
-                $text .= $this->space() . ($this->operand()['text'] ?? '');
-                if ($this->word($this->next()) !== '') {
-                    $text .= $this->space() . $this->tokens[$this->at++];
-                }
-                $isValue = true;
-            } elseif ($word === 'NOT' || $word === '' || isset(self::CONNECTORS[$word])) {
+            if ($word === 'NOT' || $word === '' || isset(self::CONNECTORS[$word])) {
                 $operands += $word === 'DISTINCT' || $word === 'ALL' ? 0 : 2;
             }
         }
@@ -730,51 +874,78 @@ final class Expressions
         return null;
     }
 
-    /** Terms joined by arithmetic. */
-    private function operand(): ?array
+    /**
+     * Terms joined by arithmetic.
+     *
+     * @param int $lowest The operators to read, by their precedence.
+     */
+    private function operand(int $lowest = 1): ?array
     {
-        $term = $this->term();
-        if ($term === null) {
-            return null;
-        }
-        $done = '';
-        $product = $term;
-        $isNumeric = false;
-        while (true) {
+        $left = $this->term();
+        while ($left !== null) {
             $start = $this->at;
             $gap = $this->space();
-            $operator = $this->token($this->at);
-            $word = $this->word($this->at);
-            if (!in_array($operator, ['+', '-', '*', '/', '%', '&', '|', '^', '<<', '>>'], true) && $word !== 'DIV' && $word !== 'MOD') {
+            $operator = strtoupper($this->token($this->at));
+            $precedence = self::PRECEDENCE[$operator] ?? 0;
+            if ($precedence < $lowest) {
                 $this->at = $start;
                 break;
             }
             ++$this->at;
             $after = $this->space();
-            $right = $this->term();
+            $moved = $this->interval($left, $gap . $operator . $after);
+            if ($moved !== null) {
+                $left = $moved;
+                continue;
+            }
+            $right = $this->operand($precedence + 1);
             if ($right === null) {
                 // An interval, or an error.
                 $this->at = $start;
                 break;
             }
-            $isNumeric = true;
-            if ($word === 'DIV') {
-                $product = self::value('CAST(' . $product['text'] . ' / ' . $right['text'] . ' AS SIGNED)', self::NUMERIC);
-            } elseif ($word === 'MOD') {
-                $product = self::value($product['text'] . $gap . '%' . $after . $right['text'], self::NUMERIC);
-            } elseif ($operator === '/') {
-                // SQLite divides integers without decimals.
-                $isDecimal = $product['kind'] === self::NUMBER && str_contains($product['text'], '.');
-                $product = self::value($product['text'] . ($isDecimal ? '' : ' * 1.0') . $gap . '/' . $after . $right['text'], self::NUMERIC);
-            } elseif ($operator === '*' || $operator === '%' || $operator === '^') {
-                $product = self::value($product['text'] . $gap . $operator . $after . $right['text'], self::NUMERIC);
-            } else {
-                $done .= $product['text'] . $gap . $operator . $after;
-                $product = $right;
-            }
+            $left = self::value($this->arithmetic($left, $gap, $operator, $after, $right), self::NUMERIC) + ['precedence' => $precedence];
         }
 
-        return $isNumeric ? self::value($done . $product['text'], self::NUMERIC) : $term;
+        return $left;
+    }
+
+    /** A date + INTERVAL n unit. */
+    private function interval(array $date, string $operator): ?array
+    {
+        if ($this->word($this->at) !== 'INTERVAL') {
+            return null;
+        }
+        $text = $this->tokens[$this->at++] . $this->space() . ($this->operand()['text'] ?? '');
+        if ($this->word($this->next()) !== '') {
+            $text .= $this->space() . $this->tokens[$this->at++];
+        }
+        $type = $this->movedDate('DATE_ADD', $date, $text);
+
+        return self::value($date['text'] . $operator . $text, $type === null ? self::UNKNOWN : self::TEXT)
+            + ($type === null ? [] : ['date' => $type, 'collated' => true]);
+    }
+
+    private function arithmetic(array $left, string $gap, string $operator, string $after, array $right): string
+    {
+        [$a, $b] = [$this->asNumber($left)['text'], $this->asNumber($right)['text']];
+        if (self::PRECEDENCE[$operator] <= self::LAST_BITWISE && ($right['precedence'] ?? self::LAST_BITWISE + 1) <= self::LAST_BITWISE) {
+            $b = '(' . $b . ')';
+        }
+        if ($operator === 'DIV') {
+            return 'mysql_div(' . $a . ', ' . $b . ')';
+        }
+        if ($operator === '^') {
+            // SQLite has no such operator. As text both ways: before PHP 8.4, a function gets a number in 32 bits.
+            return 'CAST(bitxor(CAST(' . $a . ' AS CHAR), CAST(' . $b . ' AS CHAR)) AS SIGNED)';
+        }
+        if ($operator === 'MOD') {
+            $operator = '%';
+        }
+        // SQLite divides integers without decimals.
+        $isDecimal = $left['kind'] === self::NUMBER && str_contains($a, '.');
+
+        return $a . ($operator === '/' && !$isDecimal ? ' * 1.0' : '') . $gap . $operator . $after . $b;
     }
 
     /** A value with its sign. */
@@ -798,13 +969,18 @@ final class Expressions
                 return self::value($token . $gap . $term['text'], self::NUMBER);
             }
 
-            return self::value($token . $gap . $term['text'], $token === '-' || $token === '+' || $token === '~' ? self::NUMERIC : self::TEXT);
+            if ($token === '-' || $token === '+' || $token === '~') {
+                return self::value($token . $gap . $this->asNumber($term)['text'], self::NUMERIC);
+            }
+
+            return self::value($token . $gap . $term['text'], self::TEXT) + ['collated' => true, 'binary' => true];
         }
         $term = $this->primary();
         while ($term !== null && $this->word($this->next()) === 'COLLATE') {
             // A collation is for strings.
             $text = $term['text'] . $this->space() . $this->tokens[$this->at++] . $this->space();
-            $term = self::value($text . ($this->at < $this->count ? $this->tokens[$this->at++] : ''), self::TEXT);
+            $name = $this->at < $this->count ? $this->tokens[$this->at++] : '';
+            $term = self::value($text . $name, self::TEXT) + ['collated' => true, 'binary' => preg_match('~(?:_bin|^binary)$~Di', $name) === 1];
         }
 
         return $term;
@@ -862,13 +1038,35 @@ final class Expressions
         ++$this->at;
         if (($this->types[$this->at] ?? '') === 'literal' && preg_match('~^(?:_\w+|[nxb])$~Di', $token) === 1) {
             // _utf8mb4'text', x'ff'.
-            return self::value($token . $this->tokens[$this->at++], self::TEXT);
+            return self::value($token . $this->tokens[$this->at++], self::TEXT) + ['collated' => $token[0] !== '_', 'binary' => $token[0] !== '_'];
         }
         if (in_array($word, ['DATE', 'TIME', 'TIMESTAMP'], true) && ($this->types[$this->next()] ?? '') === 'literal') {
-            return self::value($token . $this->space() . $this->tokens[$this->at++], self::TEXT);
+            // DATE '2024-01-05'.
+            $this->space();
+            $literal = $this->tokens[$this->at++];
+
+            return $this->castToDate($word === 'TIMESTAMP' ? 'datetime' : strtolower($word), self::value($literal, self::LITERAL) + ['literal' => self::index($literal)], null);
+        }
+
+        if ($this->clause === 'HAVING' && isset($this->named[$name = strtolower(trim($token, '`'))]) && $this->isTableColumn($name)) {
+            // The name of an expression and of a column too: SQLite would read the column.
+            $value = $this->named[$name];
+
+            return ['text' => '(' . $value['text'] . ')'] + ($value['operand'] ?? $value);
         }
 
         return ['text' => $token, 'kind' => self::NAME, 'name' => $token];
+    }
+
+    private function isTableColumn(string $name): bool
+    {
+        foreach ($this->schema === null ? [] : array_unique($this->tables) as $table) {
+            if ($this->schema->storage($table, $name) !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isCall(string $word, ?int $at = null): bool
@@ -885,28 +1083,198 @@ final class Expressions
     {
         $name = $this->tokens[$this->at++];
         $text = $name . $this->space() . $this->tokens[$this->at++];
+        if ($word === 'CAST' || $word === 'CONVERT') {
+            return $this->cast($text);
+        }
+        $isDistinct = isset(self::AGGREGATES[$word]) && $this->word($this->next()) === 'DISTINCT';
+        if ($isDistinct) {
+            $text .= $this->space() . $this->tokens[$this->at++] . $this->space();
+        }
         $arguments = $this->level();
-        $text .= $arguments['text'] . $this->tokens[$this->at++];
+        $inner = $arguments['text'];
+        $only = count($arguments['items']) === 1 ? $arguments['items'][0] : null;
+        if (($isDistinct || $word === 'MIN' || $word === 'MAX') && $this->needsCollation($only)) {
+            $inner = rtrim($inner, " \t\r\n") . ' COLLATE NOCASE';
+        } elseif ($isDistinct && $word === 'COUNT' && count($arguments['items']) > 1 && !in_array(null, $arguments['items'], true)) {
+            // SQLite only counts one value: the rows where none is NULL, joined.
+            $values = array_column($arguments['items'], 'text');
+            $inner = 'CASE WHEN ' . implode(' IS NOT NULL AND ', $values) . ' IS NOT NULL THEN CONCAT(quote('
+                . implode("), ',', quote(", $values) . ')) END COLLATE NOCASE';
+        } elseif (in_array($word, ['LOWER', 'UPPER', 'LCASE', 'UCASE'], true) && $only !== null && !$this->isTextOrUnknown($only)) {
+            // Before PHP 8.4, a function gets a number in 32 bits.
+            $inner = 'CAST(' . $inner . ' AS CHAR)';
+        }
+        if ($arguments['binary'] && isset(self::COMPARING[$word]) && !in_array(null, $arguments['items'], true)) {
+            $values = array_column($arguments['items'], 'text');
+            $values[0] .= self::BYTES;
+            $inner = implode(', ', $values);
+        }
+        $text .= $inner . $this->tokens[$this->at++];
         $kinds = $arguments['kinds'];
         if ($this->word($this->next()) === 'OVER') {
             $text .= $this->space() . $this->tokens[$this->at++] . $this->space();
-            $text .= $this->token($this->at) === '(' ? $this->group()['text'] : $this->token($this->at++);
+            $text .= $this->token($this->at) === '(' ? $this->group(true)['text'] : $this->token($this->at++);
         }
-        if ($word === 'NULLIF' && isset($arguments['items'][0], $arguments['items'][1]) && self::common($kinds) !== $this->resolved($arguments['items'][0])) {
+        if ($word === 'NULLIF' && isset($arguments['items'][0], $arguments['items'][1])) {
             // A function never converts what it gets; the comparison does.
             [$a, $b] = $arguments['items'];
-            $text = 'CASE WHEN ' . $this->compare($a, ' = ', '=', $b) . ' THEN NULL ELSE ' . $a['text'] . ' END';
+            $comparison = $this->compare($a, ' = ', '=', $b);
+            if (self::common($kinds) !== $this->resolved($a) || $comparison !== $a['text'] . ' = ' . $b['text']) {
+                $text = 'CASE WHEN ' . $comparison . ' THEN NULL ELSE ' . $a['text'] . ' END';
+            }
         }
 
         $kind = match (true) {
             isset(self::NUMERIC_FUNCTIONS[$word]) => self::NUMERIC,
             isset(self::TEXT_FUNCTIONS[$word]) => self::TEXT,
-            isset(self::CHOOSERS[$word]) => self::common(array_slice($kinds, self::CHOOSERS[$word], $word === 'NULLIF' ? 1 : null)),
-            $word === 'CAST' || $word === 'CONVERT' => preg_match('~\b(?:SIGNED|UNSIGNED|DECIMAL|DOUBLE|FLOAT|REAL|INTEGER)\b[^)]*(?:\([^)]*\)\s*)?$~i', $arguments['text']) === 1 ? self::NUMERIC : self::TEXT,
+            isset(self::CHOOSERS[$word]) => self::common(self::chosen($word, $kinds)),
+            isset(self::DATE_FUNCTIONS[$word]) => self::TEXT,
             default => self::UNKNOWN,
         };
+        $value = self::value($text, $kind);
+        if ($word === 'JSON_EXTRACT' && count($arguments['items']) === 2) {
+            // What it gives is JSON, but it is compared by the value in it.
+            return $value + ['plain' => 'mysql_json_value(' . $arguments['text'] . ')', 'collated' => true];
+        }
+        $date = self::DATE_FUNCTIONS[$word] ?? $this->movedDate($word, $arguments['items'][0] ?? null, $arguments['text'])
+            // ELT() gives text.
+            ?? ($word === 'ELT' ? null : $this->commonDate(self::chosen($word, $arguments['items'])));
+        if ($date !== null) {
+            return $value + ['date' => $date, 'collated' => true];
+        }
 
-        return self::value($text, $kind);
+        return $value + ['binary' => $arguments['binary']];
+    }
+
+    /** The values, or their kinds, that a function gives back as they are. */
+    private static function chosen(string $function, array $values): array
+    {
+        return isset(self::CHOOSERS[$function]) ? array_slice($values, self::CHOOSERS[$function], $function === 'NULLIF' ? 1 : null) : [];
+    }
+
+    /** The type of date of one of these values, when all of them have the same. */
+    private function commonDate(array $values): ?string
+    {
+        $type = null;
+        foreach ($values as $value) {
+            if ($value !== null && $value['kind'] === self::NULL) {
+                continue;
+            }
+            $date = $value === null ? null : $this->dateType($value);
+            if ($date === null || ($type !== null && $date !== $type)) {
+                return null;
+            }
+            $type = $date;
+        }
+
+        return $type;
+    }
+
+    /** The type of what DATE_ADD() and the like give. A date without a time only gets one from hours, minutes or seconds. */
+    private function movedDate(string $function, ?array $date, string $arguments): ?string
+    {
+        if ($date === null || !in_array($function, ['DATE_ADD', 'DATE_SUB', 'ADDDATE', 'SUBDATE'], true)) {
+            return null;
+        }
+        $type = isset($date['literal'])
+            ? (preg_match('~^\d{4}-\d{1,2}-\d{1,2}$~D', $this->literals[$date['literal']]) === 1 ? 'date' : null)
+            : $this->dateType($date);
+
+        return $type === 'date' && preg_match('~(?:HOUR|MINUTE|SECOND)\w*\s*$~i', $arguments) === 1 ? 'datetime' : $type;
+    }
+
+    /**
+     * CAST(value AS type) and CONVERT(value, type), with what SQLite does not do: to round, to
+     * keep only a part of a date, and to cut a text. CONVERT(value USING charset) stays as it is.
+     *
+     * @param string $text The function and its parenthesis.
+     */
+    private function cast(string $text): array
+    {
+        $gap = $this->space();
+        $value = $this->expression();
+        $start = $this->at;
+        $close = $start;
+        while ($this->tokens[$close] !== ')') {
+            $close = ($this->closing[$close] ?? $close) + 1;
+        }
+        $rest = implode('', array_slice($this->tokens, $start, $close - $start));
+        $this->at = $close + 1;
+        $asWritten = $text . $gap . $value['text'] . $rest . ')';
+        if (preg_match('~^\s*(?:AS\b|,)\s*([a-z]+)\s*(?:\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\))?\s*(?:INTEGER\s*|INT\s*)?$~Di', $rest, $type) !== 1) {
+            return self::value($asWritten, self::TEXT);
+        }
+        $source = $this->plain($value['operand'] ?? self::value('(' . $value['text'] . ')', $value['kind']));
+        $kind = $this->resolved($source);
+        $date = $this->dateType($source);
+        $isNumber = self::isNumber($kind);
+        [$name, $length] = [strtoupper($type[1]), $type[2] ?? ''];
+
+        switch ($name) {
+            case 'SIGNED':
+            case 'UNSIGNED':
+                if ($date !== null) {
+                    return self::value('CAST(' . $this->asNumber($source)['text'] . ' AS SIGNED)', self::NUMERIC);
+                }
+                if ($isNumber && !$this->isInteger($source)) {
+                    return self::value('CAST(ROUND(' . $source['text'] . ') AS SIGNED)', self::NUMERIC);
+                }
+                if ($kind === self::UNKNOWN || $kind === self::MIXED) {
+                    return self::value('CAST(mysql_signed(quote(' . $source['text'] . ')) AS SIGNED)', self::NUMERIC);
+                }
+
+                return self::value(isset($source['name']) || $isNumber || $kind === self::NAME ? $asWritten : 'CAST(' . $source['text'] . ' AS SIGNED)', self::NUMERIC);
+            case 'DEC':
+            case 'DECIMAL':
+            case 'NUMERIC':
+                return self::value('ROUND(' . $this->asNumber($source)['text'] . ', ' . ($type[3] ?? '0') . ')', self::NUMERIC);
+            case 'DOUBLE':
+            case 'FLOAT':
+            case 'REAL':
+                return self::value($asWritten, self::NUMERIC);
+            case 'DATE':
+            case 'DATETIME':
+            case 'TIME':
+                return $this->castToDate(strtolower($name), $source, $date);
+            case 'CHAR':
+            case 'NCHAR':
+                return self::value($length === '' ? $asWritten : 'LEFT(CAST(' . $value['text'] . ' AS CHAR), ' . $length . ')', self::TEXT);
+            default:
+                return self::value($asWritten, self::TEXT) + ['collated' => true, 'binary' => true];
+        }
+    }
+
+    /** @param string|null $from The type of the value, when it is a date already. */
+    private function castToDate(string $type, array $value, ?string $from): array
+    {
+        $text = isset($value['literal']) ? $this->literals[$value['literal']] : ($value['kind'] === self::NUMBER ? $value['text'] : null);
+        if ($text !== null && $type !== 'time' && ($date = Dates::toStore($type, $text)) !== null) {
+            return self::value($date === false ? 'NULL' : $this->add($date), self::TEXT) + ['date' => $type, 'collated' => true];
+        }
+        $sql = match (true) {
+            $from === $type || ($type === 'datetime' && $from === 'timestamp') => $value['text'],
+            $type === 'date' => 'DATE(' . $value['text'] . ')',
+            $type === 'time' => 'TIME(' . $value['text'] . ')',
+            default => 'DATE_FORMAT(' . $value['text'] . ', ' . $this->add('%Y-%m-%d %H:%i:%s') . ')',
+        };
+
+        return self::value($sql, self::TEXT) + ['date' => $type, 'collated' => true];
+    }
+
+    /** Whether a number has no decimals for sure. */
+    private function isInteger(array $value): bool
+    {
+        if ($value['kind'] === self::NUMBER) {
+            return preg_match('~^[+-]?\s*\w+$~D', $value['text']) === 1 && stripos($value['text'], 'e') === false;
+        }
+
+        return isset($value['name']) && $this->kind($value) === self::NAME && $this->storages($value['name']) === ['INTEGER'];
+    }
+
+    private function isTextOrUnknown(array $value): bool
+    {
+        // The name of a column that nobody knows is left alone.
+        return in_array($this->resolved($value), [self::TEXT, self::LITERAL, self::NAME, self::NULL], true);
     }
 
     /**
@@ -949,7 +1317,8 @@ final class Expressions
         $gap = $this->space();
         $subject = null;
         $differs = false;
-        $kinds = [];
+        $binary = false;
+        $kinds = $chosen = [];
         $word = '';
         while (true) {
             $value = $this->expression();
@@ -965,6 +1334,8 @@ final class Expressions
             } else {
                 if ($word !== 'WHEN') {
                     $kinds[] = $this->resolved($value);
+                    $chosen[] = $value['operand'];
+                    $binary = $binary || $this->isBinary($value['operand']);
                 }
                 $simple .= $text;
                 $searched .= $text;
@@ -984,16 +1355,18 @@ final class Expressions
             $simple .= $gap;
             $searched .= $gap;
             if ($word === 'END') {
-                return self::value($differs ? $searched : $simple, self::common($kinds));
+                $date = $this->commonDate($chosen);
+
+                return self::value($differs ? $searched : $simple, self::common($kinds)) + ($date === null ? ['binary' => $binary] : ['date' => $date, 'collated' => true]);
             }
         }
     }
 
-    /** @return array{text: string, kinds: list<int>, items: list<array|null>, query: bool, tail: bool} */
-    private function group(): array
+    /** @return array{text: string, kinds: list<int>, items: list<array|null>, query: bool, tail: bool, binary: bool} */
+    private function group(bool $window = false): array
     {
         $open = $this->tokens[$this->at++];
-        $level = $this->level();
+        $level = $this->level(window: $window);
         $level['text'] = $open . $level['text'] . $this->tokens[$this->at++];
 
         return $level;
@@ -1006,13 +1379,20 @@ final class Expressions
             // The column of a subquery behaves like a column, but its type is not known here.
             $kind = count($group['kinds']) === 1 ? $group['kinds'][0] : self::UNKNOWN;
 
-            return self::value($group['text'], self::common([$kind]));
+            $date = count($group['items']) === 1 ? $this->commonDate($group['items']) : null;
+
+            return self::value($group['text'], self::common([$kind])) + ($date !== null
+                ? ['date' => $date, 'collated' => true]
+                : ['collated' => count($group['kinds']) !== 1, 'binary' => $this->isBinary($group['items'][0] ?? null)]);
         }
         if (count($group['kinds']) !== 1) {
             return self::value($group['text'], self::ROW);
         }
 
-        return ['text' => $group['text']] + ($group['items'][0] ?? ['kind' => $group['kinds'][0]]);
+        $value = ['text' => $group['text']] + ($group['items'][0] ?? ['kind' => $group['kinds'][0]]);
+        unset($value['precedence']);
+
+        return $value;
     }
 
     // ----------------------------------------------------------- Comparisons
@@ -1020,6 +1400,7 @@ final class Expressions
     private function compare(array $left, string $sign, string $operator, array $right): string
     {
         $isRange = isset(self::MIRROR[$operator]);
+        [$left, $right] = $this->matchDates($this->plain($left), $this->plain($right));
         [$a, $b] = [$left['text'], $right['text']];
         [$leftNumber, $rightNumber] = [$this->number($left), $this->number($right)];
         $text = null;
@@ -1041,6 +1422,7 @@ final class Expressions
                     $leftKind === self::MIXED && self::isText($this->resolved($right)) ? 'CAST(' . $a . ' AS CHAR)' : $this->protect($left, $right),
                     $rightKind === self::MIXED && self::isText($this->resolved($left)) ? 'CAST(' . $b . ' AS CHAR)' : $this->protect($right, $left),
                 ];
+                $a .= $this->collationFor($left, $right);
             }
         }
         if ($operator !== '<=>') {
@@ -1089,8 +1471,11 @@ final class Expressions
         $in = $this->tokens[$this->at++] . $this->space();
         $start = $this->at;
         $operator = $gap . $not . $in;
+        $left = $this->plain($left);
         if ($this->startsQuery($start + 1)) {
-            return $left['text'] . $operator . $this->group()['text'];
+            $query = $this->group();
+
+            return $left['text'] . $this->collationFor($left, $query['items'][0] ?? null) . $operator . $query['text'];
         }
 
         // The items one by one, to change some.
@@ -1099,7 +1484,7 @@ final class Expressions
         $kind = $this->kind($left);
         $number = $this->number($left);
         $list = $this->tokens[$start];
-        $isMixed = false;
+        $isMixed = $isBinary = false;
         while ($this->at < $close) {
             if ($this->tokens[$this->at] === ',') {
                 $list .= $this->tokens[$this->at++];
@@ -1114,6 +1499,11 @@ final class Expressions
                 $list .= $this->tokens[$this->at++];
                 continue;
             }
+            if ($value['operand'] !== null) {
+                [$column, $item] = $this->matchDates($left, $value['operand']);
+                $value = $column === $left ? ['text' => $item['text'], 'kind' => $item['kind'], 'operand' => $item] : $value;
+            }
+            $isBinary = $isBinary || $this->isBinary($value['operand']);
             $itemNumber = $this->number($value['operand']);
             $itemKind = $value['operand'] === null ? $value['kind'] : $this->kind($value['operand']);
             $isMixed = $isMixed || ($itemKind !== self::TEXT && $itemKind !== self::LITERAL);
@@ -1129,7 +1519,10 @@ final class Expressions
         }
         $list .= $this->tokens[$this->at++];
         if ($number === null || !$isMixed) {
-            return $left['text'] . $operator . $list;
+            // SQLite does not look at the collations of a list.
+            $collation = $number === null ? $this->collationFor($left, ['kind' => self::LITERAL, 'binary' => $isBinary]) : '';
+
+            return $left['text'] . $collation . $operator . $list;
         }
 
         // SQLite converts neither side for a list: the string is looked up as such, and as a number.
@@ -1150,6 +1543,8 @@ final class Expressions
             return null;
         }
 
+        [, $low] = $this->matchDates($value = $this->plain($value), $this->plain($low));
+        [$value, $high] = $this->matchDates($value, $this->plain($high));
         $kind = $this->kind($value);
         [$lowNumber, $highNumber] = [$this->number($low), $this->number($high)];
         $isNumeric = self::isNumber($kind);
@@ -1169,9 +1564,188 @@ final class Expressions
             $b = $highNumber ?? $b . ($this->isString($high, $this->kind($high), true) ? ' + 0' : '');
         } else {
             [$a, $b] = [$this->protect($low, $value), $this->protect($high, $value)];
+            $text .= $this->collationFor($value, $low, $high);
         }
 
         return $text . $between . $a . $and . $b;
+    }
+
+    /** The value to compare, for one that is not written like that: see JSON_EXTRACT in call(). */
+    private function plain(array $value): array
+    {
+        return isset($value['plain']) ? ['text' => $value['plain'], 'kind' => self::UNKNOWN, 'collated' => true] : $value;
+    }
+
+    /**
+     * MySQL compares a date with anything as dates. A string is written like the ones that the
+     * column holds, and so is a number that can be a date; with another number, it is the date
+     * that becomes one.
+     *
+     * @return array{array, array} Both values, in the same order.
+     */
+    private function matchDates(array $left, array $right): array
+    {
+        if ($this->schema === null) {
+            return [$left, $right];
+        }
+        $literal = $this->dateIn($right) ?? $this->dateIn($left);
+        $isNamed = isset($left['name']) && isset($right['name']);
+        $isComputed = isset($left['date']) || isset($right['date']);
+        $isNumber = $this->kind($left) === self::NUMERIC || $this->kind($right) === self::NUMERIC;
+        if ($literal === null && !$isNamed && !$isComputed && !$isNumber) {
+            return [$left, $right];
+        }
+        [$leftType, $rightType] = [$this->dateType($left), $this->dateType($right)];
+        if ($leftType !== null && $rightType !== null) {
+            return [self::withTime($left, $leftType, $rightType), self::withTime($right, $rightType, $leftType)];
+        }
+        if ($leftType !== null) {
+            return $this->matchDate($left, $leftType, $right);
+        }
+        if ($rightType !== null) {
+            return array_reverse($this->matchDate($right, $rightType, $left));
+        }
+
+        return [$left, $right];
+    }
+
+    /** @return array{array, array} */
+    private function matchDate(array $date, string $type, array $other): array
+    {
+        $text = $this->dateIn($other);
+        $text = $text === '0' ? ($type === 'date' ? '0000-00-00' : '0000-00-00 00:00:00') : ($text === null ? null : Dates::toCompare($type, $text));
+        if ($text !== null) {
+            $literal = $this->add($text);
+
+            return [$date, ['text' => $literal, 'kind' => self::LITERAL, 'literal' => self::index($literal)]];
+        }
+
+        return self::isNumber($this->kind($other)) ? [$this->asNumber($date), $other] : [$date, $other];
+    }
+
+    /** What a literal says, when it is written like a date. */
+    private function dateIn(array $value): ?string
+    {
+        if (isset($value['literal'])) {
+            $text = $this->literals[$value['literal']];
+
+            return is_array(Dates::read($text)) ? $text : null;
+        }
+
+        return $value['kind'] === self::NUMBER && ($value['text'] === '0' || is_array(Dates::read($value['text']))) ? $value['text'] : null;
+    }
+
+    /** A DATE next to a DATETIME is its midnight. */
+    private static function withTime(array $value, string $type, string $other): array
+    {
+        return $type === 'date' && ($other === 'datetime' || $other === 'timestamp')
+            ? self::value('CONCAT(' . $value['text'] . ", ' 00:00:00')", self::TEXT) + ['collated' => true]
+            : $value;
+    }
+
+    /** The type of a date, for a column of a table or a function that gives one. */
+    private function dateType(array $value): ?string
+    {
+        if (isset($value['date'])) {
+            return $value['date'];
+        }
+        if (!isset($value['name']) || $this->schema === null || $this->kind($value) !== self::NAME || $this->storages($value['name']) !== ['TEXT']) {
+            return null;
+        }
+        $name = strtolower(self::lastPart($value['name']));
+        foreach ($this->tablesOf($value['name']) as $table) {
+            $type = $this->schema->columns($table)[$name]['type'] ?? null;
+            if ($type !== null) {
+                return Dates::asNumber($type) === null ? null : $type;
+            }
+        }
+
+        return null;
+    }
+
+    /** A value in an operation with numbers. */
+    private function asNumber(array $value): array
+    {
+        $value = $this->plain($value);
+        $format = Dates::asNumber($this->dateType($value) ?? '');
+
+        return $format === null ? $value : self::value('(DATE_FORMAT(' . $value['text'] . ', ' . $this->add($format) . ') + 0)', self::NUMERIC);
+    }
+
+    /**
+     * What to add to the left side of a comparison, so that SQLite compares as MySQL: byte by
+     * byte if any side comes from a binary column, and without telling "a" from "A" otherwise.
+     * By itself, SQLite takes the collation of the first column there is, and bytes without one.
+     */
+    private function collationFor(array $left, ?array ...$others): string
+    {
+        $columns = [];
+        $isBinary = false;
+        foreach ([$left, ...$others] as $value) {
+            if ($value === null) {
+                continue;
+            }
+            if ($this->isCollated($value) || ($value !== $left && self::isNumber($this->kind($value)))) {
+                return '';
+            }
+            $isBinary = $isBinary || $this->isBinary($value);
+            if (isset($value['name']) && $this->kind($value) === self::NAME) {
+                $columns[] = $value;
+            }
+        }
+        if ($isBinary) {
+            return $columns !== [] && !$this->isBinary($columns[0]) ? self::BYTES : '';
+        }
+
+        return $columns === [] && $this->needsCollation($left) ? ' COLLATE NOCASE' : '';
+    }
+
+    /** @param array{text: string, operand: array|null} $value */
+    private function collate(array $value): string
+    {
+        return $value['text'] . ($this->needsCollation($value['operand']) ? ' COLLATE NOCASE' : '');
+    }
+
+    /** Whether a value is a text that SQLite would compare byte by byte, and MySQL would not. */
+    private function needsCollation(?array $value): bool
+    {
+        return $value !== null && !$this->isCollated($value) && !$this->isBinary($value)
+            && in_array($this->kind($value), [self::TEXT, self::LITERAL, self::MIXED, self::UNKNOWN], true);
+    }
+
+    /** Whether nothing has to be added to a value: the statement says its collation, or it is a date. */
+    private function isCollated(array $value): bool
+    {
+        return isset($value['name'])
+            ? isset($this->collated[strtolower(self::lastPart($value['name']))]) && $this->kind($value) !== self::NAME
+            : $value['collated'] ?? false;
+    }
+
+    /** Whether a value is compared byte by byte: a column with a binary collation, or what is computed from one. */
+    private function isBinary(?array $value): bool
+    {
+        if (!isset($value['name'])) {
+            return $value['binary'] ?? false;
+        }
+
+        return $this->kind($value) === self::NAME
+            ? $this->isBinaryColumn($value)
+            : isset($this->binary[strtolower(self::lastPart($value['name']))]);
+    }
+
+    private function isBinaryColumn(?array $value): bool
+    {
+        if (!isset($value['name']) || $this->schema === null) {
+            return false;
+        }
+        $name = self::lastPart($value['name']);
+        foreach ($this->tablesOf($value['name']) as $table) {
+            if ($this->schema->storage($table, $name) !== null) {
+                return $this->schema->isBinary($table, $name);
+            }
+        }
+
+        return false;
     }
 
     /** What a value is where it is used: a name may stand for a computed value. */
@@ -1219,20 +1793,42 @@ final class Expressions
         if ($source !== '' && $source !== $name && $this->clause === 'HAVING') {
             return $this->columnKind($source, false);
         }
-        $table = $this->tableOf($name);
         $kind = null;
-        foreach ($table !== null ? [$table] : (str_contains($name, '.') ? [] : array_unique($this->tables)) as $candidate) {
-            $storage = $this->schema->storage($candidate, $column);
-            if ($storage !== null) {
-                $found = $storage === 'TEXT' ? self::TEXT : self::NUMERIC;
-                $kind = ($kind ?? $found) === $found ? $found : self::UNKNOWN;
-            }
+        foreach ($this->storages($name) as $storage) {
+            $found = $storage === 'TEXT' ? self::TEXT : self::NUMERIC;
+            $kind = ($kind ?? $found) === $found ? $found : self::UNKNOWN;
         }
         if ($kind === null && $source !== '' && $source !== $name) {
             return $this->columnKind($source, false);
         }
 
         return $kind ?? self::NAME;
+    }
+
+    /** @return list<string> How SQLite may store a column, by the tables that have one with its name. */
+    private function storages(string $name): array
+    {
+        if ($this->clause === 'SELECT' || $this->clause === '') {
+            $this->early = true;
+        }
+        $storages = [];
+        foreach ($this->tablesOf($name) as $table) {
+            $storages[] = $this->schema?->storage($table, self::lastPart($name));
+        }
+
+        return array_values(array_unique(array_filter($storages)));
+    }
+
+    /** @return list<string> The tables that a column may be of. */
+    private function tablesOf(string $name): array
+    {
+        $table = $this->tableOf($name);
+
+        return match (true) {
+            $table !== null => [$table],
+            str_contains($name, '.') => [],
+            default => array_values(array_unique($this->tables)),
+        };
     }
 
     private static function isNumber(int $kind): bool
@@ -1289,15 +1885,17 @@ final class Expressions
      */
     private function protect(array $literal, array $column): string
     {
-        if (!isset($literal['literal'], $column['name']) || $this->schema === null || !PassthroughPolicy::changesAsDate($this->literals[$literal['literal']])) {
+        if (!isset($literal['literal']) || $this->schema === null || !PassthroughPolicy::changesAsDate($this->literals[$literal['literal']])) {
             return $literal['text'];
+        }
+        if (!isset($column['name'])) {
+            return $column['kind'] === self::TEXT && !isset($column['date']) ? $this->split($literal['literal']) : $literal['text'];
         }
         if ($this->clause === 'SELECT') {
             $this->early = true;
         }
         $name = strtolower(self::lastPart($column['name']));
-        $table = $this->tableOf($column['name']);
-        foreach ($table !== null ? [$table] : (str_contains($column['name'], '.') ? [] : array_unique($this->tables)) as $candidate) {
+        foreach ($this->tablesOf($column['name']) as $candidate) {
             $type = $this->schema->columns($candidate)[$name]['type'] ?? null;
             if ($type !== null) {
                 return isset(self::DATE_TYPES[$type]) ? $literal['text'] : $this->split($literal['literal']);
@@ -1345,6 +1943,9 @@ final class Expressions
         }
         $type = $definition['type'];
         $literal = $value['operand']['literal'] ?? null;
+        if ($type === 'date' || $type === 'datetime' || $type === 'timestamp') {
+            return $this->storeDate($value, $type, $column);
+        }
         if ($type !== 'decimal' && !isset(self::INTEGER_TYPES[$type])) {
             return $literal !== null && !isset(self::DATE_TYPES[$type]) && PassthroughPolicy::changesAsDate($this->literals[$literal])
                 ? $this->split($literal)
@@ -1368,6 +1969,22 @@ final class Expressions
         }
 
         return 'ROUND(' . $text . ', ' . $definition['scale'] . ')';
+    }
+
+    /** A date as the column keeps it. SQLite would take a day that does not exist for the next month. */
+    private function storeDate(array $value, string $type, string $column): string
+    {
+        $literal = $value['operand']['literal'] ?? null;
+        $text = $literal !== null ? $this->literals[$literal] : ($value['kind'] === self::NUMBER ? $value['text'] : null);
+        $date = $text === null ? null : Dates::toStore($type, $text);
+        if ($date === false) {
+            if ($this->schema->strict) {
+                throw new QueryException('Incorrect ' . ($type === 'date' ? 'date' : 'datetime') . " value: '$text' for column '$column' at row 1", '22007', 1292);
+            }
+            $date = $type === 'date' ? '0000-00-00' : '0000-00-00 00:00:00';
+        }
+
+        return $date === null || $date === $text ? $value['text'] : $this->add($date);
     }
 
     // --------------------------------------------------------------- Helpers

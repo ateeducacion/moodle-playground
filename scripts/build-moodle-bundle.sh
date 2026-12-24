@@ -130,9 +130,11 @@ fi
 # site as install.sq3 in the schema Moodle's MySQL generator creates. Cached
 # next to the regular snapshot under a key of everything else that shapes it.
 # MYSQL_SNAPSHOT=0 skips it; the runtime then installs from scratch in that mode.
+# Without the library (see patch-moodle-source.sh) there is no such mode at all.
 MYSQL_SNAPSHOT_FILE="$SNAPSHOT_DIR/install.mysql.sq3.gz"
 rm -f "$MYSQL_SNAPSHOT_FILE"
-if [ "${MYSQL_SNAPSHOT:-1}" != "0" ] && [ -f "$SNAPSHOT_DIR/install.sq3" ]; then
+if [ "${MYSQL_SNAPSHOT:-1}" != "0" ] && [ -f "$SNAPSHOT_DIR/install.sq3" ] \
+  && { [ -d "$MOODLE_DIR/lib/dml/mysql_shim" ] || [ -d "$MOODLE_DIR/public/lib/dml/mysql_shim" ]; }; then
   MYSQL_HASH=$( { find "$REPO_DIR/php/mysql-shim/src" "$REPO_DIR/php/mysql-shim/bin" -type f | sort | xargs cat; \
     cat "$REPO_DIR/php/mysql-shim/autoload.php" \
       "$SCRIPT_DIR/generate-mysql-snapshot.sh" \

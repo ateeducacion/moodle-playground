@@ -84,8 +84,9 @@ Moodle's `mysqli_native_moodle_database` uses. For each statement it:
 3. rewrites the MySQL constructs neither SQLite nor the translator accepts
    (`GROUP_CONCAT … SEPARATOR`, `POSITION(a IN b)`, `^`, binary `LIKE`/`REGEXP`,
    custom `ESCAPE`, `MATCH … AGAINST`), and the expressions that SQLite evaluates
-   in another way: numbers compared with strings, `/`, `DIV`, `MOD`, `<=>`, `!`,
-   parenthesised `UNION` operands, and what is rounded when it is stored;
+   in another way: numbers compared with strings, dates, the collation of computed
+   text, `/`, `DIV`, `MOD`, `<=>`, `!`, `CAST`, names in `HAVING`, parenthesised
+   `UNION` operands, and what is rounded when it is stored;
 4. runs plain `SELECT`/`INSERT`/`UPDATE`/`DELETE` directly on PDO SQLite when a
    conservative policy says SQLite reads them the same way, and
 5. hands everything else — all DDL, `information_schema`, MySQL-only syntax,
@@ -100,11 +101,12 @@ driver that opens the library instead of a network connection.
 
 ## Evidence
 
-- Library: `php/mysql-shim`, 1820 PHPUnit tests (2497 assertions). Infection
+- Library: `php/mysql-shim`, 2028 PHPUnit tests (4498 assertions). Infection
   mutation run: 5343 mutants, 100 % covered, mutation score 92.2 %
   (`composer mutation`; needs pcov or Xdebug).
-- `tests/reference` holds what a MariaDB 11.8 server answers to 175 queries and
-  29 writes; both paths must give the same (`tests/MysqlReferenceTest.php`).
+- `tests/reference` holds what a MariaDB 11.8 server answers to 175 queries,
+  29 writes and 32 scripts of 495 statements in total, with the names of the
+  columns; both paths must give the same (`tests/MysqlReferenceTest.php`).
 - Omeka S 4.3.0 with the 100 most downloaded modules of its catalogue that are
   hosted on GitHub and support version 4, one at a time: install, crawl of the
   admin, public and API pages, forms, API calls and uninstall, on native PHP
@@ -163,7 +165,9 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
   it into `lib/dml/mysql_shim/` of the bundle together with the WordPress
   translator 3.2.1 (GPL-2.0-or-later), downloaded from its release and checked
   against a pinned SHA-256. `bin/patch-translator.php` applies our fixes to it
-  as exact-match replacements that fail the build if upstream changes.
+  as exact-match replacements that fail the build if upstream changes. If the
+  download itself fails, the build warns and leaves the mode out, because the
+  default mode does not need it; `?db=mysql` on that bundle stops with a message.
 - **Storage**: unchanged. The data is a SQLite file in MEMFS. The mode has its
   own database name and file (`moodle_<scope>_<runtime>_mysql.sq3.php`), so the
   install marker of one mode never vouches for the other's file.
@@ -196,9 +200,9 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
 
 - A second database mode to test, and about 1 MB more PHP in every bundle
   (library and translator) plus 0.8 MB per branch for the snapshot.
-- We depend on a WordPress project for the translator, and carry twelve patches
-  on it: binary column collations, the constraint names of a dropped table, three
-  hooks for the functions it lacks or gets wrong, `UPDATE` with outer joins (three),
+- We depend on a WordPress project for the translator, and carry fifteen patches
+  on it: column and table collations (three), the constraint names of a dropped table,
+  four hooks for the functions it lacks or gets wrong, `UPDATE` with outer joins (three),
   `DELETE` with table aliases, `HAVING` without `GROUP BY`, adding months to the
   last days of a month, and the tables of `information_schema` that it lacks.
 - It is MySQL's dialect on SQLite's engine, so some behaviour differs:
@@ -207,7 +211,9 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
     accent-insensitive;
   - `VARCHAR` lengths are not enforced;
   - affected rows count the rows that matched, not the ones that changed;
-  - there are no views, triggers, routines or spatial functions;
+  - `=` between a `DATE` and a `DATETIME` column is never true, and a `_bin` column
+    compared with an ordinary one follows the one on the left;
+  - there are no views, triggers, routines, generated columns or spatial functions;
   - numbers follow SQLite (64-bit integers, no unsigned types), and decimals are
     shown without their final zeros;
   - a string is compared as a number only when all of it is one, and two columns

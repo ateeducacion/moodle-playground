@@ -287,8 +287,16 @@ fi
 if [ -f "$MYSQLI_SQLITE_DRIVER_PATCH" ]; then
   mkdir -p "$SOURCE_DIR/${PUB}lib/dml"
   cp "$MYSQLI_SQLITE_DRIVER_PATCH" "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php"
+  MYSQL_SHIM_STATUS=0
   MYSQL_SHIM_CACHE_DIR=${MYSQL_SHIM_CACHE_DIR:-"$SCRIPT_DIR/../.cache/mysql-shim"} PHP=${PHP_BIN:-php} \
-    "$MYSQL_SHIM_DIR/bin/build-dist.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim"
+    "$MYSQL_SHIM_DIR/bin/build-dist.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim" || MYSQL_SHIM_STATUS=$?
+  if [ "$MYSQL_SHIM_STATUS" -eq 3 ]; then
+    # Only the download failed. The regular mode does not need any of this.
+    echo "WARNING: building without the MySQL mode: ?db=mysql will not work with this bundle" >&2
+    rm -rf "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim"
+  elif [ "$MYSQL_SHIM_STATUS" -ne 0 ]; then
+    exit "$MYSQL_SHIM_STATUS"
+  fi
 fi
 
 if [ -f "$SQLITE_GENERATOR_PATCH" ]; then

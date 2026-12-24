@@ -33,13 +33,16 @@ final class SchemaChanges
     private const FOREIGN_KEY = '~,\s*\n\s*(CONSTRAINT `((?:[^`]|``)+)` FOREIGN KEY [^\n]*?)(?=,?\n)~';
 
     private readonly \Closure $run;
+    private readonly \Closure $rewrite;
 
     /**
-     * @param callable(string): Result $run Runs a statement the way an application would.
+     * @param callable(string): Result $run     Runs a statement the way an application would.
+     * @param callable(string): string $rewrite What the translator gets for a query.
      */
-    public function __construct(private readonly \PDO $pdo, callable $run)
+    public function __construct(private readonly \PDO $pdo, callable $run, callable $rewrite)
     {
         $this->run = $run(...);
+        $this->rewrite = $rewrite(...);
     }
 
     public static function handles(string $verb): bool
@@ -93,6 +96,10 @@ final class SchemaChanges
             // The translator would leave the name as it is without a word.
             throw new QueryException("This version of MySQL on SQLite doesn't yet support 'RENAME TO with other changes'", '42000', 1235);
         }
+        if (preg_match('~\bAS\s*\(~i', $skeleton) === 1 && self::hasGeneratedColumn($translator, $sql)) {
+            // The translator would create it as a plain column, always NULL.
+            throw new QueryException("This version of MySQL on SQLite doesn't yet support 'GENERATED COLUMNS'", '42000', 1235);
+        }
         if ($verb === 'CREATE' && preg_match('~^\s*CREATE\s+(?:TEMPORARY\s+)?TABLE\b.*\b(?:LIKE|SELECT)\b~is', $skeleton) === 1) {
             $result = $this->copyTable($translator, $sql);
             if ($result !== null) {
@@ -102,6 +109,19 @@ final class SchemaChanges
         $statement = $translator->query($sql);
 
         return $statement->columnCount() > 0 ? Result::read($statement) : Result::done();
+    }
+
+    private static function hasGeneratedColumn(\WP_MySQL_On_SQLite $translator, string $sql): bool
+    {
+        $parser = $translator->create_parser($sql);
+        $parser->next_query();
+        foreach ($parser->get_query_ast()?->get_descendant_nodes('fieldDefinition') ?? [] as $column) {
+            if ($column->has_child_token(\WP_MySQL_Lexer::AS_SYMBOL)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function foreignKeysAreOn(): bool
@@ -264,7 +284,7 @@ final class SchemaChanges
         }
 
         $query = $text(self::withoutParentheses($select->get_first_child_node()));
-        $rows = $translator->query($query);
+        $rows = $translator->query(($this->rewrite)($query));
         $columns = $this->columns($translator, $rows);
         $elements = $create->get_first_child_node('tableElementList');
         $defined = array_map(

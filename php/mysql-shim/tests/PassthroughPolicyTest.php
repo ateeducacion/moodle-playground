@@ -27,7 +27,7 @@ final class PassthroughPolicyTest extends TestCase
         yield 'common functions' => ["SELECT COALESCE(a, 'x'), LOWER(a), UPPER(a), ABS(b), NULLIF(a, b), IFNULL(a, b) FROM t", 'SELECT'];
         yield 'datetime' => ["SELECT * FROM t WHERE d = '2024-01-05 10:20:30' OR d = '0000-00-00 00:00:00'", 'SELECT'];
         yield 'comparison made by our function' => ["SELECT * FROM t WHERE mysql_compare(quote(a), '5') > 0", 'SELECT'];
-        yield 'string functions' => ["SELECT SUBSTR(a, 1, 2), SUBSTRING(a, 2), REPLACE(a, 'x', 'y'), TRIM(a), LTRIM(a), RTRIM(a), ROUND(b, 2) FROM t", 'SELECT'];
+        yield 'string functions' => ["SELECT SUBSTR(a, 1, 2), SUBSTRING(a, 2), REPLACE(a, 'x', 'y'), TRIM(a), LTRIM(a), RTRIM(a) FROM t", 'SELECT'];
         yield 'subquery and in list' => ['SELECT * FROM t WHERE id IN (1, 2) AND EXISTS (SELECT 1 FROM u WHERE u.t = t.id) AND NOT (a = 1 OR (b = 2))', 'SELECT'];
         yield 'derived table and join' => ['SELECT x.id FROM (SELECT id FROM t) x JOIN u ON (u.id = x.id) LEFT JOIN v USING (id)', 'SELECT'];
         yield 'case expression' => ["SELECT CASE WHEN (a = 1) THEN (2) ELSE (3) END FROM t ORDER BY (a), b DESC", 'SELECT'];

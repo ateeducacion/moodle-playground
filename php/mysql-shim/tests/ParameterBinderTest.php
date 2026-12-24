@@ -14,7 +14,7 @@ final class ParameterBinderTest extends TestCase
     /** @return iterable<string, array{string, array<int|string, mixed>, string}> */
     public static function bindProvider(): iterable
     {
-        yield 'no parameters' => ['SELECT ? FROM t', [], 'SELECT ? FROM t'];
+        yield 'no parameters' => ["SELECT '?' FROM t", [], "SELECT '?' FROM t"];
         yield 'positional from one' => ['SELECT ?, ?', [1 => 'a', 2 => 5], "SELECT 'a', 5"];
         yield 'positional from zero' => ['SELECT ?, ?', ['a', 5], "SELECT 'a', 5"];
         yield 'named' => ['SELECT :a, :b_2, :a', ['a' => 1, 'b_2' => 'x'], "SELECT 1, 'x', 1"];

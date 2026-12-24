@@ -40,14 +40,16 @@ final class TranslatorPatchTest extends TestCase
         self::assertSame(array_keys(TRANSLATOR_PATCHES), patch_translator($this->directory));
         $patched = file_get_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php');
         self::assertStringContainsString('COLLATE BINARY', $patched);
-        foreach (['function-calls', 'keyword-function-calls', 'having-without-group-by', 'month-arithmetic', 'trim-function', 'empty-information-schema-tables', 'update-with-outer-join', 'update-list-value'] as $name) {
+        foreach (['function-calls', 'keyword-function-calls', 'having-without-group-by', 'month-arithmetic', 'trim-function', 'empty-information-schema-tables', 'update-with-outer-join', 'update-list-value', 'substring-function'] as $name) {
             self::assertStringContainsString('// mysql-shim: ' . $name . '.', $patched);
         }
         $builder = file_get_contents($this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php');
         self::assertStringContainsString("'referential_constraints'", $builder);
         self::assertStringContainsString("'key_column_usage'", $builder);
         self::assertStringContainsString("'check_constraints'", $builder);
-        self::assertStringEndsWith(TRANSLATOR_PATCHES['drop-table-constraints']['from'], $builder);
+        self::assertStringContainsString('// mysql-shim: table-collation.', $builder);
+        self::assertStringContainsString('// mysql-shim: column-default-collation.', $builder);
+        self::assertStringContainsString(TRANSLATOR_PATCHES['drop-table-constraints']['from'], $builder);
 
         self::assertSame([], patch_translator($this->directory));
         self::assertSame($patched, file_get_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php'));

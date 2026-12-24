@@ -107,6 +107,49 @@ const TRANSLATOR_PATCHES = [
             . "\t\t\t\treturn \\MysqlShim\\Calls::trim( 'FROM' === strtoupper( \$side ) ? 'BOTH' : \$side, \$arguments[0] ?? null, \$text );\n"
             . "\t\t\tcase 'substringFunction':\n",
     ],
+    // SUBSTRING(), with the positions that SQLite reads in another way: see MysqlShim\Calls.
+    'substring-function' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\t\tif ( count( \$nodes ) === 2 ) {\n\t\t\t\t\treturn sprintf(\n\t\t\t\t\t\t'SUBSTR(%s, %s)',\n",
+        'to' => "\t\t\t\t// mysql-shim: substring-function.\n"
+            . "\t\t\t\t\$shim_sql = \\MysqlShim\\Calls::sql( 'SUBSTRING', array_map( array( \$this, 'translate' ), \$nodes ) );\n"
+            . "\t\t\t\tif ( null !== \$shim_sql ) {\n\t\t\t\t\treturn \$shim_sql;\n\t\t\t\t}\n"
+            . "\t\t\t\tif ( count( \$nodes ) === 2 ) {\n\t\t\t\t\treturn sprintf(\n\t\t\t\t\t\t'SUBSTR(%s, %s)',\n",
+    ],
+    // Upstream takes the collation of the first column that has one for the table, and does not
+    // give the one of the table to its columns ("@TODO: We should get them from table/DB").
+    'table-collation' => [
+        'file' => 'sqlite/class-wp-sqlite-information-schema-builder.php',
+        'from' => "\t\t\$collate_node = \$node->get_first_descendant_node( 'collationName' );\n\t\tif ( null === \$collate_node ) {\n",
+        'to' => "\t\t// mysql-shim: table-collation.\n"
+            . "\t\t\$collate_node = null;\n"
+            . "\t\tforeach ( \$node->get_descendant_nodes( 'createTableOption' ) as \$option ) {\n"
+            . "\t\t\t\$collate_node = \$option->get_first_descendant_node( 'collationName' ) ?? \$collate_node;\n"
+            . "\t\t}\n"
+            . "\t\tif ( null === \$collate_node ) {\n",
+    ],
+    'column-default-collation' => [
+        'file' => 'sqlite/class-wp-sqlite-information-schema-builder.php',
+        'from' => "\t\tlist ( \$charset, \$collation )        = \$this->get_column_charset_and_collation( \$node, \$data_type );\n",
+        'to' => "\t\tlist ( \$charset, \$collation )        = \$this->get_column_charset_and_collation( \$node, \$data_type );\n"
+            . "\t\t// mysql-shim: column-default-collation.\n"
+            . "\t\tif ( null !== \$collation && null === \$node->get_first_descendant_node( 'collationName' ) && null === \$node->get_first_descendant_node( 'charsetWithOptBinary' ) ) {\n"
+            . "\t\t\tforeach ( \$this->temporary_information_schema_exists ? array( true, false ) : array( false ) as \$is_temporary ) {\n"
+            . "\t\t\t\t\$table_collation = \$this->connection->query(\n"
+            . "\t\t\t\t\tsprintf(\n"
+            . "\t\t\t\t\t\t'SELECT TABLE_COLLATION FROM %s WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?',\n"
+            . "\t\t\t\t\t\t\$this->connection->quote_identifier( \$this->get_table_name( \$is_temporary, 'tables' ) )\n"
+            . "\t\t\t\t\t),\n"
+            . "\t\t\t\t\tarray( self::SAVED_DATABASE_NAME, \$table_name )\n"
+            . "\t\t\t\t)->fetchColumn();\n"
+            . "\t\t\t\tif ( is_string( \$table_collation ) ) {\n"
+            . "\t\t\t\t\t\$collation = \$table_collation;\n"
+            . "\t\t\t\t\t\$charset   = substr( \$collation, 0, strpos( \$collation, '_' ) );\n"
+            . "\t\t\t\t\tbreak;\n"
+            . "\t\t\t\t}\n"
+            . "\t\t\t}\n"
+            . "\t\t}\n",
+    ],
     // Upstream turns UPDATE with joins into UPDATE ... FROM with every join condition in WHERE.
     // That leaves out the rows an outer join would add, and a condition written with USING.
     // Here each value comes from the joined tables as they are written.

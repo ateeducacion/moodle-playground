@@ -2731,6 +2731,17 @@ export async function bootstrapMoodle({
   const prepareMs = Math.round(performance.now() - tPrepare);
   publish(`Runtime preparation completed in ${prepareMs}ms.`, 0.86);
 
+  // A bundle may have been built without the library of this mode.
+  // See scripts/patch-moodle-source.sh.
+  if (
+    dbDialect === DB_DIALECT_MYSQL &&
+    !(await php.analyzePath(`${webRoot}/lib/dml/mysql_shim`)).exists
+  ) {
+    throw new Error(
+      "This Moodle bundle was built without the MySQL mode. Remove db=mysql from the address to use the regular database.",
+    );
+  }
+
   // Update php.ini entries if blueprint specifies non-default timezone or debug display
   const iniOverrides = {};
   if (effectiveConfig.timezone && effectiveConfig.timezone !== "UTC") {

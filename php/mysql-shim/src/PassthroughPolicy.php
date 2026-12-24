@@ -54,7 +54,7 @@ final class PassthroughPolicy
         'VALUES' => true, 'WHEN' => true, 'WHERE' => true,
         'ABS' => true, 'AVG' => true, 'COALESCE' => true, 'COUNT' => true, 'IFNULL' => true,
         'LOWER' => true, 'LTRIM' => true, 'MAX' => true, 'MIN' => true, 'MYSQL_COMPARE' => true, 'NULLIF' => true,
-        'QUOTE' => true, 'REPLACE' => true, 'ROUND' => true, 'RTRIM' => true, 'SUBSTR' => true, 'SUBSTRING' => true,
+        'QUOTE' => true, 'REPLACE' => true, 'RTRIM' => true, 'SUBSTR' => true, 'SUBSTRING' => true,
         'SUM' => true, 'TRIM' => true, 'UPPER' => true,
     ];
 
@@ -127,8 +127,25 @@ final class PassthroughPolicy
             $skeleton = (string) preg_replace('~^\s*INSERT\s+INTO\s+' . self::IDENTIFIER . '~i', '', $skeleton);
         }
         preg_match_all('~([A-Za-z_][A-Za-z0-9_$]*)\s*\(~', $skeleton, $matches);
+        $substrings = false;
         foreach ($matches[1] as $name) {
-            if (!isset(self::CALLABLE[strtoupper($name)])) {
+            $name = strtoupper($name);
+            if (!isset(self::CALLABLE[$name])) {
+                return false;
+            }
+            $substrings = $substrings || $name === 'SUBSTR' || $name === 'SUBSTRING';
+        }
+
+        return !$substrings || self::substringsAreSafe($skeleton);
+    }
+
+    /** SQLite reads a position of 0, and negative positions and lengths, in another way. */
+    private static function substringsAreSafe(string $skeleton): bool
+    {
+        preg_match_all('~\bSUBSTR(?:ING)?\s*(?=(\((?:[^()]++|(?1))*+\)))~i', $skeleton, $calls);
+        foreach ($calls[1] as $call) {
+            $arguments = array_map('trim', explode(',', (string) preg_replace('~(\((?:[^()]++|(?1))*+\))~', '', substr($call, 1, -1))));
+            if (preg_match('~^[1-9]\d*$~D', $arguments[1] ?? '') !== 1 || preg_match('~^\d+$~D', $arguments[2] ?? '0') !== 1) {
                 return false;
             }
         }

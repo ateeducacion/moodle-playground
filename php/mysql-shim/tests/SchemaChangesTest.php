@@ -428,4 +428,39 @@ final class SchemaChangesTest extends TestCase
         self::assertFalse(SchemaChanges::handles('INSERT'));
         self::assertFalse(SchemaChanges::handles('ANALYZE'));
     }
+
+    public function testAGeneratedColumnIsRefused(): void
+    {
+        $engine = self::family();
+        foreach ([
+            'CREATE TABLE g (a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)', 'CREATE TABLE g (a INT, b INT AS (a + 1))',
+            'ALTER TABLE parent ADD COLUMN g INT AS (id + 1) VIRTUAL',
+        ] as $sql) {
+            try {
+                $engine->query($sql);
+                self::fail($sql);
+            } catch (QueryException $e) {
+                self::assertSame([1235, '42000'], [$e->errno, $e->sqlState], $sql);
+            }
+        }
+        // AS and a parenthesis, and nothing generated.
+        $engine->query('CREATE TABLE g AS (SELECT 1 AS a)');
+        self::assertSame([['1']], array_map(static fn (array $row): array => array_map(strval(...), $row), self::rows($engine, 'SELECT a FROM g')));
+    }
+
+    public function testTheColumnsOfATableTakeItsCollation(): void
+    {
+        $engine = Engine::open(':memory:', ['translator' => MYSQL_SHIM_TRANSLATOR]);
+        $engine->query('CREATE TABLE c (a VARCHAR(9), b VARCHAR(9) COLLATE utf8mb4_unicode_ci, d VARCHAR(9) CHARACTER SET utf8mb4) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
+        $engine->query('ALTER TABLE c ADD COLUMN e VARCHAR(9)');
+        $engine->query("INSERT INTO c VALUES ('x', 'x', 'x', 'x')");
+        // The one of the first column is not the one of the table.
+        $engine->query('CREATE TABLE d (a VARCHAR(9) COLLATE utf8mb4_bin, b VARCHAR(9))');
+        $engine->query("INSERT INTO d VALUES ('x', 'x')");
+
+        self::assertSame([[0, 1, 1, 0]], self::rows($engine, "SELECT a = 'X', b = 'X', d = 'X', e = 'X' FROM c"));
+        self::assertSame([[0, 1]], self::rows($engine, "SELECT a = 'X', b = 'X' FROM d"));
+        $collations = self::rows($engine, "SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_NAME = 'c' ORDER BY ORDINAL_POSITION");
+        self::assertSame(['utf8mb4_bin', 'utf8mb4_unicode_ci', 'utf8mb4_bin'], [$collations[0][0], $collations[1][0], $collations[3][0]]);
+    }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MysqlShim\Mysqli;
 
 use MysqlShim\Engine;
+use MysqlShim\Numbers;
 use MysqlShim\QueryException;
 use MysqlShim\SqlScanner;
 
@@ -174,7 +175,9 @@ final class Connection
         $rows = [];
         foreach ($result->rows as $row) {
             foreach ($row as $i => $value) {
-                if ($value !== null && !is_string($value)) {
+                if (is_float($value)) {
+                    $row[$i] = Numbers::text($value, !($result->computed[$i] ?? true));
+                } elseif ($value !== null && !is_string($value)) {
                     $row[$i] = (string) $value;
                 }
             }

@@ -26,6 +26,9 @@ final class QueryException extends \RuntimeException
         'unrecognized token' => [1064, '42000'],
         'Failed to parse the MySQL query' => [1064, '42000'],
         'cannot store' => [1366, 'HY000'],
+        'Incorrect date value' => [1292, '22007'],
+        'Incorrect datetime value' => [1292, '22007'],
+        'Incorrect time value' => [1292, '22007'],
     ];
 
     public function __construct(

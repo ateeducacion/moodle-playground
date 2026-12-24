@@ -236,6 +236,21 @@ describe("bootstrapMoodle", () => {
     assert.equal(typeof result.timings.prepareMs, "number");
   });
 
+  it("says that the bundle has no MySQL mode instead of failing in Moodle", async () => {
+    const php = makePhp();
+    await assert.rejects(
+      boot(php, { dbDialect: "mysql" }),
+      /built without the MySQL mode\. Remove db=mysql/,
+    );
+    assert.equal(php.fs.has(INSTALL_STATE), false);
+
+    const withLibrary = makePhp({
+      files: { "/www/moodle/lib/dml/mysql_shim": "" },
+    });
+    await boot(withLibrary, { dbDialect: "mysql" });
+    assert.ok(withLibrary.requests.includes("/__config_normalizer.php"));
+  });
+
   it("fails without writing the install marker when a CLI stage is incomplete", async () => {
     const php = makePhp({
       request: {

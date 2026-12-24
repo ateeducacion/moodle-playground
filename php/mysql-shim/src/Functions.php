@@ -17,7 +17,8 @@ final class Functions
         'repeat' => 'repeat', 'reverse' => 'reverse', 'locate' => 'locate', 'find_in_set' => 'findInSet',
         'truncate' => 'truncate', 'week' => 'week', 'timestampdiff' => 'timestampDiff',
         'date_format' => 'dateFormat', 'str_to_date' => 'strToDate', 'trim' => 'trim', 'soundex' => 'soundex',
-        'format' => 'format', 'json_unquote' => 'jsonUnquote',
+        'format' => 'format', 'json_unquote' => 'jsonUnquote', 'round' => 'round', 'signed' => 'signed',
+        'substring' => 'substring', 'timediff' => 'timeDiff',
     ];
 
     private const MONTHS = [
@@ -59,7 +60,7 @@ final class Functions
     }
 
     /** PHP 8.4 moved these methods to a class of their own, and 8.5 deprecates the old ones. */
-    private static function define(\PDO $pdo, string $name, callable $function, int $arguments, bool $deterministic = true): void
+    public static function define(\PDO $pdo, string $name, callable $function, int $arguments, bool $deterministic = true): void
     {
         if ($pdo instanceof \Pdo\Sqlite) {
             $pdo->createFunction($name, $function, $arguments, $deterministic ? \Pdo\Sqlite::DETERMINISTIC : 0);
@@ -81,15 +82,16 @@ final class Functions
     /**
      * Aggregate step of group_concat_distinct(value, separator [, order]).
      *
-     * @param array{values: array<string, true>, separator: string, order: string}|null $context
+     * @param array{values: array<string, string>, separator: string, order: string}|null $context
      *
-     * @return array{values: array<string, true>, separator: string, order: string}
+     * @return array{values: array<string, string>, separator: string, order: string}
      */
     public static function collectDistinct(?array $context, int $row, mixed $value, mixed $separator = ',', mixed $order = ''): array
     {
         $context ??= ['values' => [], 'separator' => (string) $separator, 'order' => strtoupper((string) $order)];
         if ($value !== null) {
-            $context['values'][(string) $value] = true;
+            // Like the columns, it takes "A" and "a" as the same value, and keeps the first one.
+            $context['values'][strtolower((string) $value)] ??= (string) $value;
         }
 
         return $context;
@@ -98,14 +100,14 @@ final class Functions
     /**
      * Aggregate result of group_concat_distinct(): NULL for no values, like GROUP_CONCAT.
      *
-     * @param array{values: array<string, true>, separator: string, order: string}|null $context
+     * @param array{values: array<string, string>, separator: string, order: string}|null $context
      */
     public static function joinDistinct(?array $context, int $rows): ?string
     {
         if ($context === null || $context['values'] === []) {
             return null;
         }
-        $values = array_map('strval', array_keys($context['values']));
+        $values = array_values($context['values']);
         if ($context['order'] !== '') {
             usort($values, static fn (string $a, string $b): int => is_numeric($a) && is_numeric($b)
                 ? $a <=> $b
@@ -614,5 +616,74 @@ final class Functions
         $text = strlen($json) > 1 && $json[0] === '"' ? json_decode($json) : null;
 
         return is_string($text) ? $text : $json;
+    }
+
+    /**
+     * ROUND() with the decimals as they are written: 2.675 is a tie, although the number that a
+     * computer keeps for it is a little less. The digits may be negative.
+     */
+    public static function round(string $number, string $digits = '0'): string
+    {
+        $digits = max(-30, min(30, (int) $digits));
+        if ($digits >= 0 && preg_match('~^\s*([+-]?\d+)\s*$~D', $number, $integer) === 1) {
+            // Longer than what a float keeps.
+            return $integer[1];
+        }
+
+        return Numbers::text(round((float) $number, $digits));
+    }
+
+    /**
+     * What CAST(x AS SIGNED) reads: a number is rounded, and a string is cut.
+     *
+     * @param string $quoted The value, as SQLite's quote() writes it.
+     */
+    public static function signed(string $quoted): ?string
+    {
+        if ($quoted === 'NULL') {
+            return null;
+        }
+        if ($quoted[0] === "'") {
+            return preg_match('~^\'\s*([+-]?\d+)~', $quoted, $integer) === 1 ? $integer[1] : '0';
+        }
+
+        return self::round($quoted);
+    }
+
+    /** Position 0 is before the text, and one before the start of the text finds nothing. */
+    public static function substring(string $text, string $position, ?string $length = null): string
+    {
+        $start = (int) round((float) $position);
+        $length = $length === null ? null : (int) round((float) $length);
+        $size = mb_strlen($text, 'UTF-8');
+        if ($start === 0 || $start > $size || $start < -$size || ($length !== null && $length < 1)) {
+            return '';
+        }
+
+        return mb_substr($text, $start > 0 ? $start - 1 : $start, $length, 'UTF-8');
+    }
+
+    /** Null when one is a time and the other has a date too. */
+    public static function timeDiff(string $a, string $b): ?string
+    {
+        [$from, $to] = [self::seconds($b), self::seconds($a)];
+        if ($from === null || $to === null || $from[1] !== $to[1]) {
+            return null;
+        }
+        // The longest TIME there is.
+        $seconds = max(-3020399, min(3020399, $to[0] - $from[0]));
+
+        return ($seconds < 0 ? '-' : '') . sprintf('%02d:%02d:%02d', intdiv(abs($seconds), 3600), intdiv(abs($seconds), 60) % 60, abs($seconds) % 60);
+    }
+
+    /** @return array{int, bool}|null The seconds in a time or a date, and whether it has a date. */
+    private static function seconds(string $text): ?array
+    {
+        if (preg_match('~^(-)?(\d+):(\d\d?)(?::(\d\d?))?(?:\.\d+)?$~D', $text, $time) === 1) {
+            return [($time[1] === '-' ? -1 : 1) * ((int) $time[2] * 3600 + (int) $time[3] * 60 + (int) ($time[4] ?? 0)), false];
+        }
+        $date = Dates::read($text);
+
+        return is_array($date) ? [(int) strtotime($date['date'] . ' ' . substr($date['time'], 0, 8) . ' UTC'), true] : null;
     }
 }

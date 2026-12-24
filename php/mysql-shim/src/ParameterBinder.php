@@ -17,9 +17,6 @@ final class ParameterBinder
      */
     public static function bind(string $sql, array $params, array $binary = []): string
     {
-        if ($params === []) {
-            return $sql;
-        }
         $offset = array_key_exists(0, $params) ? 0 : 1;
         $position = 0;
 

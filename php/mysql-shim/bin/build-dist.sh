@@ -11,6 +11,8 @@
 # Environment:
 #   MYSQL_SHIM_CACHE_DIR   Where the translator download is kept (default: <library>/.cache)
 #   PHP                    PHP binary used to apply the fixes (default: php)
+#
+# It exits with 3 when the translator cannot be downloaded, so that a caller can go on without it.
 
 set -eu
 
@@ -45,7 +47,7 @@ if [ ! -f "$ZIP" ] || [ "$(sha256 "$ZIP")" != "$TRANSLATOR_SHA256" ]; then
   if ! curl --fail --silent --show-error --location --retry 3 --output "$PART" "$TRANSLATOR_URL"; then
     rm -f "$PART"
     echo "Could not download the translator from $TRANSLATOR_URL" >&2
-    exit 1
+    exit 3
   fi
   if [ "$(sha256 "$PART")" != "$TRANSLATOR_SHA256" ]; then
     rm -f "$PART"
