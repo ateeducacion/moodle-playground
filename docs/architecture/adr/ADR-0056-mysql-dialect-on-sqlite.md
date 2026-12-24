@@ -102,7 +102,7 @@ driver that opens the library instead of a network connection.
 ## Evidence
 
 - Library: `php/mysql-shim`, 2034 PHPUnit tests (4527 assertions). Infection
-  mutation run: 5343 mutants, 100 % covered, mutation score 92.2 %
+  mutation run: 6887 mutants, 100 % covered, mutation score 91.1 %
   (`composer mutation`; needs pcov or Xdebug).
 - `tests/reference` holds what a MariaDB 11.8 server answers to 175 queries,
   29 writes and 32 scripts of 501 statements in total, with the names of the
