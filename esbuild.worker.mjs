@@ -43,7 +43,13 @@ const stripUnusedPhpVersions = {
 const phpWasmWebPackage = JSON.parse(
   readFileSync(require.resolve("@php-wasm/web/package.json"), "utf8"),
 );
-const ICU_DATA_URL = `https://unpkg.com/@php-wasm/web@${phpWasmWebPackage.version}/shared/icu.dat`;
+const ICU_DATA_URLS = [
+  "https://unpkg.com",
+  "https://cdn.jsdelivr.net/npm",
+].map(
+  (cdn) =>
+    `${cdn}/@php-wasm/web@${phpWasmWebPackage.version}/shared/icu.dat`,
+);
 const phpWasmIcuDataPlugin = {
   name: "php-wasm-icu-data",
   setup(b) {
@@ -56,7 +62,10 @@ const phpWasmIcuDataPlugin = {
     );
     b.onLoad({ filter: /.*/, namespace: "external-icu-data-url" }, () => ({
       loader: "js",
-      contents: `export default ${JSON.stringify(ICU_DATA_URL)};`,
+      resolveDir: process.cwd(),
+      contents:
+        `import { resolveIcuDataUrl } from "./src/runtime/icu-data.js";\n` +
+        `export default await resolveIcuDataUrl(${JSON.stringify(ICU_DATA_URLS)});`,
     }));
   },
 };

@@ -187,20 +187,36 @@ describe("esbuild.worker.mjs", () => {
     assert.throws(() => stub.getIntlExtensionPath(), /PHP intl not bundled/);
   });
 
-  it("points ICU data at the matching @php-wasm/web version on unpkg", async () => {
+  it("loads ICU data from unpkg, then jsDelivr, at the matching @php-wasm/web version", async (t) => {
     const { resolvers, loaders } = setupPlugin(plugin("php-wasm-icu-data"));
     const [{ filter, fn }] = resolvers;
     assert.ok(filter.test("./shared/icu.dat"));
     assert.ok(filter.test("../intl/shared/icu.dat"));
     assert.ok(!filter.test("./shared/other.dat"));
-    const resolved = fn({ path: "./shared/icu.dat" });
+    const loaded = loaders[0].fn(fn({ path: "./shared/icu.dat" }));
+    assert.equal(loaded.resolveDir, process.cwd());
+
+    const requested = [];
+    t.mock.method(console, "warn", () => {});
+    t.mock.method(globalThis, "fetch", async (url) => {
+      requested.push(url);
+      return new Response("icu", {
+        status: requested.length === 1 ? 503 : 200,
+      });
+    });
+    // A data: module cannot resolve the relative import esbuild would bundle.
+    const source = loaded.contents.replace(
+      "./src/runtime/icu-data.js",
+      new URL("../../src/runtime/icu-data.js", import.meta.url).href,
+    );
     const mod = await import(
-      `data:text/javascript,${encodeURIComponent(loaders[0].fn(resolved).contents)}`
+      `data:text/javascript,${encodeURIComponent(source)}`
     );
-    assert.equal(
-      mod.default,
+    assert.match(mod.default, /^blob:/);
+    assert.deepEqual(requested, [
       `https://unpkg.com/@php-wasm/web@${phpWasmWebVersion}/shared/icu.dat`,
-    );
+      `https://cdn.jsdelivr.net/npm/@php-wasm/web@${phpWasmWebVersion}/shared/icu.dat`,
+    ]);
   });
 
   it("rewrites the loaders' new URL(.wasm) into an import the file loader emits", () => {
