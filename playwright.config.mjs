@@ -12,6 +12,12 @@ export default defineConfig({
   fullyParallel: false,
   workers: Number(process.env.PLAYWRIGHT_WORKERS) || (process.env.CI ? 2 : 3),
   timeout: 180_000,
+  // One retry in CI, so a network blip does not fail a whole pull request job.
+  // The retry can also hide a real intermittent failure, so runs that can deploy
+  // still fail when a test only passes on retry.
+  retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests:
+    !!process.env.CI && process.env.GITHUB_EVENT_NAME !== "pull_request",
   expect: {
     timeout: 30_000,
   },
