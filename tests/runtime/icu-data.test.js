@@ -56,34 +56,24 @@ describe("loadIcuData", () => {
   }
 
   it("falls back when the connection drops halfway through the body", async () => {
-    const dropped = {
-      ok: true,
-      blob: async () => {
-        throw offline();
-      },
-    };
-    const fetchImpl = async (url) =>
-      url === PRIMARY ? dropped : new Response("icu");
+    const dropped = { ok: true, arrayBuffer: () => Promise.reject(offline()) };
     const url = await loadIcuData([PRIMARY, MIRROR], {
       integrity: INTEGRITY,
-      fetchImpl,
+      fetchImpl: async (url) =>
+        url === PRIMARY ? dropped : new Response("icu"),
     });
     assert.equal(await readUrl(url), "icu");
   });
 
-  // Chromium does this when its blob storage is full.
+  // What Chromium does when its blob storage is full.
   it("returns a verified request for the working URL when the blob cannot be read", async () => {
-    const unreadable = {
-      slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException()) }),
-    };
-    const requested = [];
+    mock.method(Blob.prototype, "slice", () => ({
+      arrayBuffer: () => Promise.reject(new DOMException("no room")),
+    }));
+    const { requested, fetchImpl } = fakeFetch([offline(), "icu"]);
     const input = await loadIcuData([PRIMARY, MIRROR], {
       integrity: INTEGRITY,
-      fetchImpl: async (url) => {
-        requested.push(url);
-        if (url === PRIMARY) throw offline();
-        return { ok: true, blob: async () => unreadable };
-      },
+      fetchImpl,
     });
     assert.deepEqual(requested, [PRIMARY, MIRROR]);
     assert.ok(input instanceof Request);

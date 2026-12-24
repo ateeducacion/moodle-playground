@@ -26,26 +26,26 @@ export async function loadIcuData(
       await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     }
     for (const url of urls) {
+      let data;
       try {
         const response = await fetchImpl(url, { integrity });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const blob = await response.blob();
-        // With no room left for blobs, Chromium still resolves blob() but the
-        // data cannot be read. The URL works, so let @php-wasm/web fetch it.
-        const readable = await blob
-          .slice(0, 1)
-          .arrayBuffer()
-          .then(
-            () => true,
-            () => false,
-          );
-        return readable
-          ? URL.createObjectURL(blob)
-          : new Request(url, { integrity });
+        // Firefox reports a connection dropped halfway here, not in fetch().
+        data = await response.arrayBuffer();
       } catch (error) {
         console.warn(
           `[playground] ICU data download failed: ${url} (${error.message})`,
         );
+        continue;
+      }
+      // With no room left for blobs, Chromium creates the Blob but cannot read
+      // it. The URL works, so let @php-wasm/web fetch it.
+      try {
+        const blob = new Blob([data]);
+        await blob.slice(0, 1).arrayBuffer();
+        return URL.createObjectURL(blob);
+      } catch {
+        return new Request(url, { integrity });
       }
     }
   }
