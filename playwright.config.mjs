@@ -12,6 +12,10 @@ export default defineConfig({
   fullyParallel: false,
   workers: Number(process.env.PLAYWRIGHT_WORKERS) || (process.env.CI ? 2 : 3),
   timeout: 180_000,
+  // One retry in CI, so a network blip while a test boots PHP does not fail the
+  // whole job. Playwright still reports the test as "flaky", and the retry
+  // records the trace configured below.
+  retries: process.env.CI ? 1 : 0,
   expect: {
     timeout: 30_000,
   },
