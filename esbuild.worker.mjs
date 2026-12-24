@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import { ALL_PHP_VERSIONS as MOODLE_PHP_VERSIONS } from "./src/shared/version-resolver.js";
 
@@ -40,8 +41,9 @@ const stripUnusedPhpVersions = {
   },
 };
 
+const phpWasmWebPackageFile = require.resolve("@php-wasm/web/package.json");
 const phpWasmWebPackage = JSON.parse(
-  readFileSync(require.resolve("@php-wasm/web/package.json"), "utf8"),
+  readFileSync(phpWasmWebPackageFile, "utf8"),
 );
 const ICU_DATA_URLS = [
   "https://unpkg.com",
@@ -50,6 +52,9 @@ const ICU_DATA_URLS = [
   (cdn) =>
     `${cdn}/@php-wasm/web@${phpWasmWebPackage.version}/shared/icu.dat`,
 );
+const ICU_DATA_INTEGRITY = `sha256-${createHash("sha256")
+  .update(readFileSync(join(dirname(phpWasmWebPackageFile), "shared/icu.dat")))
+  .digest("base64")}`;
 const phpWasmIcuDataPlugin = {
   name: "php-wasm-icu-data",
   setup(b) {
@@ -64,8 +69,8 @@ const phpWasmIcuDataPlugin = {
       loader: "js",
       resolveDir: process.cwd(),
       contents:
-        `import { resolveIcuDataUrl } from "./src/runtime/icu-data.js";\n` +
-        `export default await resolveIcuDataUrl(${JSON.stringify(ICU_DATA_URLS)});`,
+        `import { loadIcuData } from "./src/runtime/icu-data.js";\n` +
+        `export default await loadIcuData(${JSON.stringify(ICU_DATA_URLS)}, ${JSON.stringify({ integrity: ICU_DATA_INTEGRITY })});`,
     }));
   },
 };

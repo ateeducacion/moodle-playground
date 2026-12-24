@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { ALL_PHP_VERSIONS } from "../../src/shared/version-resolver.js";
 
@@ -35,9 +37,9 @@ const KEEP = ALL_PHP_VERSIONS.map((v) => v.replace(".", "-"));
 const DROP = ["5-2", "7-4", "8-0", "8-1", "8-2", "8-3", "8-4", "8-5"].filter(
   (v) => !KEEP.includes(v),
 );
-const phpWasmWebVersion = createRequire(import.meta.url)(
-  "@php-wasm/web/package.json",
-).version;
+const require = createRequire(import.meta.url);
+const phpWasmWebVersion = require("@php-wasm/web/package.json").version;
+const phpWasmWebDir = dirname(require.resolve("@php-wasm/web/package.json"));
 
 const originalCwd = process.cwd();
 let workDir;
@@ -197,8 +199,12 @@ describe("esbuild.worker.mjs", () => {
     assert.equal(loaded.resolveDir, process.cwd());
 
     const requested = [];
+    const integrity = `sha256-${createHash("sha256")
+      .update(readFileSync(join(phpWasmWebDir, "shared/icu.dat")))
+      .digest("base64")}`;
     t.mock.method(console, "warn", () => {});
-    t.mock.method(globalThis, "fetch", async (url) => {
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      assert.equal(init.integrity, integrity);
       requested.push(url);
       return new Response("icu", {
         status: requested.length === 1 ? 503 : 200,

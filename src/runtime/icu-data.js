@@ -1,21 +1,25 @@
 /**
- * Download the ICU data PHP's intl extension needs and return a URL for it.
+ * Download the ICU data PHP's intl extension needs, and return something
+ * @php-wasm/web can pass to fetch() to read it.
  *
  * The file (~30 MB) is over the 25 MB limit for deployed assets, so it comes
  * from public CDNs. esbuild.worker.mjs puts this call where @php-wasm/web
- * imports the file, and @php-wasm/web fetches the URL it gets back. A blob: URL
- * means that second fetch cannot fail, and later boots reuse the download.
+ * imports the file. The result is a blob: URL, so that second fetch cannot fail
+ * and later boots reuse the download.
  *
- * Never rejects: the module that awaits this is evaluated once per worker, so a
- * rejection would also break every later boot. If all downloads fail it returns
- * the first URL, and the fetch in @php-wasm/web reports the error.
+ * Never rejects: the module that awaits this is evaluated once per worker, but a
+ * failed boot is retried in the same worker, and a rejection would make every
+ * retry fail. If all downloads fail it returns a request for the first URL,
+ * which @php-wasm/web sends (and reports, if it fails) on each boot.
  *
  * @param {string[]} urls The same file on each CDN, in order of preference.
- * @returns {Promise<string>}
+ * @param {{ integrity: string }} options Hash of the file, in the format of
+ *   fetch()'s `integrity` option. A download that does not match is discarded.
+ * @returns {Promise<string | Request>}
  */
-export async function resolveIcuDataUrl(
+export async function loadIcuData(
   urls,
-  { fetchImpl = fetch, retryDelayMs = 1000 } = {},
+  { integrity, fetchImpl = fetch, retryDelayMs = 1000 },
 ) {
   for (let round = 0; round < 2; round++) {
     if (round > 0) {
@@ -23,7 +27,7 @@ export async function resolveIcuDataUrl(
     }
     for (const url of urls) {
       try {
-        const response = await fetchImpl(url);
+        const response = await fetchImpl(url, { integrity });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return URL.createObjectURL(await response.blob());
       } catch (error) {
@@ -33,5 +37,5 @@ export async function resolveIcuDataUrl(
       }
     }
   }
-  return urls[0];
+  return new Request(urls[0], { integrity });
 }
