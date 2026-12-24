@@ -330,8 +330,12 @@ final class Engine
             $columns[] = (string) $statement->getColumnMeta($i)['name'];
         }
 
-        $rows = $statement->fetchAll(\PDO::FETCH_NUM);
-        // An error in the middle of the rows does not throw before PHP 8.5: fetchAll() returns the ones it had.
+        // An error in the middle of the rows. Before PHP 8.5 it does not throw: fetchAll() returns the ones it had.
+        try {
+            $rows = $statement->fetchAll(\PDO::FETCH_NUM);
+        } catch (\PDOException $e) {
+            throw QueryException::from($e);
+        }
         $error = $statement->errorInfo();
         if (($error[0] ?? '') !== '' && $error[0] !== \PDO::ERR_NONE) {
             throw new QueryException((string) ($error[2] ?? 'The rows could not be read'), (string) $error[0], (int) ($error[1] ?? 1105));

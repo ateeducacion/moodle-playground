@@ -44,7 +44,7 @@
         "post-update-cmd": "@patch-translator",
         "patch-translator": "@php bin/patch-translator.php vendor/wordpress/sqlite-database-integration/wp-includes/database",
         "test": "phpunit",
-        "mutation": "infection --threads=max --show-mutations"
+        "mutation": "@php -d memory_limit=-1 vendor/bin/infection --threads=max --show-mutations"
     },
     "config": {
         "allow-plugins": {
