@@ -4,8 +4,8 @@
  *
  * The file (~30 MB) is over the 25 MB limit for deployed assets, so it comes
  * from public CDNs. esbuild.worker.mjs puts this call where @php-wasm/web
- * imports the file. The result is a blob: URL, so that second fetch cannot fail
- * and later boots reuse the download.
+ * imports the file. The result is a blob: URL, so that second fetch does not
+ * depend on the network and later boots reuse the download.
  *
  * Never rejects: the module that awaits this is evaluated once per worker, but a
  * failed boot is retried in the same worker, and a rejection would make every
@@ -29,7 +29,19 @@ export async function loadIcuData(
       try {
         const response = await fetchImpl(url, { integrity });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return URL.createObjectURL(await response.blob());
+        const blob = await response.blob();
+        // With no room left for blobs, Chromium still resolves blob() but the
+        // data cannot be read. The URL works, so let @php-wasm/web fetch it.
+        const readable = await blob
+          .slice(0, 1)
+          .arrayBuffer()
+          .then(
+            () => true,
+            () => false,
+          );
+        return readable
+          ? URL.createObjectURL(blob)
+          : new Request(url, { integrity });
       } catch (error) {
         console.warn(
           `[playground] ICU data download failed: ${url} (${error.message})`,

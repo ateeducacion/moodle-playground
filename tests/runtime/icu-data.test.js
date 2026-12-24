@@ -71,6 +71,26 @@ describe("loadIcuData", () => {
     assert.equal(await readUrl(url), "icu");
   });
 
+  // Chromium does this when its blob storage is full.
+  it("returns a verified request for the working URL when the blob cannot be read", async () => {
+    const unreadable = {
+      slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException()) }),
+    };
+    const requested = [];
+    const input = await loadIcuData([PRIMARY, MIRROR], {
+      integrity: INTEGRITY,
+      fetchImpl: async (url) => {
+        requested.push(url);
+        if (url === PRIMARY) throw offline();
+        return { ok: true, blob: async () => unreadable };
+      },
+    });
+    assert.deepEqual(requested, [PRIMARY, MIRROR]);
+    assert.ok(input instanceof Request);
+    assert.equal(input.url, MIRROR);
+    assert.equal(input.integrity, INTEGRITY);
+  });
+
   it("tries every mirror again when the first round fails", async () => {
     const { requested, fetchImpl } = fakeFetch([offline(), offline(), "icu"]);
     const url = await loadIcuData([PRIMARY, MIRROR], {
