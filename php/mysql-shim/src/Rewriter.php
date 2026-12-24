@@ -26,7 +26,7 @@ final class Rewriter
      */
     private const EXPRESSIONS = '~^\s*\(|<=>|\|\||&&|!(?!=)|[/%&|^+]|<<|>>'
         . '|\*(?!\s*(?:FROM\b|[,)]|$))|[\w`)?]\s*-|-\s*[^\d\s.]'
-        . '|\b(?:DIV|MOD|HAVING|WITH|UNION|EXCEPT|INTERSECT|CASE|NULLIF)\b'
+        . '|\b(?:DIV|MOD|HAVING|WITH|UNION|EXCEPT|INTERSECT|CASE|NULLIF|STRAIGHT_JOIN)\b'
         // A subquery in FROM: its columns may be computed.
         . '|(?:\b(?:FROM|JOIN)|,|\()\s*\(\s*SELECT\b'
         // The result of a call, a string or a number on the left.

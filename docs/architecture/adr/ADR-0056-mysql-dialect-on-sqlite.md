@@ -96,9 +96,11 @@ driver that opens the library instead of a network connection.
 
 ## Evidence
 
-- Library: `php/mysql-shim`, 528 PHPUnit tests (1131 assertions). Infection
-  mutation run: 1734 mutants, 100 % covered, mutation score 92.8 %
+- Library: `php/mysql-shim`, 1713 PHPUnit tests (2129 assertions). Infection
+  mutation run: 4842 mutants, 100 % covered, mutation score 92.4 %
   (`composer mutation`; needs pcov or Xdebug).
+- `tests/reference` holds what a MariaDB 11.8 server answers to 166 queries and
+  15 writes; both paths must give the same (`tests/MysqlReferenceTest.php`).
 - Direct and translated paths are compared statement by statement in
   `tests/EngineTest.php` (the same corpus must give the same rows with
   `passthrough` on and off).

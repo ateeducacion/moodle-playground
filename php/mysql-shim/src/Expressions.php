@@ -150,7 +150,9 @@ final class Expressions
      */
     public static function rewrite(string $sql, array &$literals, ?Schema $schema = null, bool $roundIntegers = false): string
     {
-        $pass = new self($sql, $literals, $schema, $roundIntegers);
+        // A string next to a word needs a space if it becomes a number: WHERE'5' < n. Not in _utf8mb4'a' or x'ff'.
+        $spaced = (string) preg_replace(['~(\x00\d+\x00)(?=\w)~', '~\b(?!_|[nxb]\x00)([a-z]\w*)(?=\x00)~i'], '$1 ', $sql);
+        $pass = new self($spaced, $literals, $schema, $roundIntegers);
         if (!$pass->matchParentheses()) {
             return $sql;
         }
@@ -340,8 +342,12 @@ final class Expressions
             case 'OUTER':
             case 'CROSS':
             case 'NATURAL':
-            case 'STRAIGHT_JOIN':
                 $this->clause = 'FROM';
+                break;
+            case 'STRAIGHT_JOIN':
+                // An order for the optimizer of MySQL. After SELECT it is a word of its own.
+                $text = $this->clause === 'SELECT' ? '' : 'JOIN';
+                $this->clause = $this->clause === 'SELECT' ? 'SELECT' : 'FROM';
                 break;
             case 'ON':
                 $this->clause = 'ON';
@@ -610,11 +616,13 @@ final class Expressions
     /** SQLite takes no parentheses around the queries of a UNION. */
     private function unionOperand(): string
     {
+        $before = ($this->types[$this->at - 1] ?? '') === 'word' ? ' ' : '';
         ++$this->at;
         $query = $this->level();
         ++$this->at;
+        $after = ($this->types[$this->at] ?? '') === 'word' ? ' ' : '';
 
-        return $query['tail'] ? 'SELECT * FROM (' . $query['text'] . ') AS _q' . ++$this->wrapped : $query['text'];
+        return $before . ($query['tail'] ? 'SELECT * FROM (' . $query['text'] . ') AS _q' . ++$this->wrapped : $query['text']) . $after;
     }
 
     // ----------------------------------------------------------- Expressions
@@ -1144,19 +1152,21 @@ final class Expressions
 
         $kind = $this->kind($value);
         [$lowNumber, $highNumber] = [$this->number($low), $this->number($high)];
-        $numbers = (int) self::isNumber($this->kind($low)) + (int) self::isNumber($this->kind($high));
+        $isNumeric = self::isNumber($kind);
+        $hasNumber = self::isNumber($this->kind($low)) || self::isNumber($this->kind($high));
         [$a, $b, $text] = [$low['text'], $high['text'], $value['text']];
         if ($kind === self::UNKNOWN && $lowNumber !== null && $highNumber !== null) {
             return 'mysql_compare(quote(' . $text . '), ' . $a . ', ' . $b . ')' . ($not === '' ? ' = 0' : ' <> 0');
         }
-        if ($kind === self::MIXED && $numbers === 0) {
+        if ($kind === self::MIXED && !$hasNumber) {
             return 'CAST(' . $text . ' AS CHAR)' . $between . $a . $and . $b;
         }
-        if (self::isNumber($kind) || ($numbers > 0 && $this->isString($value, $kind, true))) {
-            [$a, $b] = [$lowNumber ?? $a, $highNumber ?? $b];
-            $text .= self::isNumber($kind) ? '' : ' + 0';
-        } elseif ($numbers > 0 && ($number = $this->number($value)) !== null) {
-            [$text, $a, $b] = [$number, $lowNumber ?? $a, $highNumber ?? $b];
+        $number = $this->number($value);
+        if ($isNumeric || ($hasNumber && ($number !== null || $this->isString($value, $kind, true)))) {
+            // All three are compared as numbers.
+            $text = $number ?? $text . ($isNumeric ? '' : ' + 0');
+            $a = $lowNumber ?? $a . ($this->isString($low, $this->kind($low), true) ? ' + 0' : '');
+            $b = $highNumber ?? $b . ($this->isString($high, $this->kind($high), true) ? ' + 0' : '');
         } else {
             [$a, $b] = [$this->protect($low, $value), $this->protect($high, $value)];
         }

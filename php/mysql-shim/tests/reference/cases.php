@@ -8,6 +8,29 @@ declare(strict_types=1);
  * expected.json holds what the server answered. After changing this file, record it again:
  * see record.php.
  */
+
+// Every specifier, at the hours and days where they change.
+$formats = [];
+foreach (['2024-02-29 00:05:09', '2023-01-01 12:00:00', '2022-12-31 11:59:59', '2021-10-03 13:07:08.25', '2024-08-22 23:30:01', '2025-07-11', '2024-06-12 01:00:00'] as $date) {
+    $formats[] = "SELECT DATE_FORMAT('$date', '%a|%b|%c|%D|%d|%e|%f|%H|%h|%I|%i|%j|%k|%l|%M|%m|%p'), DATE_FORMAT('$date', '%r|%S|%s|%T|%U|%u|%V|%v|%W|%w|%X|%x|%Y|%y|%%|%q %n')";
+}
+// The eight ways to number a week, around the first of January of every kind of year.
+$weeks = [];
+foreach (range(2015, 2028) as $year) {
+    $columns = [];
+    foreach (['01-01', '01-02', '01-03', '01-04', '01-05', '01-07', '12-28', '12-29', '12-30', '12-31'] as $day) {
+        foreach (range(0, 7) as $mode) {
+            $columns[] = "WEEK('$year-$day', $mode)";
+        }
+        $columns[] = "DATE_FORMAT('$year-$day', '%X-%V %x-%v')";
+    }
+    $weeks[] = 'SELECT ' . implode(', ', $columns);
+}
+$differences = [];
+foreach ([['2024-01-31 10:20:30', '2024-02-29 10:20:29'], ['2023-03-05 08:59:58', '2025-03-05 08:59:58'], ['2024-12-31 23:59:59', '2024-01-01 00:00:00'], ['2020-02-29', '2024-02-28 23:59:59'], ['2024-05-05 05:06:07', '2024-05-05 05:06:07']] as [$from, $to]) {
+    $differences[] = 'SELECT ' . implode(', ', array_map(static fn (string $unit): string => "TIMESTAMPDIFF($unit, '$from', '$to')", ['SECOND', 'MINUTE', 'HOUR', 'DAY', 'WEEK', 'MONTH', 'QUARTER', 'YEAR']));
+}
+
 return [
     'setup' => [
         'CREATE TABLE t (id INT PRIMARY KEY, g VARCHAR(20), n BIGINT, s VARCHAR(50), x VARCHAR(20), d DECIMAL(10,5), r DOUBLE, lt LONGTEXT)',
@@ -147,6 +170,30 @@ return [
         "SELECT LENGTH('año'), CHAR_LENGTH('año'), OCTET_LENGTH('año')",
         "SELECT DATE_ADD('2024-01-31', INTERVAL 1 MONTH), DATE_ADD('2024-02-29 10:00:00', INTERVAL 1 YEAR), '2024-05-31' - INTERVAL 1 QUARTER, DATE_SUB('2024-03-31', INTERVAL '1' MONTH), DATE_SUB('2024-03-01', INTERVAL 1 DAY), DATE('2024-01-05 10:00:00'), TIME('2024-01-05 10:20:30')",
         "SELECT ISNULL(NULL), ISNULL(1), IFNULL(NULL, 2), NULLIF(1, 1), INSTR('abc', 'c'), LOCATE('b', 'abcb', 3), REPLACE('aXbX', 'X', '-')",
+        ...$formats,
+        ...$weeks,
+        ...$differences,
+        "SELECT STR_TO_DATE('2024-01-05 23:59:59', '%Y-%m-%d %H:%i:%s'), STR_TO_DATE('2024-01-31 9', '%Y-%m-%d %k'), STR_TO_DATE('5.1.2024 07:08 PM', '%d.%c.%Y %h:%i %p'), STR_TO_DATE('11:12:13 AM 2024-01-05', '%r %Y-%m-%d')",
+        "SELECT STR_TO_DATE('Friday, 5 January 2024', '%W, %e %M %Y'), STR_TO_DATE('Fri 5 jun 24', '%a %e %b %y'), STR_TO_DATE('  2024 - 01 - 05', '%Y - %m - %d'), STR_TO_DATE('2024-01-05 and more', '%Y-%m-%d'), STR_TO_DATE('20240105', '%Y%m%d')",
+        "SELECT STR_TO_DATE('2024-03-05', '%Y-%M-%d'), STR_TO_DATE('2024+01+05', '%Y+%m+%d'), STR_TO_DATE('x2024-01-05', '%Y-%m-%d'), STR_TO_DATE('2024-01-05 24:00:00', '%Y-%m-%d %T'), STR_TO_DATE('2024-01-05 13:00 PM', '%Y-%m-%d %h:%i %p')",
+        "SELECT STR_TO_DATE('12:05', '%h:%i'), STR_TO_DATE('10:05 PM', '%H:%i %p'), STR_TO_DATE('00:05 AM', '%h:%i %p'), STR_TO_DATE('12:05 PM', '%l:%i %p'), STR_TO_DATE('07:05', '%I:%i'), STR_TO_DATE('PM 01', '%p %h')",
+        // Other ways to join queries and tables.
+        '(SELECT id FROM t) EXCEPT (SELECT t_id FROM u) ORDER BY id',
+        '(SELECT id FROM t)INTERSECT(SELECT t_id FROM u) ORDER BY id',
+        '(SELECT id FROM t WHERE id = 1)UNION ALL(SELECT id FROM t WHERE id = 1)',
+        'SELECT u.id FROM u STRAIGHT_JOIN t ON t.id = u.t_id WHERE t.x > 6 ORDER BY u.id',
+        "WITH RECURSIVE r (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < '5') SELECT n FROM r WHERE n > '3'",
+        "SELECT n + 1 AS c FROM t GROUP BY n ORDER BY c > '8' DESC, c",
+        "SELECT COUNT(*) FROM t GROUP BY n + 1 > '7' ORDER BY 1",
+        // Signs, joined conditions and lists.
+        "SELECT (n = 5 OR n = 7) = '1', (n IS NULL) = '0', (NOT n) = '0', (x LIKE '5%') = '1', (n && 0) = '0', (n||0) = '1' FROM t ORDER BY id",
+        "SELECT -n > '-6', - 5 < '-4', + n = '5', BINARY x > 5 FROM t ORDER BY id",
+        "SELECT id FROM t WHERE'8'<n+1 OR n+1 BETWEEN'5'AND'6' ORDER BY id",
+        'SELECT id FROM t WHERE n + 1 BETWEEN x AND 100 OR x BETWEEN 6 AND CONCAT(x, 0) ORDER BY id',
+        "SELECT id FROM t WHERE '5' BETWEEN n AND 10 OR '20' BETWEEN 6 AND x ORDER BY id",
+        "SELECT id FROM t WHERE SUBSTRING(x, 1) BETWEEN '4' AND '30' ORDER BY id",
+        "SELECT id FROM t WHERE SUBSTRING(x, 1) IN (5 , '20' ) OR '7' IN (n, 0) ORDER BY id",
+        "SELECT LEFT (x, 1) > 1, RIGHT(x, 1) = '0', 10 + n * 2 / 4, t.n / 2, 5.5 / 2 FROM t ORDER BY id",
         // Dates in text columns.
         "SELECT id FROM u WHERE title = '2024-1-5'",
         "SELECT id FROM u WHERE created > '2024-01-05 10:20:29' ORDER BY id",

@@ -154,6 +154,17 @@ final class FunctionsTest extends TestCase
         yield 'str_to_date with a minute that does not exist' => ["mysql_str_to_date('10:60', '%H:%i')", null];
         yield 'str_to_date with a second that does not exist' => ["mysql_str_to_date('10:10:60', '%T')", null];
         yield 'str_to_date with an hour that does not exist' => ["mysql_str_to_date('24:10', '%H:%i')", null];
+        yield 'lpad with accents' => ["mysql_lpad('a', '4', 'ñü')", 'ñüña'];
+        yield 'locate at the end of a text with accents' => ["mysql_locate('ñ', 'ñandúñ', '6')", '6'];
+        yield 'locate past the end of a text with accents' => ["mysql_locate('', 'ñandúñ', '8')", '0'];
+        yield 'truncate text before a number' => ["mysql_truncate('x12.5', '0')", '0.0'];
+        yield 'timestampdiff of text before a date' => ["mysql_timestampdiff('DAY', 'x2024-01-01', '2024-01-02')", null];
+        yield 'timestampdiff of a date without a month' => ["mysql_timestampdiff('DAY', '2024-00-01', '2024-01-02')", null];
+        yield 'str_to_date with the last minute' => ["mysql_str_to_date('23:59:59', '%T')", '23:59:59'];
+        yield 'str_to_date with only an hour' => ["mysql_str_to_date('7', '%H')", '07:00:00'];
+        yield 'str_to_date with a sign that means something in a pattern' => ["mysql_str_to_date('2024.01(05)', '%Y.%m(%d)')", '2024-01-05'];
+        yield 'str_to_date that is not a pattern' => ["mysql_str_to_date('2024x01x05', '%Y.%m.%d')", null];
+        yield 'str_to_date without a day' => ["mysql_str_to_date('2024-01', '%Y-%m')", null];
         yield 'date_format of what is not a date' => ["mysql_date_format('x', '%Y')", null];
         yield 'date_format of a date with microseconds' => ["mysql_date_format('2024-01-05 10:20:30.25', '%f')", '250000'];
         yield 'date_format with text' => ["mysql_date_format('2024-01-05', 'día %e de %M')", 'día 5 de January'];
@@ -171,6 +182,15 @@ final class FunctionsTest extends TestCase
 
         self::assertMatchesRegularExpression('~^[0-9a-f]{8}-[0-9a-f]{4}-1[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$~D', $uuid);
         self::assertNotSame($uuid, self::value('mysql_uuid()'));
+
+        $pdo = mysql_shim_test_pdo();
+        Functions::register($pdo);
+        $variants = [];
+        for ($i = 0; $i < 200; ++$i) {
+            $variants[$pdo->query('SELECT mysql_uuid()')->fetchColumn()[19]] = true;
+        }
+        ksort($variants, SORT_STRING);
+        self::assertSame('89ab', implode('', array_keys($variants)));
     }
 
     public function testLikeEscape(): void

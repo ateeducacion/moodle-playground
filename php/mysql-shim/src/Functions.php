@@ -513,7 +513,8 @@ final class Functions
         $pattern = '';
         foreach (preg_split('~(%.|\s+)~su', $format, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [] as $piece) {
             if ($piece[0] === '%' && strlen($piece) > 1) {
-                if (!isset($patterns[$piece[1]])) {
+                // AM or PM is for an hour of twelve that comes before.
+                if (!isset($patterns[$piece[1]]) || ($piece[1] === 'p' && !str_contains($pattern, '(?<h>'))) {
                     return null;
                 }
                 $pattern .= $patterns[$piece[1]];
@@ -526,9 +527,12 @@ final class Functions
             return null;
         }
 
-        $hour = (int) ($m['H'] ?? $m['h'] ?? 0);
-        if (isset($m['p'])) {
-            $hour = $hour % 12 + (strtoupper($m['p']) === 'PM' ? 12 : 0);
+        $hour = (int) ($m['H'] ?? 0);
+        if (isset($m['h'])) {
+            if ($m['h'] < 1 || $m['h'] > 12) {
+                return null;
+            }
+            $hour = $m['h'] % 12 + (strtoupper($m['p'] ?? '') === 'PM' ? 12 : 0);
         }
         $time = sprintf('%02d:%02d:%02d', $hour, $m['i'] ?? 0, $m['s'] ?? 0) . (isset($m['f']) ? '.' . str_pad($m['f'], 6, '0') : '');
         if ($hour > 23 || ($m['i'] ?? 0) > 59 || ($m['s'] ?? 0) > 59) {
