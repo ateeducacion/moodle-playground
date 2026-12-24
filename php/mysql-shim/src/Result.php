@@ -35,4 +35,28 @@ final class Result
     {
         return new self(false, [], [], $affectedRows, $insertId);
     }
+
+    /**
+     * Read all the rows of a statement that returns some.
+     */
+    public static function read(\PDOStatement $statement): self
+    {
+        $columns = [];
+        for ($i = 0, $count = $statement->columnCount(); $i < $count; ++$i) {
+            $columns[] = (string) $statement->getColumnMeta($i)['name'];
+        }
+
+        // An error in the middle of the rows. Before PHP 8.5 it does not throw: fetchAll() returns the ones it had.
+        try {
+            $rows = $statement->fetchAll(\PDO::FETCH_NUM);
+        } catch (\PDOException $e) {
+            throw QueryException::from($e);
+        }
+        $error = $statement->errorInfo();
+        if (($error[0] ?? '') !== '' && $error[0] !== \PDO::ERR_NONE) {
+            throw new QueryException((string) ($error[2] ?? 'The rows could not be read'), (string) $error[0], (int) ($error[1] ?? 1105));
+        }
+
+        return self::rows($columns, $rows);
+    }
 }

@@ -22,17 +22,6 @@ final class Engine
         'longtext' => true, 'json' => true,
     ];
 
-    /**
-     * The two ways MySQL renames a table. The translator rejects the first and ignores the second.
-     */
-    private const RENAME = '~^\s*(?:RENAME\s+TABLE\s+`?([A-Za-z0-9_$]+)`?\s+TO\s+`?([A-Za-z0-9_$]+)`?'
-        . '|ALTER\s+TABLE\s+`?([A-Za-z0-9_$]+)`?\s+RENAME\s+(?:(?:TO|AS)\s+)?`?([A-Za-z0-9_$]+)`?)\s*;?\s*$~i';
-
-    /** A foreign key in the output of SHOW CREATE TABLE, with the comma that precedes its line. */
-    private const FOREIGN_KEY = '~,\s*\n\s*(CONSTRAINT `((?:[^`]|``)+)` FOREIGN KEY [^\n]*?)(?=,?\n)~';
-
-    private const SCHEMA_VERBS = ['CREATE' => true, 'ALTER' => true, 'DROP' => true, 'TRUNCATE' => true, 'RENAME' => true];
-
     private readonly \Closure $translatorFactory;
     private readonly bool $passthrough;
     private readonly ?string $sqlMode;
@@ -41,6 +30,9 @@ final class Engine
     private bool $strict = true;
     private bool $lexical = true;
     private readonly Schema $schema;
+    private readonly SchemaChanges $changes;
+    /** What SET foreign_key_checks asked for inside a transaction, where SQLite cannot change it. */
+    private ?bool $foreignKeys = null;
     /** @var array{direct: int, translated: int, canned: int} */
     private array $stats = ['direct' => 0, 'translated' => 0, 'canned' => 0];
 
@@ -58,6 +50,7 @@ final class Engine
             'SELECT COLUMN_NAME, DATA_TYPE, NUMERIC_SCALE, EXTRA FROM information_schema.columns'
             . ' WHERE table_schema = DATABASE() AND table_name = ' . $this->pdo->quote($table) . ' ORDER BY ORDINAL_POSITION'
         )->fetchAll(\PDO::FETCH_NUM));
+        $this->changes = new SchemaChanges($pdo, $this->query(...));
     }
 
     /**
@@ -111,6 +104,9 @@ final class Engine
     public function query(string $sql): Result
     {
         $scan = SqlScanner::scan($sql);
+        if (trim($scan->skeleton, " \t\r\n;") === '') {
+            return self::nothing($sql);
+        }
 
         $answer = $this->canned->answer($sql, $scan);
         if ($answer !== null) {
@@ -159,6 +155,12 @@ final class Engine
         return $this->pdo;
     }
 
+    public function inTransaction(): bool
+    {
+        // The translator runs every START TRANSACTION. Before PHP 8.4, PDO does not know of it.
+        return $this->translator !== null && $this->translator->inTransaction();
+    }
+
     /** @return array{direct: int, translated: int, canned: int} */
     public function stats(): array
     {
@@ -193,7 +195,7 @@ final class Engine
     {
         $statement = $this->pdo->query($sqlite);
         if ($kind === PassthroughPolicy::SELECT) {
-            return self::read($statement);
+            return Result::read($statement);
         }
 
         return Result::done(
@@ -208,9 +210,6 @@ final class Engine
         $skeleton = $scan->skeleton;
         $verb = strtoupper(substr($skeleton, $start = strspn($skeleton, " \t\r\n("), strcspn($skeleton, " \t\r\n(;", $start)));
 
-        if (isset(self::SCHEMA_VERBS[$verb])) {
-            $this->schema->forget();
-        }
         if (preg_match('~\bWITH\s+ROLLUP\b~i', $skeleton) === 1) {
             // The translator would leave the totals out without a word.
             throw new QueryException("This version of MySQL on SQLite doesn't yet support 'WITH ROLLUP'", '42000', 1235);
@@ -218,22 +217,29 @@ final class Engine
 
         ++$this->stats['translated'];
         try {
-            if (preg_match(self::RENAME, $skeleton, $match) === 1) {
-                $match += [3 => '', 4 => ''];
+            if (SchemaChanges::handles($verb)) {
+                if ($translator->inTransaction() && SchemaChanges::commits($skeleton)) {
+                    $translator->query('COMMIT');
+                    $this->applyForeignKeyChecks($translator);
+                }
 
-                return $this->renameTable($translator, $match[1] . $match[3], $match[2] . $match[4]);
+                return $this->changes->run($translator, $verb, $sql, $skeleton);
             }
             $statement = $translator->query($sql);
         } catch (\PDOException $e) {
-            throw QueryException::from($e);
+            throw QueryException::from($e, $verb);
         } finally {
-            if ($verb === 'SET') {
+            if (SchemaChanges::handles($verb)) {
+                $this->schema->forget();
+            } elseif ($verb === 'SET') {
                 $this->readModes($translator);
+                $this->readForeignKeyChecks($translator, $skeleton);
             }
+            $this->applyForeignKeyChecks($translator);
         }
 
         if ($statement->columnCount() > 0) {
-            return self::read($statement);
+            return Result::read($statement);
         }
 
         return Result::done(
@@ -243,105 +249,35 @@ final class Engine
     }
 
     /**
-     * Rename a table with what the translator does support: recreate it from its own
-     * definition, move the rows inside SQLite, and drop the original.
-     *
-     * Foreign keys need care. A constraint name is unique in the database, so the ones of
-     * this table are added once the original is gone; and the tables that reference it are
-     * pointed at the new name first, or dropping the original would take their rows with it.
+     * The answer to a statement without words: the server accepts a comment, but not a blank.
      */
-    private function renameTable(\WP_MySQL_On_SQLite $translator, string $from, string $to): Result
+    private static function nothing(string $sql): Result
     {
-        $definition = $translator->query('SHOW CREATE TABLE `' . $from . '`')->fetch(\PDO::FETCH_NUM);
-        if ($definition === false) {
-            throw new QueryException("Table '" . $from . "' doesn't exist", '42S02', 1146);
-        }
-        $own = self::foreignKeys((string) $definition[1], $from, $to);
-        $create = (string) preg_replace(self::FOREIGN_KEY, '', (string) $definition[1]);
-
-        // Nothing may cascade while the rows are in two tables. Inside a transaction SQLite ignores this.
-        $enforced = (int) $this->pdo->query('PRAGMA foreign_keys')->fetchColumn() === 1;
-        $this->pdo->exec('PRAGMA foreign_keys = OFF');
-        try {
-            $translator->query((string) preg_replace('~^CREATE TABLE `[^`]+`~', 'CREATE TABLE `' . $to . '`', $create));
-            try {
-                $this->pdo->exec('INSERT INTO `' . $to . '` SELECT * FROM `' . $from . '`');
-            } catch (\PDOException $e) {
-                $translator->query('DROP TABLE IF EXISTS `' . $to . '`');
-                throw $e;
-            }
-            foreach ($this->referencingTables($translator, $from) as $table) {
-                $created = $translator->query('SHOW CREATE TABLE `' . $table . '`')->fetch(\PDO::FETCH_NUM);
-                foreach (self::foreignKeys((string) $created[1], $from, $to) as $name => $constraint) {
-                    $translator->query('ALTER TABLE `' . $table . '` DROP FOREIGN KEY `' . $name . '`');
-                    $translator->query('ALTER TABLE `' . $table . '` ADD ' . $constraint);
-                }
-            }
-            $translator->query('DROP TABLE `' . $from . '`');
-            foreach ($own as $constraint) {
-                $translator->query('ALTER TABLE `' . $to . '` ADD ' . $constraint);
-            }
-        } finally {
-            if ($enforced) {
-                $this->pdo->exec('PRAGMA foreign_keys = ON');
-            }
+        if (trim($sql, " \t\r\n;") === '') {
+            throw new QueryException('Query was empty', '42000', 1065);
         }
 
         return Result::done();
     }
 
     /**
-     * The foreign keys in what SHOW CREATE TABLE printed, with the references to one table
-     * pointed at another.
-     *
-     * @return array<string, string> The constraint clauses, by constraint name.
+     * The translator remembers this setting but does nothing with it.
      */
-    private static function foreignKeys(string $definition, string $from, string $to): array
+    private function readForeignKeyChecks(\WP_MySQL_On_SQLite $translator, string $skeleton): void
     {
-        preg_match_all(self::FOREIGN_KEY, $definition, $matches, PREG_SET_ORDER);
-        $constraints = [];
-        foreach ($matches as $match) {
-            $constraints[$match[2]] = str_ireplace(' REFERENCES `' . $from . '` ', ' REFERENCES `' . $to . '` ', $match[1]);
+        if (stripos($skeleton, 'foreign_key_checks') !== false) {
+            $value = $translator->query('SELECT @@foreign_key_checks')->fetchColumn();
+            // Nothing, or DEFAULT: they are on.
+            $this->foreignKeys = !in_array(strtoupper((string) $value), ['0', 'OFF'], true);
         }
-
-        return $constraints;
     }
 
-    /**
-     * The other tables with a foreign key to a table.
-     *
-     * @return list<string>
-     */
-    private function referencingTables(\WP_MySQL_On_SQLite $translator, string $table): array
+    private function applyForeignKeyChecks(\WP_MySQL_On_SQLite $translator): void
     {
-        $tables = $translator->query(
-            'SELECT DISTINCT TABLE_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS'
-            . ' WHERE CONSTRAINT_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = ' . $this->pdo->quote($table)
-            . ' AND TABLE_NAME <> ' . $this->pdo->quote($table)
-        )->fetchAll(\PDO::FETCH_COLUMN);
-
-        return array_map('strval', $tables);
-    }
-
-    private static function read(\PDOStatement $statement): Result
-    {
-        $columns = [];
-        for ($i = 0, $count = $statement->columnCount(); $i < $count; ++$i) {
-            $columns[] = (string) $statement->getColumnMeta($i)['name'];
+        if ($this->foreignKeys !== null && !$translator->inTransaction()) {
+            $this->pdo->exec('PRAGMA foreign_keys = ' . ($this->foreignKeys ? 'ON' : 'OFF'));
+            $this->foreignKeys = null;
         }
-
-        // An error in the middle of the rows. Before PHP 8.5 it does not throw: fetchAll() returns the ones it had.
-        try {
-            $rows = $statement->fetchAll(\PDO::FETCH_NUM);
-        } catch (\PDOException $e) {
-            throw QueryException::from($e);
-        }
-        $error = $statement->errorInfo();
-        if (($error[0] ?? '') !== '' && $error[0] !== \PDO::ERR_NONE) {
-            throw new QueryException((string) ($error[2] ?? 'The rows could not be read'), (string) $error[0], (int) ($error[1] ?? 1105));
-        }
-
-        return Result::rows($columns, $rows);
     }
 
     private function translator(): \WP_MySQL_On_SQLite

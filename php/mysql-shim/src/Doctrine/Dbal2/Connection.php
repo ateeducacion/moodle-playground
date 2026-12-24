@@ -10,6 +10,8 @@ use Doctrine\DBAL\ParameterType;
 use MysqlShim\Engine;
 use MysqlShim\ParameterBinder;
 use MysqlShim\QueryException;
+use MysqlShim\Result;
+use MysqlShim\SqlScanner;
 
 /**
  * Doctrine DBAL 2 driver connection on top of the engine.
@@ -17,7 +19,6 @@ use MysqlShim\QueryException;
 final class Connection implements DriverConnection, ServerInfoAwareConnection
 {
     private int $lastInsertId = 0;
-    private bool $inTransaction = false;
     private ?QueryException $lastError = null;
 
     public function __construct(private readonly Engine $engine)
@@ -30,11 +31,41 @@ final class Connection implements DriverConnection, ServerInfoAwareConnection
     }
 
     /**
+     * Run what an application sends in one call. If it holds several statements, the result
+     * is that of the first one, as pdo_mysql gives it.
+     *
+     * @param bool $reportAll Whether an error in the other statements is reported: PDO::exec()
+     *                        does it, and PDO::query() does not.
+     *
+     * @throws Exception
+     */
+    public function run(string $sql, bool $reportAll = false): Result
+    {
+        $statements = str_contains($sql, ';') ? SqlScanner::split($sql) : [];
+        if (count($statements) < 2) {
+            return $this->runOne($sql);
+        }
+
+        $first = $this->runOne(array_shift($statements));
+        try {
+            foreach ($statements as $statement) {
+                $this->runOne($statement);
+            }
+        } catch (Exception $e) {
+            if ($reportAll) {
+                throw $e;
+            }
+        }
+
+        return $first;
+    }
+
+    /**
      * Run one statement and remember what a client would ask about afterwards.
      *
      * @throws Exception
      */
-    public function run(string $sql): \MysqlShim\Result
+    private function runOne(string $sql): Result
     {
         try {
             $result = $this->engine->query($sql);
@@ -83,7 +114,7 @@ final class Connection implements DriverConnection, ServerInfoAwareConnection
      */
     public function exec($sql)
     {
-        return $this->run((string) $sql)->affectedRows;
+        return $this->run((string) $sql, true)->affectedRows;
     }
 
     /**
@@ -100,7 +131,6 @@ final class Connection implements DriverConnection, ServerInfoAwareConnection
     public function beginTransaction()
     {
         $this->run('START TRANSACTION');
-        $this->inTransaction = true;
 
         return true;
     }
@@ -111,7 +141,6 @@ final class Connection implements DriverConnection, ServerInfoAwareConnection
     public function commit()
     {
         $this->run('COMMIT');
-        $this->inTransaction = false;
 
         return true;
     }
@@ -122,14 +151,14 @@ final class Connection implements DriverConnection, ServerInfoAwareConnection
     public function rollBack()
     {
         $this->run('ROLLBACK');
-        $this->inTransaction = false;
 
         return true;
     }
 
     public function inTransaction(): bool
     {
-        return $this->inTransaction;
+        // Not our own flag: a statement that changes a table ends the transaction.
+        return $this->engine->inTransaction();
     }
 
     /**
@@ -170,6 +199,14 @@ final class Connection implements DriverConnection, ServerInfoAwareConnection
             \PDO::ATTR_DRIVER_NAME => 'mysql',
             default => null,
         };
+    }
+
+    /**
+     * Accepted and ignored: how to read the rows or report the errors is not configurable here.
+     */
+    public function setAttribute(int $attribute, mixed $value): bool
+    {
+        return true;
     }
 
     /**

@@ -16,7 +16,8 @@ final class Functions
         'substring_index' => 'substringIndex', 'lpad' => 'lpad', 'rpad' => 'rpad', 'right' => 'right',
         'repeat' => 'repeat', 'reverse' => 'reverse', 'locate' => 'locate', 'find_in_set' => 'findInSet',
         'truncate' => 'truncate', 'week' => 'week', 'timestampdiff' => 'timestampDiff',
-        'date_format' => 'dateFormat', 'str_to_date' => 'strToDate',
+        'date_format' => 'dateFormat', 'str_to_date' => 'strToDate', 'trim' => 'trim', 'soundex' => 'soundex',
+        'format' => 'format', 'json_unquote' => 'jsonUnquote',
     ];
 
     private const MONTHS = [
@@ -556,5 +557,62 @@ final class Functions
         }
 
         return sprintf('%04d-%02d-%02d', $year, $month, $day) . ($hasTime ? ' ' . $time : '');
+    }
+
+    /**
+     * TRIM(side remove FROM text): takes away the whole string, as many times as it is there.
+     */
+    public static function trim(string $side, string $remove, string $text): string
+    {
+        $length = strlen($remove);
+        if ($length === 0) {
+            return $text;
+        }
+        while ($side !== 'TRAILING' && str_starts_with($text, $remove)) {
+            $text = substr($text, $length);
+        }
+        while ($side !== 'LEADING' && str_ends_with($text, $remove)) {
+            $text = substr($text, 0, -$length);
+        }
+
+        return $text;
+    }
+
+    /**
+     * MySQL's variant of the algorithm: as many digits as the word needs, at least three. The
+     * letters that are not English count as letters, but have no digit.
+     */
+    public static function soundex(string $text): string
+    {
+        preg_match_all('~[A-Za-z]|[^\x00-\x{BF}]~u', $text, $letters);
+        $code = '';
+        $last = '';
+        foreach ($letters[0] as $letter) {
+            $digit = strlen($letter) === 1 ? '01230120022455012623010202'[ord(strtoupper($letter)) - 65] : '0';
+            if ($code === '') {
+                $code = strtoupper($letter);
+                $last = $digit;
+            } elseif ($digit !== '0' && $digit !== $last) {
+                $code .= $digit;
+                $last = $digit;
+            }
+        }
+
+        return $code === '' ? '' : $code . str_repeat('0', max(0, 4 - mb_strlen($code, 'UTF-8')));
+    }
+
+    public static function format(string $number, string $decimals): string
+    {
+        return number_format((float) $number, min(30, max(0, (int) $decimals)));
+    }
+
+    /**
+     * The text in a JSON string, or the same JSON when it is anything else.
+     */
+    public static function jsonUnquote(string $json): string
+    {
+        $text = strlen($json) > 1 && $json[0] === '"' ? json_decode($json) : null;
+
+        return is_string($text) ? $text : $json;
     }
 }

@@ -35,6 +35,74 @@ final class EngineTest extends TestCase
         self::assertSame(1, $engine->stats()['canned']);
     }
 
+    public function testACommentIsAStatementAndABlankIsNot(): void
+    {
+        foreach (['-- x', "/* x */\n", '# x', '/* x */;'] as $sql) {
+            $result = self::engine()->query($sql);
+            self::assertFalse($result->hasRows, $sql);
+            self::assertSame(0, $result->affectedRows, $sql);
+        }
+        foreach (['', " \r\n\t", ';'] as $sql) {
+            try {
+                self::engine()->query($sql);
+                self::fail('A blank must be refused.');
+            } catch (QueryException $e) {
+                self::assertSame(['Query was empty', '42000', 1065], [$e->getMessage(), $e->sqlState, $e->errno]);
+            }
+        }
+    }
+
+    public function testTheTablesAboutWhatDoesNotExistAreEmpty(): void
+    {
+        $engine = self::engine();
+
+        self::assertSame([], $engine->query("SELECT ROUTINE_NAME, ROUTINE_TYPE FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = 'moodle'")->rows);
+        foreach (['TRIGGERS' => 22, 'VIEWS' => 10, 'EVENTS' => 24, 'PARAMETERS' => 16, 'routines' => 31] as $table => $columns) {
+            $result = $engine->query('SELECT * FROM information_schema.' . $table);
+            self::assertSame([], $result->rows, $table);
+            self::assertCount($columns, $result->columns, $table);
+        }
+        self::assertSame([[0]], $engine->query('SELECT COUNT(*) FROM `information_schema`.`views` AS v WHERE v.TABLE_SCHEMA = DATABASE()')->rows);
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function mistakes(): iterable
+    {
+        yield 'a column that does not exist' => ['SELECT nope FROM mdl_user', 1054, '42S22'];
+        yield 'a column in two tables' => ['SELECT name FROM mdl_user a, mdl_user b', 1052, '23000'];
+        yield 'a function that does not exist' => ['SELECT NOPE(1)', 1305, '42000'];
+        yield 'an index that does not exist' => ['DROP INDEX nope ON mdl_user', 1091, '42000'];
+        yield 'something that does not parse' => ['SELECT 1 FROM', 1064, '42000'];
+        yield 'a text in a number' => ["INSERT INTO mdl_user (name, age) VALUES ('x', 'abc')", 1366, 'HY000'];
+        yield 'a parent that does not exist' => ['INSERT INTO child VALUES (99)', 1452, '23000'];
+        yield 'a parent that will not exist' => ['UPDATE child SET parent_id = 99', 1452, '23000'];
+        yield 'a parent that is needed' => ['DELETE FROM mdl_user', 1451, '23000'];
+    }
+
+    #[DataProvider('mistakes')]
+    public function testMistakesHaveTheNumberOfMysql(string $sql, int $errno, string $sqlState): void
+    {
+        $engine = self::withUsers();
+        $engine->query('CREATE TABLE child (parent_id BIGINT NOT NULL, CONSTRAINT c FOREIGN KEY (parent_id) REFERENCES mdl_user (id)) ENGINE = InnoDB');
+        $engine->query("INSERT INTO mdl_user (name) VALUES ('ana')");
+        $engine->query('INSERT INTO child VALUES (1)');
+
+        try {
+            $engine->query($sql);
+            self::fail($sql);
+        } catch (QueryException $e) {
+            self::assertSame([$errno, $sqlState], [$e->errno, $e->sqlState], $e->getMessage());
+        }
+    }
+
+    public function testAnyValueOfAGroup(): void
+    {
+        $engine = self::withUsers();
+        $engine->query("INSERT INTO mdl_user (name, age) VALUES ('ana', 5), ('eva', 6)");
+
+        self::assertSame([['ANA', 5], ['EVA', 6]], $engine->query('SELECT ANY_VALUE(UPPER(name)) AS n, ANY_VALUE(age) FROM mdl_user GROUP BY name ORDER BY n')->rows);
+    }
+
     public function testTheInsertIdIsReportedForInsertsAndReplacesOnly(): void
     {
         foreach ([true, false] as $passthrough) {
@@ -116,7 +184,7 @@ final class EngineTest extends TestCase
         yield 'unique' => ["INSERT INTO mdl_user (name) VALUES ('ana')", 1062];
         yield 'primary key' => ["INSERT INTO mdl_user (id, name) VALUES (1, 'x')", 1062];
         yield 'not null' => ['INSERT INTO mdl_user (name) VALUES (NULL)', 1048];
-        yield 'foreign key' => ['INSERT INTO child (id, parent_id) VALUES (1, 99)', 1451];
+        yield 'foreign key' => ['INSERT INTO child (id, parent_id) VALUES (1, 99)', 1452];
     }
 
     #[DataProvider('constraintProvider')]

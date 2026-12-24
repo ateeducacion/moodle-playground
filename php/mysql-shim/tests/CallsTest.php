@@ -27,6 +27,7 @@ final class CallsTest extends TestCase
         yield 'date format that is not a literal' => ['DATE_FORMAT', ['a', 'b'], 'mysql_date_format(CAST(a AS TEXT), CAST(b AS TEXT))'];
         yield 'unit of a difference' => ['TIMESTAMPDIFF', ['`SQL_TSI_day`', 'a', 'b'], "CAST(mysql_timestampdiff(CAST('DAY' AS TEXT), CAST(a AS TEXT), CAST(b AS TEXT)) AS INTEGER)"];
         yield 'last insert id' => ['LAST_INSERT_ID', [], 'LAST_INSERT_ROWID()'];
+        yield 'any value' => ['ANY_VALUE', ['a + 1'], '(a + 1)'];
         yield 'length in bytes' => ['LENGTH', ['a'], 'LENGTH(CAST(a AS BLOB))'];
     }
 
@@ -35,6 +36,12 @@ final class CallsTest extends TestCase
     public function testTranslates(string $name, array $arguments, string $expected): void
     {
         self::assertSame($expected, Calls::sql($name, $arguments));
+    }
+
+    public function testTrimWithKeywords(): void
+    {
+        self::assertSame("mysql_trim(CAST('LEADING' AS TEXT), CAST('x' AS TEXT), CAST(a AS TEXT))", Calls::trim('leading', "'x'", 'a'));
+        self::assertSame("mysql_trim(CAST('BOTH' AS TEXT), CAST(' ' AS TEXT), CAST(a AS TEXT))", Calls::trim('BOTH', null, 'a'));
     }
 
     /** @return iterable<string, array{string, list<string|null>}> */
@@ -46,7 +53,7 @@ final class CallsTest extends TestCase
         foreach (['MD5' => 0, 'SHA2' => 1, 'LPAD' => 2, 'WEEK' => 3, 'LOCATE' => 1, 'GREATEST' => 1, 'LEAST' => 1, 'FIELD' => 1, 'ELT' => 1, 'STRCMP' => 1,
             'TRUNCATE' => 1, 'FROM_UNIXTIME' => 3, 'UNIX_TIMESTAMP' => 2, 'DATEDIFF' => 1, 'TIMESTAMPDIFF' => 2, 'LAST_DAY' => 0, 'DATE_FORMAT' => 1,
             'WEEKOFYEAR' => 0, 'QUARTER' => 0, 'DAYOFWEEK' => 0, 'WEEKDAY' => 0, 'INSTR' => 1, 'ISNULL' => 0, 'LCASE' => 0, 'UCASE' => 0, 'LENGTH' => 0,
-            'SPACE' => 0, 'UUID' => 1, 'LAST_INSERT_ID' => 1, 'YEAR' => 0, 'SUBSTRING_INDEX' => 4, 'CRC32' => 2] as $name => $count) {
+            'SPACE' => 0, 'UUID' => 1, 'ANY_VALUE' => 2, 'SOUNDEX' => 2, 'FORMAT' => 3, 'JSON_UNQUOTE' => 2, 'LAST_INSERT_ID' => 1, 'YEAR' => 0, 'SUBSTRING_INDEX' => 4, 'CRC32' => 2] as $name => $count) {
             yield $name . ' with ' . $count . ' arguments' => [$name, array_fill(0, $count, 'a')];
         }
     }

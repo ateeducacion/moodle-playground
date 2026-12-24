@@ -78,12 +78,14 @@ final class QueryExceptionTest extends TestCase
         $foreign = QueryException::from(self::pdoException('x', ['23000', 19, 'FOREIGN KEY constraint failed']));
         self::assertSame(1451, $foreign->errno);
 
+        self::assertSame(1452, QueryException::from(self::pdoException('x', ['23000', 19, 'FOREIGN KEY constraint failed']), 'INSERT')->errno);
+        self::assertSame(1062, QueryException::from(self::pdoException('x', ['23000', 19, 'UNIQUE constraint failed: t.a']), 'INSERT')->errno);
         $other = QueryException::from(self::pdoException('x', ['23000', 19, 'CHECK constraint failed: t']));
         self::assertSame(19, $other->errno);
 
         // The same words in another kind of error mean nothing.
         $syntax = QueryException::from(self::pdoException('x', ['HY000', 1, 'near "UNIQUE constraint failed": syntax error']));
-        self::assertSame(1, $syntax->errno);
+        self::assertSame([1064, '42000'], [$syntax->errno, $syntax->sqlState]);
     }
 
     public function testAResultThatOnlyReportsCompletionIsEmpty(): void

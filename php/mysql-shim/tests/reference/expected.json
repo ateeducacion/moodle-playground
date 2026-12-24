@@ -581,6 +581,33 @@
         ],
         "SELECT id FROM u WHERE day = '2024-1-5'": [
             ["1"]
+        ],
+        "SELECT TRIM(LEADING 'ab' FROM 'ababcab'), TRIM(trailing 'ab' FROM 'ababcab'), TRIM(BOTH 'ab' FROM 'ababcab'), TRIM('ab' FROM 'ababcab')": [
+            ["cab", "ababc", "c", "c"]
+        ],
+        "SELECT TRIM(LEADING FROM '  a '), TRIM(TRAILING FROM '  a '), TRIM(BOTH FROM '  a '), TRIM('' FROM ' a '), TRIM('  a ')": [
+            ["a ", "  a", "a", " a ", "a"]
+        ],
+        "SELECT TRIM(LEADING NULL FROM 'a'), TRIM('a' FROM NULL), TRIM(BOTH 'aa' FROM 'aaa'), TRIM(BOTH 'aa' FROM 'aaaaa'), TRIM(12 FROM 1231)": [
+            [null, null, "a", "a", "31"]
+        ],
+        "SELECT TRIM(LEADING 'ñ' FROM 'ññaÑ'), TRIM('a' FROM 'aaa'), TRIM(TRAILING 'x' FROM 'X')": [
+            ["aÑ", "", "X"]
+        ],
+        "SELECT id, TRIM(LEADING LEFT(s, 1) FROM s), TRIM(BOTH '0' FROM TRIM(x)) FROM t WHERE TRIM(LEADING '1' FROM x) <> x ORDER BY id": [
+            ["3", "de", "1"]
+        ],
+        "SELECT SOUNDEX('Quadratically'), SOUNDEX('Hello'), SOUNDEX(''), SOUNDEX('a'), SOUNDEX('Ábaco'), SOUNDEX(' 12Robert'), SOUNDEX('Tymczak')": [
+            ["Q36324", "H400", "", "A000", "Á120", "R163", "T520"]
+        ],
+        "SELECT SOUNDEX('bb'), SOUNDEX('ñandú'), SOUNDEX(12), SOUNDEX(NULL), SOUNDEX('sch-warz'), SOUNDEX('zAcKmanngh')": [
+            ["B000", "ñ530", "", null, "S620", "Z520"]
+        ],
+        "SELECT FORMAT(1234.5, 2), FORMAT(-1234567.891, 1), FORMAT('12', 0), FORMAT(0.5, 0), FORMAT(1, -1), FORMAT(NULL, 1), FORMAT('x', 2)": [
+            ["1,234.50", "-1,234,567.9", "12", "1", "1", null, "0.00"]
+        ],
+        "SELECT JSON_UNQUOTE('\"b\"'), JSON_UNQUOTE('b'), JSON_UNQUOTE('\"a\\\\u00f1\\\\n\\\\\"\"'), JSON_UNQUOTE('[1,\"a\"]'), JSON_UNQUOTE(NULL), JSON_UNQUOTE('\"'), JSON_UNQUOTE(12)": [
+            ["b", "b", "añ\n\"", "[1,\"a\"]", null, "\"", "12"]
         ]
     },
     "writes": {
@@ -632,6 +659,113 @@
         ],
         "DELETE FROM u WHERE hits + 0 = '11'": [
             ["0"]
-        ]
+        ],
+        "UPDATE t LEFT JOIN u ON u.t_id = t.id SET t.x = 'none' WHERE u.id IS NULL": [
+            ["1", "5"],
+            ["2", "20"],
+            ["3", "none"],
+            ["4", "none"],
+            ["10", "none"],
+            ["20", "none"],
+            ["21", "none"],
+            ["22", "none"],
+            ["23", "none"],
+            ["24", "none"],
+            ["25", "none"],
+            ["26", "none"],
+            ["27", "none"]
+        ],
+        "UPDATE t AS a INNER JOIN u ON u.t_id = a.id LEFT OUTER JOIN u AS w ON w.t_id = u.t_id AND w.id > u.id SET a.x = CONCAT(u.title, IFNULL(w.id, '-')), g = 'joined' WHERE a.id < 5": [
+            ["1", "x-", "joined"],
+            ["2", "123", "joined"],
+            ["3", "none", "b"],
+            ["4", "none", null],
+            ["10", "none", null],
+            ["20", "none", null],
+            ["21", "none", null],
+            ["22", "none", null],
+            ["23", "none", null],
+            ["24", "none", null],
+            ["25", "none", null],
+            ["26", "none", null],
+            ["27", "none", null]
+        ],
+        "UPDATE u LEFT JOIN (SELECT id, MAX(n) AS top FROM t GROUP BY id) AS m ON m.id = u.t_id SET hits = m.top": [
+            ["1", "5"],
+            ["2", "7"],
+            ["3", "7"],
+            ["10", null]
+        ],
+        "UPDATE t JOIN u USING (id) SET t.x = 'same id' WHERE hits IS NULL OR hits >= 0": [
+            ["1", "same id"],
+            ["2", "same id"],
+            ["3", "same id"],
+            ["4", "none"],
+            ["10", "same id"],
+            ["20", "none"],
+            ["21", "none"],
+            ["22", "none"],
+            ["23", "none"],
+            ["24", "none"],
+            ["25", "none"],
+            ["26", "none"],
+            ["27", "none"]
+        ],
+        "UPDATE t LEFT JOIN u ON u.t_id = t.id SET s = 'all'": [
+            ["1", "all"],
+            ["2", "all"],
+            ["3", "all"],
+            ["4", "all"],
+            ["10", "all"],
+            ["20", "all"],
+            ["21", "all"],
+            ["22", "all"],
+            ["23", "all"],
+            ["24", "all"],
+            ["25", "all"],
+            ["26", "all"],
+            ["27", "all"]
+        ],
+        "CREATE TABLE copy_a (id INT, PRIMARY KEY (id)) AS SELECT MIN(id) AS id FROM t GROUP BY g": [
+            ["1"],
+            ["3"],
+            ["4"]
+        ],
+        "DELETE t FROM t LEFT JOIN copy_a ON copy_a.id = t.id WHERE copy_a.id IS NULL AND t.id > 20": [
+            ["1"],
+            ["2"],
+            ["3"],
+            ["4"],
+            ["10"],
+            ["20"]
+        ],
+        "CREATE TEMPORARY TABLE copy_b SELECT id, s, d, n * 2 AS twice FROM t WHERE id < '3'": [
+            ["1", "all", "1.50000", "10"],
+            ["2", "all", "2.00000", "14"]
+        ],
+        "CREATE TABLE copy_c LIKE u": [
+            ["0"]
+        ],
+        "INSERT INTO copy_c (id, title, score) SELECT id, title, '1.005' FROM u": [
+            ["1", "x", "1.01"],
+            ["2", "12", "1.01"],
+            ["3", "5", "1.01"],
+            ["10", "2024-01-01T10:00:00Z", "1.01"]
+        ],
+        "RENAME TABLE copy_a TO copy_d, copy_c TO copy_a": [
+            ["1", "x"],
+            ["2", "12"],
+            ["3", "5"],
+            ["10", "2024-01-01T10:00:00Z"]
+        ],
+        "ALTER TABLE copy_b RENAME TO copy_e": [
+            ["1", "all", "1.50000", "10"],
+            ["2", "all", "2.00000", "14"]
+        ],
+        "DELETE `a` FROM `copy_a` AS `a` LEFT JOIN `copy_e` AS `e` ON `e`.`id` = `a`.`id` WHERE `e`.`id` IS NULL": [
+            ["1"],
+            ["2"]
+        ],
+        "DELETE FROM a USING copy_a a JOIN copy_e AS e ON e.id = a.id WHERE e.twice > 2": []
     }
 }

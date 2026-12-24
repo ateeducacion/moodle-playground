@@ -30,7 +30,7 @@ final class Calls
     private const TEXT = [
         'MD5' => [1, 1], 'SHA' => [1, 1], 'SHA1' => [1, 1], 'SHA2' => [2, 2], 'SUBSTRING_INDEX' => [3, 3],
         'LPAD' => [3, 3], 'RPAD' => [3, 3], 'RIGHT' => [2, 2], 'REPEAT' => [2, 2], 'REVERSE' => [1, 1],
-        'STR_TO_DATE' => [2, 2],
+        'STR_TO_DATE' => [2, 2], 'SOUNDEX' => [1, 1], 'FORMAT' => [2, 2], 'JSON_UNQUOTE' => [1, 1],
     ];
 
     /** The same, for the ones that return a number. */
@@ -79,6 +79,8 @@ final class Calls
             $name === 'WEEKDAY' && $count === 1 => '((' . self::datePart('%w', $arguments[0]) . ' + 6) % 7)',
             // INSTR() in SQLite tells upper from lower case.
             $name === 'INSTR' && $count === 2 => self::sql('LOCATE', [$arguments[1], $arguments[0]]),
+            // Any value of the group will do, and that is what SQLite gives for a column on its own.
+            $name === 'ANY_VALUE' && $count === 1 => '(' . $arguments[0] . ')',
             $name === 'ISNULL' && $count === 1 => '(' . $arguments[0] . ' IS NULL)',
             $name === 'LCASE' && $count === 1 => 'LOWER(' . $arguments[0] . ')',
             $name === 'UCASE' && $count === 1 => 'UPPER(' . $arguments[0] . ')',
@@ -89,6 +91,17 @@ final class Calls
             $name === 'LAST_INSERT_ID' && $count === 0 => 'LAST_INSERT_ROWID()',
             default => null,
         };
+    }
+
+    /**
+     * TRIM(LEADING 'x' FROM y) and its variants. SQLite has only TRIM(y).
+     *
+     * @param string      $side   LEADING, TRAILING or BOTH.
+     * @param string|null $remove What to remove, in SQLite's syntax. Null for spaces.
+     */
+    public static function trim(string $side, ?string $remove, string $text): string
+    {
+        return self::php('TRIM', ["'" . strtoupper($side) . "'", $remove ?? "' '", $text]);
     }
 
     /** @param list<string> $arguments */
@@ -180,6 +193,24 @@ final class Calls
         }
 
         return self::php('DATE_FORMAT', [$date, $format]);
+    }
+
+    /**
+     * Whether the joined tables of an UPDATE cannot be told apart from their conditions: there
+     * is an outer join, or a join on the columns that both tables have.
+     */
+    public static function hasOuterJoin(\WP_Parser_Node $tables): bool
+    {
+        foreach ($tables->get_child_nodes() as $child) {
+            if ($child->rule_name === 'subquery') {
+                continue;
+            }
+            if (in_array($child->rule_name, ['outerJoinType', 'naturalJoinType', 'identifierListWithParentheses'], true) || self::hasOuterJoin($child)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

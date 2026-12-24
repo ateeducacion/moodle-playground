@@ -79,12 +79,49 @@ final class CannedAnswersTest extends TestCase
         yield 'two variables' => ['SELECT @@version, @@nope'];
         yield 'variable in a table query' => ['SELECT @@version FROM t'];
         yield 'not at the start' => ["EXPLAIN SELECT GET_LOCK('a', 1)"];
+        yield 'a list that is not empty' => ["SHOW TABLES LIKE 'events'"];
+        yield 'an empty list not at the start' => ['EXPLAIN SHOW TRIGGERS'];
+        yield 'a longer word' => ['SHOW EVENTS_OF t'];
     }
 
     #[DataProvider('notCannedProvider')]
     public function testEverythingElseIsLeftAlone(string $sql): void
     {
         self::assertNull(self::answer($sql, ['version' => '8.4.0']));
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function emptyListProvider(): iterable
+    {
+        yield 'triggers' => ["SHOW TRIGGERS WHERE `Table` = 't'", 11, 'Trigger'];
+        yield 'full triggers' => ['show full triggers', 11, 'Trigger'];
+        yield 'events' => ['SHOW EVENTS', 15, 'Db'];
+        yield 'procedures' => ["SHOW PROCEDURE STATUS WHERE Db = 'x'", 11, 'Db'];
+        yield 'functions' => [' SHOW FUNCTION  STATUS', 11, 'Db'];
+        yield 'status' => ['SHOW STATUS', 2, 'Variable_name'];
+        yield 'global status' => ["SHOW GLOBAL STATUS LIKE 'Uptime'", 2, 'Variable_name'];
+        yield 'session status' => ['SHOW SESSION STATUS', 2, 'Variable_name'];
+        yield 'warnings' => ['SHOW WARNINGS', 3, 'Level'];
+        yield 'errors' => ['SHOW ERRORS LIMIT 1', 3, 'Level'];
+    }
+
+    #[DataProvider('emptyListProvider')]
+    public function testWhatDoesNotExistHereIsListedAsEmpty(string $sql, int $columns, string $first): void
+    {
+        $result = self::answer($sql);
+
+        self::assertNotNull($result);
+        self::assertTrue($result->hasRows);
+        self::assertSame([], $result->rows);
+        self::assertCount($columns, $result->columns);
+        self::assertSame($first, $result->columns[0]);
+    }
+
+    public function testEmptyTablesOfTheInformationSchema(): void
+    {
+        self::assertStringStartsWith('(SELECT NULL AS TABLE_CATALOG, NULL AS TABLE_SCHEMA, ', (string) CannedAnswers::emptyTable('views'));
+        self::assertStringEndsWith(', NULL AS COLLATION_CONNECTION WHERE 0)', (string) CannedAnswers::emptyTable('views'));
+        self::assertNull(CannedAnswers::emptyTable('tables'));
     }
 
     /** @return iterable<string, array{string, string, string}> */

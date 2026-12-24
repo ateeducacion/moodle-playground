@@ -321,7 +321,10 @@ some behaviour differs from a MySQL server:
 - a string is compared as a number only when all of it is one (`'abc'` is not 0),
   and two columns of different types follow SQLite's rules
 - decimals are shown without their final zeros
-- `GROUP BY … WITH ROLLUP` and the less common functions fail with an error
+- `GROUP BY … WITH ROLLUP`, spatial functions and the less common functions fail
+  with an error
+- there are no views, triggers or routines, and affected rows count the rows that
+  matched, not the ones that changed
 - `MATCH … AGAINST` is a word and prefix match with no relevance weighting
 
 Changing between `?db=mysql` and the default starts a clean site. A bundle built

@@ -40,7 +40,7 @@ final class TranslatorPatchTest extends TestCase
         self::assertSame(array_keys(TRANSLATOR_PATCHES), patch_translator($this->directory));
         $patched = file_get_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php');
         self::assertStringContainsString('COLLATE BINARY', $patched);
-        foreach (['function-calls', 'keyword-function-calls', 'having-without-group-by', 'month-arithmetic'] as $name) {
+        foreach (['function-calls', 'keyword-function-calls', 'having-without-group-by', 'month-arithmetic', 'trim-function', 'empty-information-schema-tables', 'update-with-outer-join', 'update-list-value'] as $name) {
             self::assertStringContainsString('// mysql-shim: ' . $name . '.', $patched);
         }
         $builder = file_get_contents($this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php');

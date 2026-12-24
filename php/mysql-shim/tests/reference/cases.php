@@ -198,6 +198,17 @@ return [
         "SELECT id FROM u WHERE title = '2024-1-5'",
         "SELECT id FROM u WHERE created > '2024-01-05 10:20:29' ORDER BY id",
         "SELECT id FROM u WHERE day = '2024-1-5'",
+        // TRIM with its keywords.
+        "SELECT TRIM(LEADING 'ab' FROM 'ababcab'), TRIM(trailing 'ab' FROM 'ababcab'), TRIM(BOTH 'ab' FROM 'ababcab'), TRIM('ab' FROM 'ababcab')",
+        "SELECT TRIM(LEADING FROM '  a '), TRIM(TRAILING FROM '  a '), TRIM(BOTH FROM '  a '), TRIM('' FROM ' a '), TRIM('  a ')",
+        "SELECT TRIM(LEADING NULL FROM 'a'), TRIM('a' FROM NULL), TRIM(BOTH 'aa' FROM 'aaa'), TRIM(BOTH 'aa' FROM 'aaaaa'), TRIM(12 FROM 1231)",
+        "SELECT TRIM(LEADING 'ñ' FROM 'ññaÑ'), TRIM('a' FROM 'aaa'), TRIM(TRAILING 'x' FROM 'X')",
+        "SELECT id, TRIM(LEADING LEFT(s, 1) FROM s), TRIM(BOTH '0' FROM TRIM(x)) FROM t WHERE TRIM(LEADING '1' FROM x) <> x ORDER BY id",
+        // Functions that SQLite lacks, or that do something else there.
+        "SELECT SOUNDEX('Quadratically'), SOUNDEX('Hello'), SOUNDEX(''), SOUNDEX('a'), SOUNDEX('Ábaco'), SOUNDEX(' 12Robert'), SOUNDEX('Tymczak')",
+        "SELECT SOUNDEX('bb'), SOUNDEX('ñandú'), SOUNDEX(12), SOUNDEX(NULL), SOUNDEX('sch-warz'), SOUNDEX('zAcKmanngh')",
+        "SELECT FORMAT(1234.5, 2), FORMAT(-1234567.891, 1), FORMAT('12', 0), FORMAT(0.5, 0), FORMAT(1, -1), FORMAT(NULL, 1), FORMAT('x', 2)",
+        "SELECT JSON_UNQUOTE('\"b\"'), JSON_UNQUOTE('b'), JSON_UNQUOTE('\"a\\\\u00f1\\\\n\\\\\"\"'), JSON_UNQUOTE('[1,\"a\"]'), JSON_UNQUOTE(NULL), JSON_UNQUOTE('\"'), JSON_UNQUOTE(12)",
     ],
     // Statements that write, each followed by the query that shows what was stored.
     'writes' => [
@@ -216,5 +227,21 @@ return [
         ["INSERT INTO u VALUES (11, 1, 'whole', NULL, NULL, '1.005', '2.5')", 'SELECT score, hits FROM u WHERE id = 11'],
         ["INSERT INTO u (id, score) VALUES (11, 0) ON DUPLICATE KEY UPDATE score = score + 0.125, hits = VALUES(id)", 'SELECT score, hits FROM u WHERE id = 11'],
         ["DELETE FROM u WHERE hits + 0 = '11'", 'SELECT COUNT(*) FROM u WHERE id = 11'],
+        // Joins in an UPDATE.
+        ["UPDATE t LEFT JOIN u ON u.t_id = t.id SET t.x = 'none' WHERE u.id IS NULL", 'SELECT id, x FROM t ORDER BY id'],
+        ["UPDATE t AS a INNER JOIN u ON u.t_id = a.id LEFT OUTER JOIN u AS w ON w.t_id = u.t_id AND w.id > u.id SET a.x = CONCAT(u.title, IFNULL(w.id, '-')), g = 'joined' WHERE a.id < 5", 'SELECT id, x, g FROM t ORDER BY id'],
+        ['UPDATE u LEFT JOIN (SELECT id, MAX(n) AS top FROM t GROUP BY id) AS m ON m.id = u.t_id SET hits = m.top', 'SELECT id, hits FROM u ORDER BY id'],
+        ["UPDATE t JOIN u USING (id) SET t.x = 'same id' WHERE hits IS NULL OR hits >= 0", 'SELECT id, x FROM t ORDER BY id'],
+        ["UPDATE t LEFT JOIN u ON u.t_id = t.id SET s = 'all'", 'SELECT id, s FROM t ORDER BY id'],
+        // Tables made from others.
+        ['CREATE TABLE copy_a (id INT, PRIMARY KEY (id)) AS SELECT MIN(id) AS id FROM t GROUP BY g', 'SELECT id FROM copy_a ORDER BY id'],
+        ['DELETE t FROM t LEFT JOIN copy_a ON copy_a.id = t.id WHERE copy_a.id IS NULL AND t.id > 20', 'SELECT id FROM t ORDER BY id'],
+        ["CREATE TEMPORARY TABLE copy_b SELECT id, s, d, n * 2 AS twice FROM t WHERE id < '3'", 'SELECT * FROM copy_b ORDER BY id'],
+        ['CREATE TABLE copy_c LIKE u', 'SELECT COUNT(*) FROM copy_c'],
+        ["INSERT INTO copy_c (id, title, score) SELECT id, title, '1.005' FROM u", 'SELECT id, title, score FROM copy_c ORDER BY id'],
+        ['RENAME TABLE copy_a TO copy_d, copy_c TO copy_a', 'SELECT id, title FROM copy_a ORDER BY id'],
+        ['ALTER TABLE copy_b RENAME TO copy_e', 'SELECT * FROM copy_e ORDER BY id'],
+        ['DELETE `a` FROM `copy_a` AS `a` LEFT JOIN `copy_e` AS `e` ON `e`.`id` = `a`.`id` WHERE `e`.`id` IS NULL', 'SELECT id FROM copy_a ORDER BY id'],
+        ['DELETE FROM a USING copy_a a JOIN copy_e AS e ON e.id = a.id WHERE e.twice > 2', 'SELECT id FROM copy_a ORDER BY id'],
     ],
 ];

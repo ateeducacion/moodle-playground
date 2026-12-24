@@ -36,7 +36,9 @@ and `@@name`).
 
 1. `SqlScanner` reads it once: string literals, comments, quoted identifiers.
 2. `CannedAnswers` replies to what needs no database: `SET … TRANSACTION`,
-   `GET_LOCK`/`RELEASE_LOCK`/`IS_FREE_LOCK`, `SHOW VARIABLES LIKE`, `@@name`.
+   `GET_LOCK`/`RELEASE_LOCK`/`IS_FREE_LOCK`, `SHOW VARIABLES LIKE`, `@@name`, and
+   the lists that are always empty here (`SHOW TRIGGERS`, `SHOW EVENTS`,
+   `SHOW STATUS`, `SHOW WARNINGS`, …).
 3. `Rewriter` changes what neither SQLite nor the translator accepts:
    `GROUP_CONCAT(… SEPARATOR …)`, `GROUP_CONCAT(DISTINCT …)`, `POSITION(a IN b)`,
    `^`, binary `LIKE` and `REGEXP`, custom `ESCAPE`, `MATCH … AGAINST` and the
@@ -49,6 +51,13 @@ and `@@name`).
    only in strict mode into tables whose column types need no conversion.
 5. Otherwise, or if SQLite rejects the direct attempt, the translator runs it.
    It asks `Calls` first for the functions that it lacks or gets wrong.
+6. `SchemaChanges` stands in front of the translator for the statements that
+   change tables. Like MySQL, they commit the open transaction. That also lets it
+   suspend the foreign keys while a table is rebuilt: SQLite deletes the rows of
+   a table that it drops, and with the foreign keys on that reaches the rows of
+   other tables. It refuses to drop or empty a table that another one
+   references, and it runs `RENAME TABLE`, `CREATE TABLE … LIKE` and
+   `CREATE TABLE … SELECT`.
 
 `Collations` and `Functions` register on the PDO connection what the direct
 path needs (`utf8mb4_*` collations, Unicode `LOWER`/`UPPER`, and the helpers the
@@ -72,9 +81,22 @@ rewriter calls).
   that indexes can be used.
 - `GROUP BY … WITH ROLLUP` is refused. So is a function that is in neither
   SQLite, the translator nor `Calls`.
-- `RENAME TABLE` copies the table and re-points the foreign keys that reference
-  it. Run it outside a transaction: inside one SQLite cannot suspend foreign
-  keys, and the translator rebuilds each referencing table to re-point it.
+- `SET foreign_key_checks` inside a transaction takes effect when it ends.
+- Affected rows count what the statement matched: an `UPDATE` that changes
+  nothing gives 1 and not 0, and `REPLACE` or `ON DUPLICATE KEY UPDATE` give 1
+  and not 2.
+- `UPDATE t SET a = 1, b = a` stores the old `a` in `b`, as standard SQL says.
+  MySQL stores 1.
+- `ADD COLUMN … AFTER` and `FIRST` put the column at the end, which shows in
+  `SELECT *` and in an `INSERT` without a list of columns. Dropping a column, an
+  index or a foreign key that does not exist is not an error.
+- These fail with an error: an `UPDATE` that writes to two tables, `INSERT
+  IGNORE` with a row that breaks a foreign key, `RENAME COLUMN`, `RENAME TO`
+  among other changes, `= ANY (…)`, `> ALL (…)`, `COUNT(DISTINCT a, b)`,
+  `DEFAULT` in a list of values, `@variable := value` inside a query, and the
+  spatial functions (`ST_GeomFromText()` and the rest).
+- There are no views, triggers, routines or events. `information_schema` has
+  their tables, empty.
 - `MATCH … AGAINST` matches whole words and word prefixes, with `+`, `-` and
   quoted phrases in boolean mode. There is no relevance weighting, stop-word
   list or minimum word length.

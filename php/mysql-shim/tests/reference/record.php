@@ -15,7 +15,7 @@ $cases = require __DIR__ . '/cases.php';
 $pdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec("SET NAMES utf8mb4");
 $pdo->exec("SET SESSION time_zone = '+00:00', sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'");
-$pdo->exec('DROP TABLE IF EXISTS t, u');
+$pdo->exec('DROP TABLE IF EXISTS t, u, copy_a, copy_c, copy_d');
 
 $rows = static function (string $sql) use ($pdo): array {
     // As text, which is how mysqli gives them.

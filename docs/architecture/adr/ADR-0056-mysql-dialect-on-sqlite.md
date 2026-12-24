@@ -79,7 +79,8 @@ Moodle's `mysqli_native_moodle_database` uses. For each statement it:
 
 1. scans the SQL once (literals, comments, identifiers);
 2. answers a few statements itself (`SET … TRANSACTION`, named locks,
-   `SHOW VARIABLES`, `@@variables`);
+   `SHOW VARIABLES`, `@@variables`, and the lists that are always empty here,
+   such as `SHOW TRIGGERS`);
 3. rewrites the MySQL constructs neither SQLite nor the translator accepts
    (`GROUP_CONCAT … SEPARATOR`, `POSITION(a IN b)`, `^`, binary `LIKE`/`REGEXP`,
    custom `ESCAPE`, `MATCH … AGAINST`), and the expressions that SQLite evaluates
@@ -89,7 +90,10 @@ Moodle's `mysqli_native_moodle_database` uses. For each statement it:
    conservative policy says SQLite reads them the same way, and
 5. hands everything else — all DDL, `information_schema`, MySQL-only syntax,
    and any direct statement SQLite rejects — to the WordPress translator, which
-   works on the same PDO connection.
+   works on the same PDO connection. Statements that change tables pass through
+   `SchemaChanges` first: they commit, as in MySQL, and run with SQLite's foreign
+   keys suspended, because SQLite rebuilds a table by dropping it and that deletes
+   the rows that reference it.
 
 On the Moodle side there is one overlay file, a subclass of the upstream MySQL
 driver that opens the library instead of a network connection.
@@ -99,8 +103,16 @@ driver that opens the library instead of a network connection.
 - Library: `php/mysql-shim`, 1713 PHPUnit tests (2129 assertions). Infection
   mutation run: 4842 mutants, 100 % covered, mutation score 92.4 %
   (`composer mutation`; needs pcov or Xdebug).
-- `tests/reference` holds what a MariaDB 11.8 server answers to 166 queries and
-  15 writes; both paths must give the same (`tests/MysqlReferenceTest.php`).
+- `tests/reference` holds what a MariaDB 11.8 server answers to 175 queries and
+  29 writes; both paths must give the same (`tests/MysqlReferenceTest.php`).
+- Omeka S 4.3.0 with the 100 most downloaded modules of its catalogue that are
+  hosted on GitHub and support version 4, one at a time: install, crawl of the admin, public and API pages, forms, API calls and
+  uninstall, on native PHP 8.4. Every statement was replayed on MariaDB 11.8 and
+  the final tables compared: all the same. 99 modules install; the other needs
+  the PHP `ldap` extension. Three of the 99 (Mapping, DataTypeGeometry and
+  Cartography) install but need spatial functions and fail when they use them. The
+  same run found the errors that led to `SchemaChanges`: before it, ten modules did
+  not install and an `ALTER TABLE` deleted the rows that referenced the table.
 - Direct and translated paths are compared statement by statement in
   `tests/EngineTest.php` (the same corpus must give the same rows with
   `passthrough` on and off).
@@ -182,15 +194,18 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
 
 - A second database mode to test, and about 1 MB more PHP in every bundle
   (library and translator) plus 0.8 MB per branch for the snapshot.
-- We depend on a WordPress project for the translator, and carry six patches
-  on it: binary column collations, the constraint names of a dropped table, two
-  hooks for the functions it lacks or gets wrong, `HAVING` without `GROUP BY`,
-  and adding months to the last days of a month.
+- We depend on a WordPress project for the translator, and carry twelve patches
+  on it: binary column collations, the constraint names of a dropped table, three
+  hooks for the functions it lacks or gets wrong, `UPDATE` with outer joins (three),
+  `DELETE` with table aliases, `HAVING` without `GROUP BY`, adding months to the
+  last days of a month, and the tables of `information_schema` that it lacks.
 - It is MySQL's dialect on SQLite's engine, so some behaviour differs:
   - one connection: named locks are always granted and nothing blocks;
   - text comparison is case-insensitive for ASCII only and never
     accent-insensitive;
   - `VARCHAR` lengths are not enforced;
+  - affected rows count the rows that matched, not the ones that changed;
+  - there are no views, triggers, routines or spatial functions;
   - numbers follow SQLite (64-bit integers, no unsigned types), and decimals are
     shown without their final zeros;
   - a string is compared as a number only when all of it is one, and two columns

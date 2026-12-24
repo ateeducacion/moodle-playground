@@ -79,6 +79,16 @@ final class DriverTest extends TestCase
         self::assertNull($connection->getAttribute(\PDO::ATTR_ERRMODE));
     }
 
+    public function testItAcceptsThePdoAttributesApplicationsSet(): void
+    {
+        // The database backup of Omeka's EasyAdmin module asks for unbuffered rows.
+        // The number is PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, which does not exist without pdo_mysql.
+        $connection = self::driverConnection();
+
+        self::assertTrue($connection->setAttribute(1000, false));
+        self::assertSame([[1]], $connection->query('SELECT 1')->fetchAll(\PDO::FETCH_NUM));
+    }
+
     public function testThePathIsRequired(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -196,6 +206,53 @@ final class DriverTest extends TestCase
         self::assertTrue($connection->commit());
         self::assertTrue($connection->beginTransaction());
         self::assertTrue($connection->rollBack());
+    }
+
+    public function testChangingATableEndsTheTransaction(): void
+    {
+        $dbal = self::dbal();
+        $connection = $dbal->getWrappedConnection();
+
+        $dbal->beginTransaction();
+        $dbal->insert('item', ['title' => 'kept']);
+        $dbal->executeStatement('ALTER TABLE item ADD COLUMN extra INT DEFAULT NULL');
+
+        self::assertFalse($connection->inTransaction());
+        self::assertTrue($connection->rollBack());
+        self::assertSame(['kept'], $dbal->fetchFirstColumn('SELECT title FROM item'));
+    }
+
+    public function testSeveralStatementsInOneCall(): void
+    {
+        $dbal = self::dbal();
+        $script = "INSERT INTO item (title) VALUES ('a;b'), ('c');\n-- done;\nCREATE TABLE other (id INT);\nINSERT INTO other VALUES (1);";
+
+        // The answer is the one of the first statement.
+        self::assertSame(2, $dbal->exec($script));
+        self::assertSame(['a;b', 'c'], $dbal->fetchFirstColumn('SELECT title FROM item ORDER BY id'));
+        self::assertSame([1], $dbal->fetchFirstColumn('SELECT id FROM other'));
+        self::assertSame([[1]], $dbal->fetchAllNumeric('SELECT 1; SELECT 2, 3'));
+        self::assertSame(3, $dbal->executeStatement('INSERT INTO other VALUES (?), (?), (?); DELETE FROM item', [2, 3, 4]));
+        self::assertSame(0, $dbal->fetchOne('SELECT COUNT(*) FROM item'));
+    }
+
+    public function testAnErrorInALaterStatement(): void
+    {
+        $dbal = self::dbal();
+        $script = "INSERT INTO item (title) VALUES ('%s'); INSERT INTO nowhere VALUES (1); INSERT INTO item (title) VALUES ('never')";
+
+        try {
+            $dbal->exec(sprintf($script, 'one'));
+            self::fail('exec() reports it.');
+        } catch (TableNotFoundException $e) {
+            self::assertSame(1146, $e->getErrorCode());
+        }
+        // query() does not, and neither goes on.
+        self::assertSame(1, $dbal->getWrappedConnection()->query(sprintf($script, 'two'))->rowCount());
+        self::assertSame(['one', 'two'], $dbal->fetchFirstColumn('SELECT title FROM item ORDER BY id'));
+
+        $this->expectException(TableNotFoundException::class);
+        $dbal->executeQuery('SELECT 1 FROM nowhere; SELECT 1');
     }
 
     public function testNestedTransactionsUseSavepoints(): void

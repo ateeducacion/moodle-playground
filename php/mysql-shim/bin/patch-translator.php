@@ -92,6 +92,85 @@ const TRANSLATOR_PATCHES = [
             . "\t\t\t\t\t?? \$this->translate_sequence( \$node->get_children() );\n\t\t}\n\t}\n\n"
             . "\t/**\n\t * Translate MySQL date arithmetic",
     ],
+    // TRIM(LEADING 'x' FROM y), which upstream passes on to SQLite as it is.
+    'trim-function' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\tcase 'substringFunction':\n",
+        'to' => "\t\t\tcase 'trimFunction':\n"
+            . "\t\t\t\t// mysql-shim: trim-function.\n"
+            . "\t\t\t\tif ( ! \$node->has_child_token( WP_MySQL_Lexer::FROM_SYMBOL ) ) {\n"
+            . "\t\t\t\t\treturn \$this->translate_sequence( \$node->get_children() );\n"
+            . "\t\t\t\t}\n"
+            . "\t\t\t\t\$arguments = array_map( array( \$this, 'translate' ), \$node->get_child_nodes() );\n"
+            . "\t\t\t\t\$text      = array_pop( \$arguments );\n"
+            . "\t\t\t\t\$side      = \$node->get_child_tokens()[2]->get_value();\n"
+            . "\t\t\t\treturn \\MysqlShim\\Calls::trim( 'FROM' === strtoupper( \$side ) ? 'BOTH' : \$side, \$arguments[0] ?? null, \$text );\n"
+            . "\t\t\tcase 'substringFunction':\n",
+    ],
+    // Upstream turns UPDATE with joins into UPDATE ... FROM with every join condition in WHERE.
+    // That leaves out the rows an outer join would add, and a condition written with USING.
+    // Here each value comes from the joined tables as they are written.
+    'update-with-outer-join' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\tthrow \$this->new_not_supported_exception( 'UPDATE statement modifying multiple tables' );\n\t\t}\n",
+        'to' => "\t\t\tthrow \$this->new_not_supported_exception( 'UPDATE statement modifying multiple tables' );\n\t\t}\n\n"
+            . "\t\t// mysql-shim: update-with-outer-join.\n"
+            . "\t\t\$shim_tables = \$node->get_first_child_node( 'tableReferenceList' );\n"
+            . "\t\tif ( \\MysqlShim\\Calls::hasOuterJoin( \$shim_tables ) ) {\n"
+            . "\t\t\t\$shim_from  = 'FROM ' . \$this->translate( \$shim_tables );\n"
+            . "\t\t\t\$shim_where = \$this->translate( \$node->get_first_child_node( 'whereClause' ) ) ?? 'WHERE 1';\n"
+            . "\t\t\t\$shim_rowid = \$this->quote_sqlite_identifier( \$update_target ) . '.rowid';\n"
+            . "\t\t\t\$shim_table = \$table_alias_map[ \$update_target ]['table_name'];\n"
+            . "\t\t\t\$shim_list  = \$this->translate_update_list(\n"
+            . "\t\t\t\t\$shim_table,\n"
+            . "\t\t\t\t\$node,\n"
+            . "\t\t\t\t'_shim_target',\n"
+            . "\t\t\t\tsprintf( '%s WHERE %s = `_shim_target`.rowid AND (%s) LIMIT 1', \$shim_from, \$shim_rowid, substr( \$shim_where, strlen( 'WHERE ' ) ) )\n"
+            . "\t\t\t);\n"
+            . "\t\t\t\$this->last_result_statement = \$this->execute_sqlite_query(\n"
+            . "\t\t\t\tsprintf(\n"
+            . "\t\t\t\t\t'%s UPDATE %s %s AS `_shim_target` SET %s WHERE rowid IN ( SELECT %s %s %s )',\n"
+            . "\t\t\t\t\t\$this->translate( \$node->get_first_child_node( 'withClause' ) ),\n"
+            . "\t\t\t\t\t\$node->has_child_token( WP_MySQL_Lexer::IGNORE_SYMBOL ) ? 'OR IGNORE' : '',\n"
+            . "\t\t\t\t\t\$this->quote_sqlite_identifier( \$shim_table ),\n"
+            . "\t\t\t\t\t\$shim_list,\n"
+            . "\t\t\t\t\t\$shim_rowid,\n"
+            . "\t\t\t\t\t\$shim_from,\n"
+            . "\t\t\t\t\t\$shim_where\n"
+            . "\t\t\t\t)\n"
+            . "\t\t\t);\n"
+            . "\t\t\treturn;\n"
+            . "\t\t}\n",
+    ],
+    // The other half of it: where each value comes from.
+    'update-list-source' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\tprivate function translate_update_list( string \$table_name, WP_Parser_Node \$parent_node, ?string \$table_alias = null ): string {\n",
+        'to' => "\tprivate function translate_update_list( string \$table_name, WP_Parser_Node \$parent_node, ?string \$table_alias = null, ?string \$shim_source = null ): string {\n",
+    ],
+    'update-list-value' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\t// Compose the UPDATE list item.\n",
+        'to' => "\t\t\t// mysql-shim: update-list-value.\n"
+            . "\t\t\tif ( null !== \$shim_source ) {\n\t\t\t\t\$value = '(SELECT ' . \$value . ' ' . \$shim_source . ')';\n\t\t\t}\n\n"
+            . "\t\t\t// Compose the UPDATE list item.\n",
+    ],
+    // Upstream reads "AS a" as the alias, so it does not find the table that DELETE a FROM t AS a names.
+    'delete-with-alias' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\t\t\t\$alias = \$this->unquote_sqlite_identifier( \$this->translate( \$alias_node ) );\n",
+        'to' => "\t\t\t\t\t// mysql-shim: delete-with-alias.\n"
+            . "\t\t\t\t\t\$alias = \$this->unquote_sqlite_identifier( \$this->translate( \$alias_node->get_first_child_node( 'identifier' ) ) );\n",
+    ],
+    // The tables of information_schema about what this library does not have: they exist, and are empty.
+    'empty-information-schema-tables' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\t// Temporary tables are not listed in the information schema.\n",
+        'to' => "\t\t\t// mysql-shim: empty-information-schema-tables.\n"
+            . "\t\t\t\$shim_sql = \\MysqlShim\\CannedAnswers::emptyTable( \$table_name );\n"
+            . "\t\t\tif ( null !== \$shim_sql ) {\n\t\t\t\treturn \$shim_sql;\n\t\t\t}\n\n"
+            . "\t\t\t// Temporary tables are not listed in the information schema.\n",
+    ],
     // Upstream turns HAVING without GROUP BY into GROUP BY 1, which fails when the first
     // column is an aggregate, and merges rows when it is not. SQLite accepts the first
     // case as it is; in the second, HAVING filters rows like WHERE.
