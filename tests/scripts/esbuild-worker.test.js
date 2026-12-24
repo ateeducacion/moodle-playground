@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { ALL_PHP_VERSIONS } from "../../src/shared/version-resolver.js";
 
@@ -35,9 +37,9 @@ const KEEP = ALL_PHP_VERSIONS.map((v) => v.replace(".", "-"));
 const DROP = ["5-2", "7-4", "8-0", "8-1", "8-2", "8-3", "8-4", "8-5"].filter(
   (v) => !KEEP.includes(v),
 );
-const phpWasmWebVersion = createRequire(import.meta.url)(
-  "@php-wasm/web/package.json",
-).version;
+const require = createRequire(import.meta.url);
+const phpWasmWebVersion = require("@php-wasm/web/package.json").version;
+const phpWasmWebDir = dirname(require.resolve("@php-wasm/web/package.json"));
 
 const originalCwd = process.cwd();
 let workDir;
@@ -187,20 +189,40 @@ describe("esbuild.worker.mjs", () => {
     assert.throws(() => stub.getIntlExtensionPath(), /PHP intl not bundled/);
   });
 
-  it("points ICU data at the matching @php-wasm/web version on unpkg", async () => {
+  it("loads ICU data from unpkg, then jsDelivr, at the matching @php-wasm/web version", async (t) => {
     const { resolvers, loaders } = setupPlugin(plugin("php-wasm-icu-data"));
     const [{ filter, fn }] = resolvers;
     assert.ok(filter.test("./shared/icu.dat"));
     assert.ok(filter.test("../intl/shared/icu.dat"));
     assert.ok(!filter.test("./shared/other.dat"));
-    const resolved = fn({ path: "./shared/icu.dat" });
+    const loaded = loaders[0].fn(fn({ path: "./shared/icu.dat" }));
+    assert.equal(loaded.resolveDir, process.cwd());
+
+    const requested = [];
+    const integrity = `sha256-${createHash("sha256")
+      .update(readFileSync(join(phpWasmWebDir, "shared/icu.dat")))
+      .digest("base64")}`;
+    t.mock.method(console, "warn", () => {});
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      assert.equal(init.integrity, integrity);
+      requested.push(url);
+      return new Response("icu", {
+        status: requested.length === 1 ? 503 : 200,
+      });
+    });
+    // A data: module cannot resolve the relative import esbuild would bundle.
+    const source = loaded.contents.replace(
+      "./src/runtime/icu-data.js",
+      new URL("../../src/runtime/icu-data.js", import.meta.url).href,
+    );
     const mod = await import(
-      `data:text/javascript,${encodeURIComponent(loaders[0].fn(resolved).contents)}`
+      `data:text/javascript,${encodeURIComponent(source)}`
     );
-    assert.equal(
-      mod.default,
+    assert.match(mod.default, /^blob:/);
+    assert.deepEqual(requested, [
       `https://unpkg.com/@php-wasm/web@${phpWasmWebVersion}/shared/icu.dat`,
-    );
+      `https://cdn.jsdelivr.net/npm/@php-wasm/web@${phpWasmWebVersion}/shared/icu.dat`,
+    ]);
   });
 
   it("rewrites the loaders' new URL(.wasm) into an import the file loader emits", () => {
