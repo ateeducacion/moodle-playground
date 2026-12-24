@@ -626,6 +626,9 @@ async function getRuntimeState() {
 
       throw error;
     }
+    // The clean boot is done. A crash-recovery boot must keep the journal and
+    // the state it restores, so only a failed clean boot is retried as clean.
+    forceCleanBoot = false;
     const bootstrapMs = Math.round(performance.now() - t2);
 
     const totalMs = Math.round(performance.now() - bootStart);

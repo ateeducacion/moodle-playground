@@ -359,6 +359,10 @@ describe("php-worker request bridge", () => {
     assert.equal(state.cacheResets, 1);
 
     const fresh = state.runtimes[1];
+    // The worker was configured for a clean boot. That boot is done, so the
+    // recovery boot must not clear the journal, which holds the uploaded files.
+    assert.equal(state.runtimes[0].options.forceCleanBoot, true);
+    assert.equal(fresh.options.forceCleanBoot, false);
     assert.match(
       fresh.runs[0],
       new RegExp(
@@ -623,5 +627,21 @@ describe("php-worker request bridge", () => {
     // The rejected boot is not cached: the next request boots a new runtime.
     assert.equal((await send("/index.php")).status, 200);
     assert.equal(state.bootstrapCalls.length, bootsBefore + 1);
+  });
+
+  it("retries a clean boot that failed as a clean boot", async () => {
+    configure({
+      kind: "configure-blueprint",
+      runtimeParams: { scopeId: "s1", forceCleanBoot: true },
+    });
+    const before = state.runtimes.length;
+    state.bootstrapError = new Error("install exploded");
+    assert.equal((await send("/index.php")).status, 500);
+    state.bootstrapError = null;
+    assert.equal((await send("/index.php")).status, 200);
+    assert.deepEqual(
+      state.runtimes.slice(before).map((r) => r.options.forceCleanBoot),
+      [true, true],
+    );
   });
 });
