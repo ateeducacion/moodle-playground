@@ -140,8 +140,14 @@ if [ "$INSTALL_EXIT" -ne 0 ] || [ ! -f "$DBFILE" ]; then
 fi
 tail -n 2 "$INSTALL_LOG" | sed 's/^/[mysql-snapshot] /' >&2
 
-"$PHP" "$SCRIPT_DIR/copy-snapshot-data.php" "$DBFILE" "$SNAPSHOT_DIR/install.sq3" mdl_ \
-  | sed 's/^/[mysql-snapshot] /' >&2
+# Not through a pipe: the shell would only see the exit status of its last command.
+COPY_LOG="$TMPROOT/copy.log"
+if ! "$PHP" "$SCRIPT_DIR/copy-snapshot-data.php" "$DBFILE" "$SNAPSHOT_DIR/install.sq3" mdl_ >"$COPY_LOG" 2>&1; then
+  sed 's/^/[mysql-snapshot] /' "$COPY_LOG" >&2
+  echo "Error: the rows of the regular snapshot could not be copied" >&2
+  exit 1
+fi
+sed 's/^/[mysql-snapshot] /' "$COPY_LOG" >&2
 
 # The copy must read back, through Moodle, as the installed site it came from.
 EXPECTED_VERSION=$("$PHP" -r '

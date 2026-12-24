@@ -40,8 +40,7 @@ final class Engine
     private ?\WP_MySQL_On_SQLite $translator = null;
     private bool $strict = true;
     private bool $lexical = true;
-    /** @var array<string, array{plain: bool, autoIncrement: string|null}> */
-    private array $tables = [];
+    private readonly Schema $schema;
     /** @var array{direct: int, translated: int, canned: int} */
     private array $stats = ['direct' => 0, 'translated' => 0, 'canned' => 0];
 
@@ -55,6 +54,10 @@ final class Engine
         $this->passthrough = $options['passthrough'] ?? true;
         $this->sqlMode = $options['sql_mode'] ?? null;
         $this->canned = new CannedAnswers($options['variables'] ?? []);
+        $this->schema = new Schema($pdo, fn (string $table): array => $this->translator()->query(
+            'SELECT COLUMN_NAME, DATA_TYPE, NUMERIC_SCALE, EXTRA FROM information_schema.columns'
+            . ' WHERE table_schema = DATABASE() AND table_name = ' . $this->pdo->quote($table) . ' ORDER BY ORDINAL_POSITION'
+        )->fetchAll(\PDO::FETCH_NUM));
     }
 
     /**
@@ -75,7 +78,8 @@ final class Engine
         $database = $options['database'] ?? 'moodle';
         $version = $options['mysql_version'] ?? null;
 
-        $pdo = new \PDO('sqlite:' . $path);
+        // From PHP 8.4, connect() returns the class that has the methods Functions needs.
+        $pdo = method_exists(\PDO::class, 'connect') ? \PDO::connect('sqlite:' . $path) : new \PDO('sqlite:' . $path);
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
         foreach ($options['pragmas'] ?? [] as $pragma) {
             $pdo->exec('PRAGMA ' . $pragma);
@@ -115,10 +119,10 @@ final class Engine
             return $answer;
         }
 
+        [$original, $originalScan] = [$sql, $scan];
         if ($this->lexical) {
-            $rewritten = Rewriter::rewrite($sql, $scan);
-            if ($rewritten !== $sql) {
-                $sql = $rewritten;
+            $sql = Rewriter::rewrite($original, $scan, $this->schema);
+            if ($sql !== $original) {
                 $scan = SqlScanner::scan($sql);
             }
         }
@@ -137,7 +141,17 @@ final class Engine
             }
         }
 
-        return $this->translate($sql, $scan);
+        try {
+            return $this->translate($sql, $scan);
+        } catch (QueryException $e) {
+            if (!$this->lexical || !str_contains($e->getMessage(), 'cannot store REAL value in INTEGER column')) {
+                throw $e;
+            }
+            // MySQL rounds what does not fit an integer column. Few statements need it, so they pay for it.
+            $rounded = Rewriter::rewrite($original, $originalScan, $this->schema, true);
+
+            return $this->translate($rounded, SqlScanner::scan($rounded));
+        }
     }
 
     public function pdo(): \PDO
@@ -158,42 +172,21 @@ final class Engine
         }
 
         // The translator casts written values by column type, and by SQL mode.
-        $translator = $this->translator();
+        $this->translator();
         if (!$this->strict || !$this->lexical) {
             return false;
         }
         $target = PassthroughPolicy::writeTarget($kind, $skeleton);
-        if ($target === null) {
-            return false;
-        }
-        $table = $this->tables[$target['table']] ??= $this->describe($translator, $target['table']);
-
-        return $table['plain']
-            && ($table['autoIncrement'] === null || !in_array($table['autoIncrement'], $target['columns'], true));
-    }
-
-    /** @return array{plain: bool, autoIncrement: string|null} */
-    private function describe(\WP_MySQL_On_SQLite $translator, string $table): array
-    {
-        $columns = $translator->query(
-            'SELECT DATA_TYPE, EXTRA, COLUMN_NAME FROM information_schema.columns'
-            . ' WHERE table_schema = DATABASE() AND table_name = ' . $this->pdo->quote($table)
-        )->fetchAll(\PDO::FETCH_NUM);
-
-        // No rows: an unknown or temporary table. Let the translator handle it.
-        $plain = $columns !== [];
-        $autoIncrement = null;
-        foreach ($columns as [$type, $extra, $name]) {
-            $extra = strtolower((string) $extra);
-            if (!isset(self::PLAIN_TYPES[strtolower((string) $type)]) || str_contains($extra, 'on update')) {
-                $plain = false;
-            }
-            if (str_contains($extra, 'auto_increment')) {
-                $autoIncrement = strtolower((string) $name);
+        // No columns: an unknown or temporary table. Let the translator handle it.
+        $columns = $target === null ? [] : $this->schema->columns($target['table']);
+        foreach ($columns as $name => $column) {
+            if (!isset(self::PLAIN_TYPES[$column['type']]) || str_contains($column['extra'], 'on update')
+                || (str_contains($column['extra'], 'auto_increment') && in_array($name, $target['columns'], true))) {
+                return false;
             }
         }
 
-        return ['plain' => $plain, 'autoIncrement' => $autoIncrement];
+        return $columns !== [];
     }
 
     private function runDirectly(string $kind, string $sqlite): Result
@@ -216,7 +209,11 @@ final class Engine
         $verb = strtoupper(substr($skeleton, $start = strspn($skeleton, " \t\r\n("), strcspn($skeleton, " \t\r\n(;", $start)));
 
         if (isset(self::SCHEMA_VERBS[$verb])) {
-            $this->tables = [];
+            $this->schema->forget();
+        }
+        if (preg_match('~\bWITH\s+ROLLUP\b~i', $skeleton) === 1) {
+            // The translator would leave the totals out without a word.
+            throw new QueryException("This version of MySQL on SQLite doesn't yet support 'WITH ROLLUP'", '42000', 1235);
         }
 
         ++$this->stats['translated'];
@@ -333,7 +330,14 @@ final class Engine
             $columns[] = (string) $statement->getColumnMeta($i)['name'];
         }
 
-        return Result::rows($columns, $statement->fetchAll(\PDO::FETCH_NUM));
+        $rows = $statement->fetchAll(\PDO::FETCH_NUM);
+        // An error in the middle of the rows does not throw before PHP 8.5: fetchAll() returns the ones it had.
+        $error = $statement->errorInfo();
+        if (($error[0] ?? '') !== '' && $error[0] !== \PDO::ERR_NONE) {
+            throw new QueryException((string) ($error[2] ?? 'The rows could not be read'), (string) $error[0], (int) ($error[1] ?? 1105));
+        }
+
+        return Result::rows($columns, $rows);
     }
 
     private function translator(): \WP_MySQL_On_SQLite
@@ -356,6 +360,7 @@ final class Engine
         $this->strict = $translator->is_sql_mode_active('STRICT_TRANS_TABLES')
             || $translator->is_sql_mode_active('STRICT_ALL_TABLES');
         // With ANSI_QUOTES a double quote delimits an identifier, which the scanner reads as a string.
-        $this->lexical = !$translator->is_sql_mode_active('ANSI_QUOTES');
+        // With PIPES_AS_CONCAT, "||" is not OR.
+        $this->lexical = !$translator->is_sql_mode_active('ANSI_QUOTES') && !$translator->is_sql_mode_active('PIPES_AS_CONCAT');
     }
 }

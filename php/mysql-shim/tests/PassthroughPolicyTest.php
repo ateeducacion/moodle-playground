@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MysqlShim\Tests;
 
+use MysqlShim\Engine;
 use MysqlShim\PassthroughPolicy;
 use MysqlShim\SqlScanner;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -23,8 +24,10 @@ final class PassthroughPolicyTest extends TestCase
         yield 'string literal with risky words' => ["SELECT * FROM t WHERE a = 'x || y DIV z @ CAST('", 'SELECT'];
         yield 'aggregates' => ['SELECT COUNT(*), SUM(a), MAX(a), MIN(a), AVG(a) FROM t GROUP BY b HAVING COUNT(*) > 1', 'SELECT'];
         yield 'count of a literal' => ["SELECT COUNT('x') FROM t", 'SELECT'];
-        yield 'common functions' => ["SELECT COALESCE(a, 'x'), LOWER(a), UPPER(a), LENGTH(a), ABS(b), NULLIF(a, b), IFNULL(a, b) FROM t", 'SELECT'];
-        yield 'string functions' => ["SELECT SUBSTR(a, 1, 2), SUBSTRING(a, 2), REPLACE(a, 'x', 'y'), TRIM(a), LTRIM(a), RTRIM(a), INSTR(a, 'x'), ROUND(b, 2) FROM t", 'SELECT'];
+        yield 'common functions' => ["SELECT COALESCE(a, 'x'), LOWER(a), UPPER(a), ABS(b), NULLIF(a, b), IFNULL(a, b) FROM t", 'SELECT'];
+        yield 'datetime' => ["SELECT * FROM t WHERE d = '2024-01-05 10:20:30' OR d = '0000-00-00 00:00:00'", 'SELECT'];
+        yield 'comparison made by our function' => ["SELECT * FROM t WHERE mysql_compare(quote(a), '5') > 0", 'SELECT'];
+        yield 'string functions' => ["SELECT SUBSTR(a, 1, 2), SUBSTRING(a, 2), REPLACE(a, 'x', 'y'), TRIM(a), LTRIM(a), RTRIM(a), ROUND(b, 2) FROM t", 'SELECT'];
         yield 'subquery and in list' => ['SELECT * FROM t WHERE id IN (1, 2) AND EXISTS (SELECT 1 FROM u WHERE u.t = t.id) AND NOT (a = 1 OR (b = 2))', 'SELECT'];
         yield 'derived table and join' => ['SELECT x.id FROM (SELECT id FROM t) x JOIN u ON (u.id = x.id) LEFT JOIN v USING (id)', 'SELECT'];
         yield 'case expression' => ["SELECT CASE WHEN (a = 1) THEN (2) ELSE (3) END FROM t ORDER BY (a), b DESC", 'SELECT'];
@@ -124,7 +127,9 @@ final class PassthroughPolicyTest extends TestCase
         yield 'function with a space before the parenthesis' => ['SELECT RAND () FROM t'];
         yield 'unpadded date' => ["SELECT * FROM t WHERE d = '2024-1-5'"];
         yield 'iso date' => ["SELECT * FROM t WHERE d = '2024-01-05T10:00:00Z'"];
-        yield 'datetime' => ["SELECT * FROM t WHERE d = '2024-01-05 10:20:30'"];
+        yield 'datetime that does not exist' => ["SELECT * FROM t WHERE d = '2024-13-05 10:20:30'"];
+        yield 'length, which counts bytes' => ['SELECT LENGTH(a) FROM t'];
+        yield 'instr, which ignores case' => ["SELECT INSTR(a, 'x') FROM t"];
         yield 'datetime with single digits' => ["SELECT * FROM t WHERE d = '2024-01-05 1:2:3'"];
         yield 'like with a backslash and no escape' => ["SELECT * FROM t WHERE a LIKE 'x\\\\_%'"];
         yield 'like against an expression' => ['SELECT * FROM t WHERE a LIKE b'];
@@ -200,5 +205,36 @@ final class PassthroughPolicyTest extends TestCase
     public function testSelectHasNoWriteTarget(): void
     {
         self::assertNull(PassthroughPolicy::writeTarget('SELECT', 'SELECT 1'));
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function dateProvider(): iterable
+    {
+        yield 'date' => ['2024-01-05', false];
+        yield 'date without zeros' => ['2024-1-05', true];
+        yield 'day without zeros' => ['2024-01-5', true];
+        yield 'date that does not exist' => ['2024-13-45', false];
+        yield 'datetime' => ['2024-01-05 10:20:30', false];
+        yield 'datetime without zeros' => ['2024-01-05 1:20:30', true];
+        yield 'datetime that does not exist' => ['2024-01-05 25:20:30', true];
+        yield 'zero datetime' => ['0000-00-00 00:00:00', false];
+        yield 'ISO 8601' => ['2024-01-05T10:20:30Z', true];
+        yield 'ISO 8601 without a zone' => ['2024-01-05T10:20:30', false];
+        yield 'ISO 8601 without a zone, that does not exist' => ['2024-13-05T10:20:30', false];
+        yield 'datetime with a zone' => ['2024-01-05 10:20:30Z', false];
+        yield 'line break at the end' => ["2024-01-05\n", true];
+        yield 'text before' => ['x2024-1-5', false];
+        yield 'text after' => ['2024-1-5x', false];
+        yield 'number' => ['5', false];
+    }
+
+    #[DataProvider('dateProvider')]
+    public function testStringsThatTheTranslatorChanges(string $literal, bool $changes): void
+    {
+        self::assertSame($changes, PassthroughPolicy::changesAsDate($literal));
+        // The translator itself is the reference.
+        $stored = Engine::open(':memory:', ['translator' => MYSQL_SHIM_TRANSLATOR, 'passthrough' => false])
+            ->query("SELECT '" . $literal . "'")->rows[0][0];
+        self::assertSame($changes, $stored !== $literal);
     }
 }

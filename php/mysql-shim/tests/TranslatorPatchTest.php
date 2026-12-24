@@ -17,11 +17,13 @@ final class TranslatorPatchTest extends TestCase
         $this->directory = sys_get_temp_dir() . '/shim-translator-' . bin2hex(random_bytes(4));
         mkdir($this->directory . '/sqlite', 0777, true);
         file_put_contents($this->directory . '/version.php', "<?php\ndefine( 'SQLITE_DRIVER_VERSION', '" . TRANSLATOR_VERSION . "' );\n");
-        file_put_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php', "<?php\n" . TRANSLATOR_PATCHES['binary-column-collation']['from']);
-        file_put_contents(
-            $this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php',
-            "<?php\n" . TRANSLATOR_PATCHES['drop-table-constraints']['from'],
-        );
+        $files = [];
+        foreach (TRANSLATOR_PATCHES as $patch) {
+            $files[$patch['file']] = ($files[$patch['file']] ?? "<?php\n") . $patch['from'];
+        }
+        foreach ($files as $file => $source) {
+            file_put_contents($this->directory . '/' . $file, $source);
+        }
     }
 
     protected function tearDown(): void
@@ -35,9 +37,12 @@ final class TranslatorPatchTest extends TestCase
 
     public function testThePatchesApplyOnceAndOnlyOnce(): void
     {
-        self::assertSame(['binary-column-collation', 'drop-table-constraints'], patch_translator($this->directory));
+        self::assertSame(array_keys(TRANSLATOR_PATCHES), patch_translator($this->directory));
         $patched = file_get_contents($this->directory . '/sqlite/class-wp-mysql-on-sqlite.php');
         self::assertStringContainsString('COLLATE BINARY', $patched);
+        foreach (['function-calls', 'keyword-function-calls', 'having-without-group-by', 'month-arithmetic'] as $name) {
+            self::assertStringContainsString('// mysql-shim: ' . $name . '.', $patched);
+        }
         $builder = file_get_contents($this->directory . '/sqlite/class-wp-sqlite-information-schema-builder.php');
         self::assertStringContainsString("'referential_constraints'", $builder);
         self::assertStringContainsString("'key_column_usage'", $builder);

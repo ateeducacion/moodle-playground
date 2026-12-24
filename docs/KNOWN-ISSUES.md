@@ -318,9 +318,10 @@ some behaviour differs from a MySQL server:
 - there is one connection: named locks are always granted and nothing blocks
 - text comparison is case-insensitive for ASCII only and never accent-insensitive
 - `VARCHAR` lengths are not enforced, and numbers follow SQLite
-- a computed value (`COUNT(*)`, `CASE`, `a + b`) is compared as a number with a
-  number in a string (`'5'`) only in `=`, `<>`, `<`, `>`, `<=` and `>=` with the
-  string on the right, not in `IN` or `BETWEEN`
+- a string is compared as a number only when all of it is one (`'abc'` is not 0),
+  and two columns of different types follow SQLite's rules
+- decimals are shown without their final zeros
+- `GROUP BY … WITH ROLLUP` and the less common functions fail with an error
 - `MATCH … AGAINST` is a word and prefix match with no relevance weighting
 
 Changing between `?db=mysql` and the default starts a clean site. A bundle built

@@ -39,12 +39,16 @@ and `@@name`).
    `GET_LOCK`/`RELEASE_LOCK`/`IS_FREE_LOCK`, `SHOW VARIABLES LIKE`, `@@name`.
 3. `Rewriter` changes what neither SQLite nor the translator accepts:
    `GROUP_CONCAT(… SEPARATOR …)`, `GROUP_CONCAT(DISTINCT …)`, `POSITION(a IN b)`,
-   `^`, binary `LIKE` and `REGEXP`, custom `ESCAPE`, `MATCH … AGAINST`, the
-   unsigned 64-bit `LIMIT`, and an expression compared with a number in a string.
+   `^`, binary `LIKE` and `REGEXP`, custom `ESCAPE`, `MATCH … AGAINST` and the
+   unsigned 64-bit `LIMIT`. `Expressions` then makes SQLite evaluate the rest as
+   MySQL does, with the column types that `Schema` gives it: numbers compared
+   with strings, `/`, `DIV`, `MOD`, `<=>`, `!`, `||` as OR, the parentheses of a
+   `UNION`, and the rounding of what is stored in integer and decimal columns.
 4. `PassthroughPolicy` decides whether it may run directly. It is deliberately
    narrow: a short allow-list of functions, no MySQL-only operator, and writes
    only in strict mode into tables whose column types need no conversion.
 5. Otherwise, or if SQLite rejects the direct attempt, the translator runs it.
+   It asks `Calls` first for the functions that it lacks or gets wrong.
 
 `Collations` and `Functions` register on the PDO connection what the direct
 path needs (`utf8mb4_*` collations, Unicode `LOWER`/`UPPER`, and the helpers the
@@ -57,12 +61,17 @@ rewriter calls).
   accent-insensitive. Columns declared with a `_bin` collation are
   case-sensitive.
 - `VARCHAR` lengths are not enforced.
-- Numbers follow SQLite: 64-bit signed integers, no unsigned types.
-- A number in a string (`'5'`) is compared as a number with a column, as in
-  MySQL. With a computed value (a call, `CASE`, arithmetic, a name in `HAVING`,
-  a column of a subquery in `FROM`) that holds for `=`, `<>`, `<`, `>`, `<=` and
-  `>=` when the string is on the right; in `IN`, `BETWEEN` or with the string on
-  the left SQLite's rule applies, and every number sorts below every string.
+- Numbers follow SQLite: 64-bit signed integers, no unsigned types. Decimals
+  are stored with the digits of their column but shown without the final zeros
+  (`2.5`, not `2.50000`), a division shows all its digits, and `%` works on
+  whole numbers.
+- A string is a number for a comparison only when all of it is one. MySQL also
+  reads `'12abc'` as 12 and `'abc'` as 0.
+- Two columns of different types, and a text column with `=` or `IN` and a
+  number (`code = 5` does not find `'05'`), are compared by SQLite's rules, so
+  that indexes can be used.
+- `GROUP BY … WITH ROLLUP` is refused. So is a function that is in neither
+  SQLite, the translator nor `Calls`.
 - `RENAME TABLE` copies the table and re-points the foreign keys that reference
   it. Run it outside a transaction: inside one SQLite cannot suspend foreign
   keys, and the translator rebuilds each referencing table to re-point it.
@@ -93,6 +102,15 @@ composer mutation         # Infection; needs pcov or Xdebug
 Every change to what a statement does needs a test that runs it on both paths
 (`passthrough` on and off) and expects the same rows: see the equivalence
 corpus in `tests/EngineTest.php`.
+
+`tests/reference/` holds what a real server answers to the statements of
+`cases.php`. After adding one, record the answers again:
+
+```sh
+docker run --rm -d --name shim-reference -e MARIADB_ROOT_PASSWORD=x -e MARIADB_DATABASE=shim \
+  -p 127.0.0.1:33999:3306 mariadb:11.8
+php tests/reference/record.php 'mysql:host=127.0.0.1;port=33999;dbname=shim' root x
+```
 
 ## Licence
 

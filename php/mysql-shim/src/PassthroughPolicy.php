@@ -52,9 +52,9 @@ final class PassthroughPolicy
         'EXISTS' => true, 'FROM' => true, 'HAVING' => true, 'IN' => true, 'JOIN' => true, 'NOT' => true,
         'ON' => true, 'OR' => true, 'SELECT' => true, 'THEN' => true, 'UNION' => true, 'USING' => true,
         'VALUES' => true, 'WHEN' => true, 'WHERE' => true,
-        'ABS' => true, 'AVG' => true, 'COALESCE' => true, 'COUNT' => true, 'IFNULL' => true, 'INSTR' => true,
-        'LENGTH' => true, 'LOWER' => true, 'LTRIM' => true, 'MAX' => true, 'MIN' => true, 'NULLIF' => true,
-        'REPLACE' => true, 'ROUND' => true, 'RTRIM' => true, 'SUBSTR' => true, 'SUBSTRING' => true,
+        'ABS' => true, 'AVG' => true, 'COALESCE' => true, 'COUNT' => true, 'IFNULL' => true,
+        'LOWER' => true, 'LTRIM' => true, 'MAX' => true, 'MIN' => true, 'MYSQL_COMPARE' => true, 'NULLIF' => true,
+        'QUOTE' => true, 'REPLACE' => true, 'ROUND' => true, 'RTRIM' => true, 'SUBSTR' => true, 'SUBSTRING' => true,
         'SUM' => true, 'TRIM' => true, 'UPPER' => true,
     ];
 
@@ -152,21 +152,33 @@ final class PassthroughPolicy
         return !$scan->hasBackslash && $likes === preg_match_all('~\bLIKE\s*\?~i', $scan->skeleton);
     }
 
-    /**
-     * The translator normalizes strings shaped like a MySQL date, and checks datetimes.
-     * A zero-padded date alone is the one shape it leaves untouched.
-     */
     private static function hasDateLiteral(ScannedSql $scan): bool
     {
         foreach ($scan->literals as $literal) {
-            if (
-                preg_match('~^\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{1,2}:\d{1,2}Z?)?$~D', $literal) === 1
-                && preg_match('~^\d{4}-\d{2}-\d{2}$~D', $literal) !== 1
-            ) {
+            if (self::changesAsDate($literal)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Whether the translator would change a string because it looks like a date: it adds
+     * the zeros that are missing, turns ISO 8601 into MySQL's format, and replaces a
+     * datetime that does not exist with zeros.
+     */
+    public static function changesAsDate(string $literal): bool
+    {
+        // No "D" modifier: the translator's own test accepts a final line break too.
+        if (preg_match('~^\d{4}-\d{1,2}-\d{1,2}(?:([ T])\d{1,2}:\d{1,2}:\d{1,2}(Z)?)?$~', $literal, $match) !== 1) {
+            return false;
+        }
+        [$separator, $zone] = [$match[1] ?? '', $match[2] ?? ''];
+        if (($separator === 'T' && $zone === 'Z') || preg_match('~^\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d:\d\dZ?)?$~D', $literal) !== 1) {
+            return true;
+        }
+
+        return $separator === ' ' && $zone === '' && $literal !== '0000-00-00 00:00:00' && strtotime($literal) === false;
     }
 }

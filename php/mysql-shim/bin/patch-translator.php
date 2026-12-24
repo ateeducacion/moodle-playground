@@ -73,6 +73,53 @@ const TRANSLATOR_PATCHES = [
             . "\n"
             . "\t\t// @TODO: RESTRICT vs. CASCADE\n",
     ],
+    // Functions that upstream lacks, or that give another result than MySQL: see MysqlShim\Calls.
+    'function-calls' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\tswitch ( \$name ) {\n\t\t\tcase 'RAND':\n",
+        'to' => "\t\t// mysql-shim: function-calls.\n"
+            . "\t\t\$shim_sql = \\MysqlShim\\Calls::sql( \$name, \$args );\n"
+            . "\t\tif ( null !== \$shim_sql ) {\n\t\t\treturn \$shim_sql;\n\t\t}\n"
+            . "\t\tswitch ( \$name ) {\n\t\t\tcase 'RAND':\n",
+    ],
+    // The same, for the functions whose name is a keyword.
+    'keyword-function-calls' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\tdefault:\n\t\t\t\treturn \$this->translate_sequence( \$node->get_children() );\n\t\t}\n\t}\n\n"
+            . "\t/**\n\t * Translate MySQL date arithmetic",
+        'to' => "\t\t\tdefault:\n\t\t\t\t// mysql-shim: keyword-function-calls.\n"
+            . "\t\t\t\treturn \\MysqlShim\\Calls::sql( strtoupper( \$child->get_value() ), array_map( array( \$this, 'translate' ), \$node->get_child_nodes() ) )\n"
+            . "\t\t\t\t\t?? \$this->translate_sequence( \$node->get_children() );\n\t\t}\n\t}\n\n"
+            . "\t/**\n\t * Translate MySQL date arithmetic",
+    ],
+    // Upstream turns HAVING without GROUP BY into GROUP BY 1, which fails when the first
+    // column is an aggregate, and merges rows when it is not. SQLite accepts the first
+    // case as it is; in the second, HAVING filters rows like WHERE.
+    'having-without-group-by' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\t\t\tif ( ! \$group_by ) {\n\t\t\t\t\t\t\$parts[] = 'GROUP BY 1';\n\t\t\t\t\t}\n\t\t\t\t\t\$parts[] = \$having_clause;\n",
+        'to' => "\t\t\t\t\t// mysql-shim: having-without-group-by.\n"
+            . "\t\t\t\t\tif ( ! \$group_by && ! \\MysqlShim\\Calls::hasAggregate( \$node ) ) {\n"
+            . "\t\t\t\t\t\t\$condition = substr( \$having_clause, strlen( 'HAVING ' ) );\n"
+            . "\t\t\t\t\t\tif ( \$node->has_child_node( 'whereClause' ) ) {\n"
+            . "\t\t\t\t\t\t\t\$condition = '(' . substr( array_pop( \$parts ), strlen( 'WHERE ' ) ) . ') AND (' . \$condition . ')';\n"
+            . "\t\t\t\t\t\t}\n"
+            . "\t\t\t\t\t\t\$parts[] = 'WHERE ' . \$condition;\n"
+            . "\t\t\t\t\t\tcontinue;\n"
+            . "\t\t\t\t\t}\n"
+            . "\t\t\t\t\t\$parts[] = \$having_clause;\n",
+    ],
+    // One month after January 31 is the last day of February in MySQL. SQLite goes on into
+    // March unless it is told not to, which it understands from version 3.46.
+    'month-arithmetic' => [
+        'file' => 'sqlite/class-wp-mysql-on-sqlite.php',
+        'from' => "\t\t\t\$modifiers[] = sprintf( \"%s || ' %s'\", \$value_sql, \$unit );\n",
+        'to' => "\t\t\t\$modifiers[] = sprintf( \"%s || ' %s'\", \$value_sql, \$unit );\n"
+            . "\t\t\t// mysql-shim: month-arithmetic.\n"
+            . "\t\t\tif ( in_array( \$unit, array( 'MONTH', 'YEAR' ), true ) && version_compare( \$this->get_sqlite_version(), '3.46.0', '>=' ) ) {\n"
+            . "\t\t\t\t\$modifiers[] = \"'floor'\";\n"
+            . "\t\t\t}\n",
+    ],
 ];
 
 function patch_translator(string $directory): array

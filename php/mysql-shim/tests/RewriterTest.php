@@ -118,35 +118,35 @@ final class RewriterTest extends TestCase
         ];
         yield 'aggregate compared with a number in a string' => [
             "SELECT a FROM t GROUP BY a HAVING COUNT(*) > '2'",
-            "SELECT a FROM t GROUP BY a HAVING mysql_compare(CAST(COUNT(*) AS CHAR), typeof(COUNT(*)), '2') > 0",
+            'SELECT a FROM t GROUP BY a HAVING COUNT(*) > 2',
         ];
         yield 'aggregate with nested calls, then more conditions' => [
             "SELECT a FROM t GROUP BY a HAVING COUNT(DISTINCT COALESCE(b, 0)) = '3' AND a <> 'x' ORDER BY a",
-            "SELECT a FROM t GROUP BY a HAVING mysql_compare(CAST(COUNT(DISTINCT COALESCE(b, 0)) AS CHAR), typeof(COUNT(DISTINCT COALESCE(b, 0))), '3') = 0 AND a <> 'x' ORDER BY a",
+            "SELECT a FROM t GROUP BY a HAVING COUNT(DISTINCT COALESCE(b, 0)) = 3 AND a <> 'x' ORDER BY a",
         ];
         yield 'case compared with a number in a string' => [
             "SELECT * FROM d WHERE (CASE WHEN d.a < d.b THEN d.b ELSE d.a END < '1797984722') AND '0' = d.pinned",
-            "SELECT * FROM d WHERE (mysql_compare(CAST(CASE WHEN d.a < d.b THEN d.b ELSE d.a END AS CHAR), typeof(CASE WHEN d.a < d.b THEN d.b ELSE d.a END), '1797984722') < 0) AND '0' = d.pinned",
+            "SELECT * FROM d WHERE (mysql_compare(quote(CASE WHEN d.a < d.b THEN d.b ELSE d.a END), '1797984722') < 0) AND '0' = d.pinned",
         ];
         yield 'nested case' => [
             "SELECT * FROM d WHERE x = 1 AND CASE WHEN CASE WHEN a THEN 1 ELSE 2 END = 1 THEN b ELSE c END>='-1.5' OR y",
-            "SELECT * FROM d WHERE x = 1 AND mysql_compare(CAST(CASE WHEN CASE WHEN a THEN 1 ELSE 2 END = 1 THEN b ELSE c END AS CHAR), typeof(CASE WHEN CASE WHEN a THEN 1 ELSE 2 END = 1 THEN b ELSE c END), '-1.5') >= 0 OR y",
+            "SELECT * FROM d WHERE x = 1 AND mysql_compare(quote(CASE WHEN CASE WHEN a THEN 1 ELSE 2 END = 1 THEN b ELSE c END), '-1.5') >= 0 OR y",
         ];
         yield 'group compared with a number in a string' => [
             "SELECT * FROM t WHERE (a + b) <> '10' LIMIT 5",
-            "SELECT * FROM t WHERE mysql_compare(CAST((a + b) AS CHAR), typeof((a + b)), '10') <> 0 LIMIT 5",
+            'SELECT * FROM t WHERE (a + b) <> 10 LIMIT 5',
         ];
         yield 'two comparisons' => [
             "SELECT 1 FROM t WHERE LENGTH(a) != '0' AND (LENGTH(b) <= '9')",
-            "SELECT 1 FROM t WHERE mysql_compare(CAST(LENGTH(a) AS CHAR), typeof(LENGTH(a)), '0') != 0 AND (mysql_compare(CAST(LENGTH(b) AS CHAR), typeof(LENGTH(b)), '9') <= 0)",
+            'SELECT 1 FROM t WHERE LENGTH(a) != 0 AND (LENGTH(b) <= 9)',
         ];
         yield 'comparison in a select list and in a when' => [
             "SELECT COUNT(a) = '1', CASE WHEN SUM(b) > '5' THEN 1 END FROM t",
-            "SELECT mysql_compare(CAST(COUNT(a) AS CHAR), typeof(COUNT(a)), '1') = 0, CASE WHEN mysql_compare(CAST(SUM(b) AS CHAR), typeof(SUM(b)), '5') > 0 THEN 1 END FROM t",
+            'SELECT COUNT(a) = 1, CASE WHEN SUM(b) > 5 THEN 1 END FROM t',
         ];
         yield 'comparison in an update condition' => [
             "UPDATE t SET a = 1 WHERE COALESCE(b, 0) = '5'",
-            "UPDATE t SET a = 1 WHERE mysql_compare(CAST(COALESCE(b, 0) AS CHAR), typeof(COALESCE(b, 0)), '5') = 0",
+            "UPDATE t SET a = 1 WHERE COALESCE(b, 0) IN ('5', 5)",
         ];
         yield 'full-text search' => [
             "SELECT id FROM f WHERE MATCH (f.title, f.text) AGAINST ('whales') > 0 ORDER BY MATCH(f.title, f.text) AGAINST ('whales') DESC",
@@ -170,99 +170,87 @@ final class RewriterTest extends TestCase
         ];
         yield 'comparison with text, then with a number in a string' => [
             "SELECT 1 FROM t WHERE LENGTH(a) = 'x' AND LENGTH(b) = '5' AND (c + d) = 'y'",
-            "SELECT 1 FROM t WHERE LENGTH(a) = 'x' AND mysql_compare(CAST(LENGTH(b) AS CHAR), typeof(LENGTH(b)), '5') = 0 AND (c + d) = 'y'",
+            "SELECT 1 FROM t WHERE LENGTH(a) = 'x' AND LENGTH(b) = 5 AND (c + d) = 'y'",
         ];
         yield 'comparison of a call, then of arithmetic that ends in one' => [
             "SELECT 1 FROM t WHERE COUNT(a) = '1' AND x + COUNT(b) = '2'",
-            "SELECT 1 FROM t WHERE mysql_compare(CAST(COUNT(a) AS CHAR), typeof(COUNT(a)), '1') = 0 AND mysql_compare(CAST(x + COUNT(b) AS CHAR), typeof(x + COUNT(b)), '2') = 0",
+            'SELECT 1 FROM t WHERE COUNT(a) = 1 AND x + COUNT(b) = 2',
         ];
         yield 'arithmetic that starts with a call' => [
             "SELECT * FROM t WHERE COUNT(*)+a > '2'",
-            "SELECT * FROM t WHERE mysql_compare(CAST(COUNT(*)+a AS CHAR), typeof(COUNT(*)+a), '2') > 0",
+            'SELECT * FROM t WHERE COUNT(*)+a > 2',
         ];
         yield 'arithmetic on columns' => [
             "SELECT * FROM e WHERE (timestart >= '10' OR e.timestart + `e`.`timeduration` > '10') AND e.userid = '2'",
-            "SELECT * FROM e WHERE (timestart >= '10' OR mysql_compare(CAST(e.timestart + `e`.`timeduration` AS CHAR), typeof(e.timestart + `e`.`timeduration`), '10') > 0) AND e.userid = '2'",
+            "SELECT * FROM e WHERE (timestart >= '10' OR e.timestart + `e`.`timeduration` > 10) AND e.userid = '2'",
         ];
         yield 'every arithmetic operator' => [
             "SELECT a*2 = '1', b / c <> '2', d % 3 != '4', e - 1 <= '5', f + g - h >= '6' FROM t",
-            "SELECT mysql_compare(CAST(a*2 AS CHAR), typeof(a*2), '1') = 0, mysql_compare(CAST(b / c AS CHAR), typeof(b / c), '2') <> 0,"
-                . " mysql_compare(CAST(d % 3 AS CHAR), typeof(d % 3), '4') != 0, mysql_compare(CAST(e - 1 AS CHAR), typeof(e - 1), '5') <= 0,"
-                . " mysql_compare(CAST(f + g - h AS CHAR), typeof(f + g - h), '6') >= 0 FROM t",
+            'SELECT a*2 = 1, b * 1.0 / c <> 2, d % 3 != 4, e - 1 <= 5, f + g - h >= 6 FROM t',
         ];
         yield 'arithmetic with literals' => [
             "SELECT a - '5' > '3', '2' * b <= '9' FROM t",
-            "SELECT mysql_compare(CAST(a - '5' AS CHAR), typeof(a - '5'), '3') > 0, mysql_compare(CAST('2' * b AS CHAR), typeof('2' * b), '9') <= 0 FROM t",
+            "SELECT a - '5' > 3, '2' * b <= 9 FROM t",
         ];
         yield 'arithmetic with groups and a case' => [
             "SELECT 1 FROM t WHERE 2 * (a + b) - CASE WHEN c THEN 1 ELSE 0 END * d < '7'",
-            "SELECT 1 FROM t WHERE mysql_compare(CAST(2 * (a + b) - CASE WHEN c THEN 1 ELSE 0 END * d AS CHAR), typeof(2 * (a + b) - CASE WHEN c THEN 1 ELSE 0 END * d), '7') < 0",
+            'SELECT 1 FROM t WHERE 2 * (a + b) - CASE WHEN c THEN 1 ELSE 0 END * d < 7',
         ];
         yield 'a sign' => [
             "SELECT 1 FROM t WHERE -a < '-3' OR (- b > '1') OR c * -d = '2' OR - -e = '3' OR +f = '4'",
-            "SELECT 1 FROM t WHERE mysql_compare(CAST(-a AS CHAR), typeof(-a), '-3') < 0 OR (mysql_compare(CAST(- b AS CHAR), typeof(- b), '1') > 0)"
-                . " OR mysql_compare(CAST(c * -d AS CHAR), typeof(c * -d), '2') = 0 OR mysql_compare(CAST(- -e AS CHAR), typeof(- -e), '3') = 0"
-                . " OR mysql_compare(CAST(+f AS CHAR), typeof(+f), '4') = 0",
+            'SELECT 1 FROM t WHERE -a < -3 OR (- b > 1) OR c * -d = 2 OR - -e = 3 OR +f = 4',
         ];
         yield 'arithmetic at the very start of the left side' => [
             "SELECT -a = '1'",
-            "SELECT mysql_compare(CAST(-a AS CHAR), typeof(-a), '1') = 0",
+            'SELECT -a = 1',
         ];
         yield 'arithmetic next to a column alone' => [
             "SELECT 1 FROM t WHERE a = '1' AND b+1 = '2' AND c = '3'",
-            "SELECT 1 FROM t WHERE a = '1' AND mysql_compare(CAST(b+1 AS CHAR), typeof(b+1), '2') = 0 AND c = '3'",
+            "SELECT 1 FROM t WHERE a = '1' AND b+1 = 2 AND c = '3'",
         ];
         yield 'a name in having' => [
             "SELECT note, COUNT(*) AS cnt FROM u GROUP BY note HAVING cnt > '3' AND `cnt` <= '4' AND u.note <> '5' ORDER BY cnt",
-            "SELECT note, COUNT(*) AS cnt FROM u GROUP BY note HAVING mysql_compare(CAST(cnt AS CHAR), typeof(cnt), '3') > 0"
-                . " AND mysql_compare(CAST(`cnt` AS CHAR), typeof(`cnt`), '4') <= 0 AND mysql_compare(CAST(u.note AS CHAR), typeof(u.note), '5') <> 0 ORDER BY cnt",
+            "SELECT note, COUNT(*) AS cnt FROM u GROUP BY note HAVING cnt > 3 AND `cnt` <= 4 AND u.note <> '5' ORDER BY cnt",
         ];
         yield 'a name in having, inside a group' => [
             "SELECT a, SUM(b) s FROM t WHERE a = '1' GROUP BY a HAVING (s > '2' OR a IN (SELECT c FROM d WHERE e = '3'))",
-            "SELECT a, SUM(b) s FROM t WHERE a = '1' GROUP BY a HAVING (mysql_compare(CAST(s AS CHAR), typeof(s), '2') > 0 OR a IN (SELECT c FROM d WHERE e = '3'))",
+            "SELECT a, SUM(b) s FROM t WHERE a = '1' GROUP BY a HAVING (s > 2 OR a IN (SELECT c FROM d WHERE e = '3'))",
         ];
         yield 'a column of a subquery' => [
             "SELECT x.cnt FROM (SELECT COUNT(*) AS cnt, id FROM u) x WHERE x.cnt > '3' AND `X`.`id` = '5' AND u.cnt = '6' AND cnt < '7' AND id = '8'",
-            "SELECT x.cnt FROM (SELECT COUNT(*) AS cnt, id FROM u) x WHERE mysql_compare(CAST(x.cnt AS CHAR), typeof(x.cnt), '3') > 0"
-                . " AND mysql_compare(CAST(`X`.`id` AS CHAR), typeof(`X`.`id`), '5') = 0 AND u.cnt = '6' AND mysql_compare(CAST(cnt AS CHAR), typeof(cnt), '7') < 0 AND id = '8'",
+            "SELECT x.cnt FROM (SELECT COUNT(*) AS cnt, id FROM u) x WHERE mysql_compare(quote(x.cnt), '3') > 0 AND `X`.`id` = '5' AND u.cnt = '6' AND mysql_compare(quote(cnt), '7') < 0 AND id = '8'",
         ];
         yield 'a column of a joined subquery' => [
             "SELECT u.name FROM u JOIN (SELECT MAX(age) top FROM u) AS m ON m.top >= '33' LEFT JOIN v ON v.id = '1' WHERE u.age = m.top AND m.top < '100' AND u.id = '2'",
-            "SELECT u.name FROM u JOIN (SELECT MAX(age) top FROM u) AS m ON mysql_compare(CAST(m.top AS CHAR), typeof(m.top), '33') >= 0 LEFT JOIN v ON v.id = '1'"
-                . " WHERE u.age = m.top AND mysql_compare(CAST(m.top AS CHAR), typeof(m.top), '100') < 0 AND u.id = '2'",
+            "SELECT u.name FROM u JOIN (SELECT MAX(age) top FROM u) AS m ON mysql_compare(quote(m.top), '33') >= 0 LEFT JOIN v ON v.id = '1' WHERE u.age = m.top AND mysql_compare(quote(m.top), '100') < 0 AND u.id = '2'",
         ];
         yield 'the aliases a subquery gives to computed values' => [
-            "SELECT * FROM (SELECT u.id AS userid, a + b AS total, CASE WHEN c THEN 1 END `flag`, LENGTH(d) AS len, -e AS neg FROM u) x"
-                . " WHERE userid = '1' AND total = '2' AND flag = '3' AND `LEN` = '4' AND neg = '5' AND other = '6'",
-            "SELECT * FROM (SELECT u.id AS userid, a + b AS total, CASE WHEN c THEN 1 END `flag`, LENGTH(d) AS len, -e AS neg FROM u) x"
-                . " WHERE userid = '1' AND mysql_compare(CAST(total AS CHAR), typeof(total), '2') = 0 AND mysql_compare(CAST(flag AS CHAR), typeof(flag), '3') = 0"
-                . " AND mysql_compare(CAST(`LEN` AS CHAR), typeof(`LEN`), '4') = 0 AND mysql_compare(CAST(neg AS CHAR), typeof(neg), '5') = 0 AND other = '6'",
+            "SELECT * FROM (SELECT u.id AS userid, a + b AS total, CASE WHEN c THEN 1 END `flag`, LENGTH(d) AS len, -e AS neg FROM u) x WHERE userid = '1' AND total = '2' AND flag = '3' AND `LEN` = '4' AND neg = '5' AND other = '6'",
+            "SELECT * FROM (SELECT u.id AS userid, a + b AS total, CASE WHEN c THEN 1 END `flag`, LENGTH(d) AS len, -e AS neg FROM u) x WHERE userid = '1' AND total = 2 AND flag = 3 AND `LEN` = 4 AND neg = 5 AND other = '6'",
         ];
         yield 'a subquery in an update' => [
             "UPDATE t SET cnt = '5', a = b + 1 WHERE id IN (SELECT id FROM (SELECT COUNT(*) AS cnt, id FROM u) x WHERE x.cnt = '2' AND cnt = '3')",
-            "UPDATE t SET cnt = '5', a = b + 1 WHERE id IN (SELECT id FROM (SELECT COUNT(*) AS cnt, id FROM u) x"
-                . " WHERE mysql_compare(CAST(x.cnt AS CHAR), typeof(x.cnt), '2') = 0 AND mysql_compare(CAST(cnt AS CHAR), typeof(cnt), '3') = 0)",
+            "UPDATE t SET cnt = '5', a = b + 1 WHERE id IN (SELECT id FROM (SELECT COUNT(*) AS cnt, id FROM u) x WHERE x.cnt = 2 AND cnt = 3)",
         ];
         yield 'a sign after a keyword in lower case' => [
             "select 1 from t where -a = '1' and not +b = '2'",
-            "select 1 from t where mysql_compare(CAST(-a AS CHAR), typeof(-a), '1') = 0 and not mysql_compare(CAST(+b AS CHAR), typeof(+b), '2') = 0",
+            'select 1 from t where -a = 1 and not +b = 2',
         ];
         yield 'comparison of a call, then of one that is part of something else' => [
             "SELECT 1 FROM t WHERE COUNT(a) = '1' AND b DIV COUNT(c) = '2'",
-            "SELECT 1 FROM t WHERE mysql_compare(CAST(COUNT(a) AS CHAR), typeof(COUNT(a)), '1') = 0 AND b DIV COUNT(c) = '2'",
+            'SELECT 1 FROM t WHERE COUNT(a) = 1 AND CAST(b / COUNT(c) AS SIGNED) = 2',
         ];
         yield 'arithmetic, then an operator without its left side' => [
             "SELECT 1 FROM t WHERE a + b = '1' AND * c = '2'",
-            "SELECT 1 FROM t WHERE mysql_compare(CAST(a + b AS CHAR), typeof(a + b), '1') = 0 AND * c = '2'",
+            "SELECT 1 FROM t WHERE a + b = 1 AND * c = '2'",
         ];
         yield 'names of computed values in lower case' => [
             "select note, count(*) as Cnt from u join (select max(age) as Top from u) M on m.top > '1' where top < '2' group by note having cnt > '3'",
-            "select note, count(*) as Cnt from u join (select max(age) as Top from u) M on mysql_compare(CAST(m.top AS CHAR), typeof(m.top), '1') > 0"
-                . " where mysql_compare(CAST(top AS CHAR), typeof(top), '2') < 0 group by note having mysql_compare(CAST(cnt AS CHAR), typeof(cnt), '3') > 0",
+            "select note, count(*) as Cnt from u join (select max(age) as Top from u) M on mysql_compare(quote(m.top), '1') > 0 where mysql_compare(quote(top), '2') < 0 group by note having cnt > 3",
         ];
         yield 'a name after groups inside groups' => [
             "SELECT 1 FROM (SELECT COUNT(*) AS cnt FROM u) x WHERE id IN (SELECT id FROM (SELECT 1 FROM v) z) AND x.cnt = '2'",
-            "SELECT 1 FROM (SELECT COUNT(*) AS cnt FROM u) x WHERE id IN (SELECT id FROM (SELECT 1 FROM v) z) AND mysql_compare(CAST(x.cnt AS CHAR), typeof(x.cnt), '2') = 0",
+            'SELECT 1 FROM (SELECT COUNT(*) AS cnt FROM u) x WHERE id IN (SELECT id FROM (SELECT 1 FROM v) z) AND x.cnt = 2',
         ];
         yield 'another escape character after other literals' => [
             "SELECT 'first', 'second' FROM t WHERE a LIKE 'x|%' ESCAPE '|'",
@@ -286,27 +274,27 @@ final class RewriterTest extends TestCase
         ];
         yield 'comparison at the very start of a parenthesised statement' => [
             "(SELECT COUNT(a) = '1' FROM t)",
-            "(SELECT mysql_compare(CAST(COUNT(a) AS CHAR), typeof(COUNT(a)), '1') = 0 FROM t)",
+            'SELECT COUNT(a) = 1 FROM t',
         ];
         yield 'comparison with an alias' => [
             "SELECT SUM(a) >= '10' AS enough, (b) < '1' as few FROM t",
-            "SELECT mysql_compare(CAST(SUM(a) AS CHAR), typeof(SUM(a)), '10') >= 0 AS enough, mysql_compare(CAST((b) AS CHAR), typeof((b)), '1') < 0 as few FROM t",
+            "SELECT SUM(a) >= 10 AS enough, (b) < '1' as few FROM t",
         ];
         yield 'comparison in lower case' => [
             "select 1 from t where case when a then 1 else 2 end = '2'",
-            "select 1 from t where mysql_compare(CAST(case when a then 1 else 2 end AS CHAR), typeof(case when a then 1 else 2 end), '2') = 0",
+            'select 1 from t where case when a then 1 else 2 end = 2',
         ];
         yield 'comparison after a keyword in lower case' => [
             "SELECT 1 FROM t WHERE a = 1 and (b) = '2'",
-            "SELECT 1 FROM t WHERE a = 1 and mysql_compare(CAST((b) AS CHAR), typeof((b)), '2') = 0",
+            "SELECT 1 FROM t WHERE a = 1 and (b) = '2'",
         ];
         yield 'comparison of a call with a schema-qualified name' => [
             "SELECT 1 FROM t WHERE x = 1 AND my_func2(a) = '2'",
-            "SELECT 1 FROM t WHERE x = 1 AND mysql_compare(CAST(my_func2(a) AS CHAR), typeof(my_func2(a)), '2') = 0",
+            "SELECT 1 FROM t WHERE x = 1 AND my_func2(a) IN ('2', 2)",
         ];
         yield 'two sibling cases' => [
             "SELECT CASE WHEN a THEN 1 END, 2 FROM t WHERE CASE WHEN b THEN 1 END = '1'",
-            "SELECT CASE WHEN a THEN 1 END, 2 FROM t WHERE mysql_compare(CAST(CASE WHEN b THEN 1 END AS CHAR), typeof(CASE WHEN b THEN 1 END), '1') = 0",
+            'SELECT CASE WHEN a THEN 1 END, 2 FROM t WHERE CASE WHEN b THEN 1 END = 1',
         ];
         yield 'xor after a keyword in lower case' => [
             'select (1) ^ (2)',
@@ -319,6 +307,38 @@ final class RewriterTest extends TestCase
         yield 'several rewrites at once' => [
             "SELECT POSITION('a' IN b) FROM t WHERE c LIKE 'x' COLLATE utf8mb4_bin ESCAPE '\\\\' LIMIT 1, 18446744073709551615",
             "SELECT LOCATE('a' , b) FROM t WHERE c LIKE BINARY 'x'  LIMIT 1, 9223372036854775807",
+        ];
+        yield 'null safe comparison' => [
+            "SELECT * FROM t WHERE COUNT(*) <=> '2'",
+            "SELECT * FROM t WHERE COALESCE(COUNT(*) = 2, COUNT(*) IS NULL AND '2' IS NULL)",
+        ];
+        yield 'operators that only look like a comparison' => [
+            "SELECT 1 FROM t WHERE a + b <=> '2' AND c - d >> '3' AND e + f << '4' AND @g := '5'",
+            "SELECT 1 FROM t WHERE COALESCE(a + b = 2, a + b IS NULL AND '2' IS NULL) AND c - d >> '3' AND e + f << '4' AND @g := '5'",
+        ];
+        yield 'operators that are not arithmetic' => [
+            "SELECT 1 FROM t WHERE a DIV b = '5' AND c | d = '6' AND e & f = '7' AND g || h = '8' AND i MOD j = '9'",
+            "SELECT 1 FROM t WHERE CAST(a / b AS SIGNED) = 5 AND c | d = 6 AND e & f = 7 AND g OR h = '8' AND i % j = 9",
+        ];
+        yield 'a number or a literal alone' => [
+            "SELECT 1 FROM t WHERE 1 = '1' AND 'x' = '2' AND 1.5 > '3'",
+            "SELECT 1 FROM t WHERE 1 = 1 AND 'x' = '2' AND 1.5 > 3",
+        ];
+        yield 'arithmetic after something that is not a boundary' => [
+            "SELECT 1 FROM t WHERE a BETWEEN b + c = '2' AND 3",
+            'SELECT 1 FROM t WHERE a BETWEEN b + c = 2 AND 3',
+        ];
+        yield 'an alias of a column alone' => [
+            "SELECT * FROM (SELECT u.id AS userid, `u`.`n` AS `name`, 5 AS five, 'x' AS lit FROM u) x WHERE userid = '1' AND name = '2' AND five = '3' AND lit = '4'",
+            "SELECT * FROM (SELECT u.id AS userid, `u`.`n` AS `name`, 5 AS five, 'x' AS lit FROM u) x WHERE userid = '1' AND name = '2' AND five = 3 AND lit = '4'",
+        ];
+        yield 'a name in the select list' => [
+            "SELECT cnt = '1' FROM (SELECT COUNT(*) AS cnt FROM u) x ORDER BY cnt = '2'",
+            'SELECT cnt = 1 FROM (SELECT COUNT(*) AS cnt FROM u) x ORDER BY cnt = 2',
+        ];
+        yield 'a name in a function call' => [
+            "SELECT * FROM (SELECT COUNT(*) AS cnt FROM u) x WHERE x.cnt(1) = '1'",
+            "SELECT * FROM (SELECT COUNT(*) AS cnt FROM u) x WHERE x.cnt(1) IN ('1', 1)",
         ];
         yield 'literals are written back safely' => [
             "SELECT \"it's\", 'a\\\\b', 'new\nline' LIMIT 0, 18446744073709551615",
@@ -368,24 +388,16 @@ final class RewriterTest extends TestCase
         yield 'expression compared with a number' => ['SELECT * FROM t WHERE COUNT(*) > 2'];
         yield 'comparison that is part of arithmetic on the right' => ["SELECT * FROM t WHERE COUNT(*) > '2' + 1"];
         yield 'comparison after a keyword that is not a boundary' => ["SELECT * FROM t WHERE a BETWEEN (b) = '2' AND 3"];
-        yield 'null safe comparison' => ["SELECT * FROM t WHERE COUNT(*) <=> '2'"];
-        yield 'operators that only look like a comparison' => ["SELECT 1 FROM t WHERE a + b <=> '2' AND c - d >> '3' AND e + f << '4' AND @g := '5'"];
-        yield 'operators that are not arithmetic' => ["SELECT 1 FROM t WHERE a DIV b = '5' AND c | d = '6' AND e & f = '7' AND g || h = '8' AND i MOD j = '9'"];
-        yield 'a number or a literal alone' => ["SELECT 1 FROM t WHERE 1 = '1' AND 'x' = '2' AND 1.5 > '3'"];
         yield 'an operator without its left side' => ["SELECT 1 FROM t WHERE * a = '1'"];
         yield 'an operator after a keyword' => ["SELECT 1 FROM t WHERE a = 1 AND / b = '1'"];
-        yield 'arithmetic after something that is not a boundary' => ["SELECT 1 FROM t WHERE a BETWEEN b + c = '2' AND 3"];
         yield 'arithmetic compared with text' => ["SELECT * FROM t WHERE a + b = 'x' AND c - d > '1e3'"];
         yield 'arithmetic compared with a number' => ['SELECT * FROM t WHERE a + b > 2'];
         yield 'arithmetic in a table definition' => ["CREATE TABLE t (a INT, b INT, CHECK (a + b > '5'))"];
         yield 'a name outside having and without subqueries' => ["SELECT COUNT(*) AS cnt FROM t WHERE cnt = '1' GROUP BY a HAVING COUNT(*) > 1 ORDER BY cnt"];
         yield 'a name of a table that is not a subquery' => ["SELECT 1 FROM t AS x JOIN (SELECT 1 AS one) y ON x.id = '1' WHERE x.one = '1' AND t.id = '2'"];
-        yield 'an alias of a column alone' => ["SELECT * FROM (SELECT u.id AS userid, `u`.`n` AS `name`, 5 AS five, 'x' AS lit FROM u) x WHERE userid = '1' AND name = '2' AND five = '3' AND lit = '4'"];
         yield 'an alias without a subquery' => ["SELECT a + b AS total FROM t WHERE total = '1' AND id IN (SELECT id FROM u)"];
         yield 'an assignment in an update with a subquery' => ["UPDATE t SET cnt = '5', x.cnt = '6' WHERE id IN (SELECT id FROM (SELECT COUNT(*) AS cnt, id FROM u) x)"];
         yield 'an assignment on a duplicate key' => ["INSERT INTO t (a) SELECT cnt FROM (SELECT COUNT(*) AS cnt FROM u) x ON DUPLICATE KEY UPDATE cnt = '5'"];
-        yield 'a name in the select list' => ["SELECT cnt = '1' FROM (SELECT COUNT(*) AS cnt FROM u) x ORDER BY cnt = '2'"];
-        yield 'a name in a function call' => ["SELECT * FROM (SELECT COUNT(*) AS cnt FROM u) x WHERE x.cnt(1) = '1'"];
         yield 'a group that is not a subquery' => ["SELECT * FROM t JOIN (u) x ON x.id = '1' WHERE x.id IN (SELECT 1)"];
         yield 'escape that is not one character, with a pattern that is not a literal' => ["SELECT * FROM t WHERE a LIKE b ESCAPE '||'"];
         yield 'assignment of an expression' => ["UPDATE t SET a = LENGTH(b), c = '5'"];

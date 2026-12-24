@@ -589,6 +589,7 @@ final class EngineTest extends TestCase
     public static function lexicalModeProvider(): iterable
     {
         yield 'ansi quotes' => ['ANSI_QUOTES'];
+        yield 'pipes that join strings' => ['PIPES_AS_CONCAT'];
     }
 
     #[DataProvider('lexicalModeProvider')]
@@ -816,6 +817,95 @@ final class EngineTest extends TestCase
 
             self::assertSame($expected, $engine->query($statement)->rows, $passthrough ? 'direct' : 'translated');
         }
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function brokenRowProvider(): iterable
+    {
+        yield 'malformed JSON' => ["SELECT id, JSON_EXTRACT(note, '$.a') FROM mdl_user ORDER BY id", 'malformed JSON'];
+        yield 'integer overflow' => ['SELECT name, SUM(id) FROM mdl_user GROUP BY name ORDER BY name', 'integer overflow'];
+    }
+
+    /** Before PHP 8.5, PDO gives the rows it read until then and says nothing. */
+    #[DataProvider('brokenRowProvider')]
+    public function testAnErrorInTheMiddleOfTheRowsIsAnError(string $statement, string $message): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::engine(['passthrough' => $passthrough]);
+            $engine->query('CREATE TABLE mdl_user (id BIGINT, name VARCHAR(10), note LONGTEXT)');
+            $engine->query("INSERT INTO mdl_user (id, name, note) VALUES (1, 'a', '{\"a\": 1}'), (9223372036854775807, 'b', 'bad'), (9223372036854775807, 'b', '{}')");
+
+            try {
+                $engine->query($statement);
+                self::fail('The rows are not complete.');
+            } catch (QueryException $e) {
+                self::assertStringContainsString($message, $e->getMessage());
+                self::assertSame('HY000', $e->sqlState);
+            }
+        }
+    }
+
+    public function testTotalsOfAGroupingAreRefused(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::withUsers(['passthrough' => $passthrough]);
+            try {
+                $engine->query("SELECT name, COUNT(*) FROM mdl_user WHERE note <> 'with rollup' GROUP BY name WITH  ROLLUP");
+                self::fail('Without the totals the answer is wrong.');
+            } catch (QueryException $e) {
+                self::assertSame(1235, $e->errno);
+                self::assertSame('42000', $e->sqlState);
+                self::assertStringContainsString("'WITH ROLLUP'", $e->getMessage());
+            }
+            self::assertSame([], $engine->query("SELECT name FROM mdl_user WHERE note = 'with rollup'")->rows);
+        }
+    }
+
+    public function testPipesAreOrUnlessTheModeSaysOtherwise(): void
+    {
+        $engine = self::withUsers();
+
+        self::assertSame([[1, 0, 1]], $engine->query("SELECT 1 || 0, 0||0, 1 && 'x' || 1")->rows);
+        $engine->query("SET SESSION sql_mode = 'PIPES_AS_CONCAT'");
+        self::assertSame([['10']], $engine->query('SELECT 1 || 0')->rows);
+    }
+
+    public function testAValueThatIsNotANumberIsStillRefused(): void
+    {
+        $engine = self::withUsers();
+        $engine->query("INSERT INTO mdl_user (name, age) VALUES ('ana', 30)");
+
+        foreach (["UPDATE mdl_user SET age = 'old'", "INSERT INTO mdl_user (name, age) VALUES ('eva', 'old')"] as $statement) {
+            try {
+                $engine->query($statement);
+                self::fail('The column holds integers.');
+            } catch (QueryException $e) {
+                self::assertStringContainsString('INTEGER column', $e->getMessage());
+            }
+        }
+        self::assertSame([['ana', 30]], $engine->query('SELECT name, age FROM mdl_user')->rows);
+    }
+
+    public function testFunctionsWhereMariadbIsNotTheReference(): void
+    {
+        foreach ([true, false] as $passthrough) {
+            $engine = self::withUsers(['passthrough' => $passthrough]);
+            $engine->query("INSERT INTO mdl_user (name) VALUES ('ana')");
+            $engine->query("INSERT INTO mdl_user (name) VALUES ('eva')");
+
+            self::assertSame(
+                [['1970-01-01 00:00:00', 2, '100', 36]],
+                $engine->query("SELECT FROM_UNIXTIME(0), LAST_INSERT_ID(), LEAST(20, '100'), LENGTH(UUID())")->rows,
+            );
+        }
+    }
+
+    public function testCodeInACommentIsLeftToTheTranslator(): void
+    {
+        $engine = self::withUsers();
+
+        self::assertSame([[3]], $engine->query('SELECT 1 /*!50000 + 2 */')->rows);
+        self::assertSame([[1]], $engine->query('SELECT 1 /*!99999 / 0 */')->rows);
     }
 
     public function testCorpusMostlyRunsDirectly(): void

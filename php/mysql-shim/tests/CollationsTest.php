@@ -12,8 +12,7 @@ final class CollationsTest extends TestCase
 {
     private static function pdo(): \PDO
     {
-        $pdo = new \PDO('sqlite::memory:');
-        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        $pdo = mysql_shim_test_pdo();
         Collations::register($pdo);
 
         return $pdo;

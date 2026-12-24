@@ -82,8 +82,9 @@ Moodle's `mysqli_native_moodle_database` uses. For each statement it:
    `SHOW VARIABLES`, `@@variables`);
 3. rewrites the MySQL constructs neither SQLite nor the translator accepts
    (`GROUP_CONCAT … SEPARATOR`, `POSITION(a IN b)`, `^`, binary `LIKE`/`REGEXP`,
-   custom `ESCAPE`, `MATCH … AGAINST`, comparisons of an expression with a
-   number in a string);
+   custom `ESCAPE`, `MATCH … AGAINST`), and the expressions that SQLite evaluates
+   in another way: numbers compared with strings, `/`, `DIV`, `MOD`, `<=>`, `!`,
+   parenthesised `UNION` operands, and what is rounded when it is stored;
 4. runs plain `SELECT`/`INSERT`/`UPDATE`/`DELETE` directly on PDO SQLite when a
    conservative policy says SQLite reads them the same way, and
 5. hands everything else — all DDL, `information_schema`, MySQL-only syntax,
@@ -179,18 +180,21 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
 
 - A second database mode to test, and about 1 MB more PHP in every bundle
   (library and translator) plus 0.8 MB per branch for the snapshot.
-- We depend on a WordPress project for the translator, and carry two patches
-  on it (binary column collations, and the constraint names of a dropped table).
+- We depend on a WordPress project for the translator, and carry six patches
+  on it: binary column collations, the constraint names of a dropped table, two
+  hooks for the functions it lacks or gets wrong, `HAVING` without `GROUP BY`,
+  and adding months to the last days of a month.
 - It is MySQL's dialect on SQLite's engine, so some behaviour differs:
   - one connection: named locks are always granted and nothing blocks;
   - text comparison is case-insensitive for ASCII only and never
     accent-insensitive;
   - `VARCHAR` lengths are not enforced;
-  - numbers follow SQLite (64-bit integers, no unsigned types);
-  - a computed value (a call, `CASE`, arithmetic, an alias of one) compared
-    with a number in a string follows MySQL in `=`, `<>`, `<`, `>`, `<=` and
-    `>=` with the string on the right; in `IN`, `BETWEEN` or with the string on
-    the left it follows SQLite, where every number sorts below every string;
+  - numbers follow SQLite (64-bit integers, no unsigned types), and decimals are
+    shown without their final zeros;
+  - a string is compared as a number only when all of it is one, and two columns
+    of different types follow SQLite's rules, so that indexes can be used;
+  - `WITH ROLLUP` and the less common functions fail with an error instead of
+    giving another answer;
   - `MATCH … AGAINST` is a word and prefix match with no relevance weighting.
 
 ### Neutral
@@ -205,9 +209,9 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
 - **A statement that SQLite accepts but reads differently from MySQL** runs
   directly and gives another answer. The policy only lets through statements
   made of a small allow-list of functions and no MySQL-specific operator;
-  everything else is translated. Residual risk is in implicit type conversion,
-  for which the rewriter handles the case Moodle's emulated parameters produce
-  (an aggregate or `CASE` compared with a quoted number).
+  everything else is translated. Residual risk is in implicit type conversion.
+  The rewriter handles numbers compared with strings, which is what emulated
+  parameters produce, and is checked against the answers of a real server.
 - **Translator upgrades** can change behaviour. The version and checksum are
   pinned and our patch refuses to apply to another version.
 - **The MySQL snapshot drifts from the regular one** if a table or column

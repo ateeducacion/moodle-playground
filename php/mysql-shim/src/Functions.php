@@ -10,39 +10,71 @@ namespace MysqlShim;
  */
 final class Functions
 {
+    /** The PHP functions Calls may use: they get text, and never a NULL. */
+    private const TEXT_FUNCTIONS = [
+        'md5' => 'md5', 'sha' => 'sha1', 'sha1' => 'sha1', 'sha2' => 'sha2', 'crc32' => 'crc32',
+        'substring_index' => 'substringIndex', 'lpad' => 'lpad', 'rpad' => 'rpad', 'right' => 'right',
+        'repeat' => 'repeat', 'reverse' => 'reverse', 'locate' => 'locate', 'find_in_set' => 'findInSet',
+        'truncate' => 'truncate', 'week' => 'week', 'timestampdiff' => 'timestampDiff',
+        'date_format' => 'dateFormat', 'str_to_date' => 'strToDate',
+    ];
+
+    private const MONTHS = [
+        'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+
+    private const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
     public static function register(\PDO $pdo): void
     {
         // SQLite folds only ASCII; MySQL folds every script.
-        $pdo->sqliteCreateFunction('lower', [self::class, 'lower'], 1, \PDO::SQLITE_DETERMINISTIC);
-        $pdo->sqliteCreateFunction('upper', [self::class, 'upper'], 1, \PDO::SQLITE_DETERMINISTIC);
+        self::define($pdo, 'lower', [self::class, 'lower'], 1);
+        self::define($pdo, 'upper', [self::class, 'upper'], 1);
         // SQLite has no XOR operator: the rewriter turns "a ^ b" into this call.
-        $pdo->sqliteCreateFunction('bitxor', [self::class, 'bitxor'], 2, \PDO::SQLITE_DETERMINISTIC);
-        // How MySQL compares a value with a string that holds a number: see the rewriter.
-        $pdo->sqliteCreateFunction('mysql_compare', [self::class, 'compare'], 3, \PDO::SQLITE_DETERMINISTIC);
+        self::define($pdo, 'bitxor', [self::class, 'bitxor'], 2);
+        // How MySQL compares a value with a string that holds a number: see Expressions.
+        self::define($pdo, 'mysql_compare', [self::class, 'compare'], 2);
+        self::define($pdo, 'mysql_compare', [self::class, 'compare'], 3);
         // LIKE pattern ESCAPE 'x', for a pattern that is not a literal: see the rewriter.
-        $pdo->sqliteCreateFunction('like_escape', [self::class, 'likeEscape'], 2, \PDO::SQLITE_DETERMINISTIC);
+        self::define($pdo, 'like_escape', [self::class, 'likeEscape'], 2);
         // MATCH (columns) AGAINST (words): see the rewriter.
-        $pdo->sqliteCreateFunction('fulltext_match', [self::class, 'fulltextMatch'], -1, \PDO::SQLITE_DETERMINISTIC);
+        self::define($pdo, 'fulltext_match', [self::class, 'fulltextMatch'], -1);
+        // MySQL functions that SQLite lacks: see Calls.
+        foreach (self::TEXT_FUNCTIONS as $name => $method) {
+            self::define(
+                $pdo,
+                'mysql_' . $name,
+                static fn (?string ...$arguments): ?string => in_array(null, $arguments, true) ? null : self::$method(...$arguments),
+                -1,
+            );
+        }
+        self::define($pdo, 'mysql_uuid', self::uuid(...), 0, false);
         // SQLite's GROUP_CONCAT cannot take DISTINCT and a separator together.
-        $pdo->sqliteCreateAggregate('group_concat_distinct', [self::class, 'collectDistinct'], [self::class, 'joinDistinct']);
+        if ($pdo instanceof \Pdo\Sqlite) {
+            $pdo->createAggregate('group_concat_distinct', [self::class, 'collectDistinct'], [self::class, 'joinDistinct']);
+        } else {
+            $pdo->sqliteCreateAggregate('group_concat_distinct', [self::class, 'collectDistinct'], [self::class, 'joinDistinct']);
+        }
+    }
+
+    /** PHP 8.4 moved these methods to a class of their own, and 8.5 deprecates the old ones. */
+    private static function define(\PDO $pdo, string $name, callable $function, int $arguments, bool $deterministic = true): void
+    {
+        if ($pdo instanceof \Pdo\Sqlite) {
+            $pdo->createFunction($name, $function, $arguments, $deterministic ? \Pdo\Sqlite::DETERMINISTIC : 0);
+        } else {
+            $pdo->sqliteCreateFunction($name, $function, $arguments, $deterministic ? \PDO::SQLITE_DETERMINISTIC : 0);
+        }
     }
 
     public static function lower(mixed $value): ?string
     {
-        if ($value === null) {
-            return null;
-        }
-
-        return function_exists('mb_strtolower') ? mb_strtolower((string) $value, 'UTF-8') : strtolower((string) $value);
+        return $value === null ? null : mb_strtolower((string) $value, 'UTF-8');
     }
 
     public static function upper(mixed $value): ?string
     {
-        if ($value === null) {
-            return null;
-        }
-
-        return function_exists('mb_strtoupper') ? mb_strtoupper((string) $value, 'UTF-8') : strtoupper((string) $value);
+        return $value === null ? null : mb_strtoupper((string) $value, 'UTF-8');
     }
 
     /**
@@ -91,23 +123,29 @@ final class Functions
      *
      * SQLite instead ranks every number below every string when neither side is a column.
      *
-     * The left value arrives as text together with its SQLite type, because PDO passes
-     * integers to functions in 32 bits before PHP 8.4.
+     * The left value arrives as SQLite's quote() writes it. That says its type in one
+     * argument, and keeps the integers that PDO would cut to 32 bits before PHP 8.4.
      *
-     * @param string|null $value The left value, cast to text.
-     * @param string|null $type  What typeof() says about it.
+     * @param string      $quoted The left value, as a SQL literal.
+     * @param string|null $other  The string it is compared with, or the start of a range.
+     * @param string|null $high   The end of the range: the result is 0 anywhere inside it.
      */
-    public static function compare(?string $value, ?string $type, mixed $other): ?int
+    public static function compare(string $quoted, ?string $other, ?string $high = null): ?int
     {
-        if ($value === null || $other === null) {
+        if ($quoted === 'NULL' || $other === null) {
             return null;
         }
-        $other = (string) $other;
-        if ($type === 'text' || $type === 'blob') {
-            return strcmp($value, $other) <=> 0;
-        }
+        $isText = $quoted[0] === "'" || $quoted[0] === 'X';
+        $value = match ($quoted[0]) {
+            "'" => str_replace("''", "'", substr($quoted, 1, -1)),
+            'X' => (string) hex2bin(substr($quoted, 2, -1)),
+            default => self::number($quoted),
+        };
+        $against = static fn (string $limit): int => $isText ? strcmp($value, $limit) <=> 0 : $value <=> self::number($limit);
 
-        return self::number($value) <=> self::number($other);
+        $result = $against($other);
+
+        return $high !== null && $result >= 0 ? max($against($high), 0) : $result;
     }
 
     private static function number(string $value): int|float
@@ -183,7 +221,7 @@ final class Functions
 
     private static function fold(string $text): string
     {
-        return function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+        return mb_strtolower($text, 'UTF-8');
     }
 
     /**
@@ -196,5 +234,323 @@ final class Functions
         }
 
         return (string) ((int) $a ^ (int) $b);
+    }
+
+    private static function md5(string $value): string
+    {
+        return md5($value);
+    }
+
+    private static function sha1(string $value): string
+    {
+        return sha1($value);
+    }
+
+    private static function sha2(string $value, string $bits): ?string
+    {
+        return match ((int) $bits) {
+            0, 256 => hash('sha256', $value),
+            224 => hash('sha224', $value),
+            384 => hash('sha384', $value),
+            512 => hash('sha512', $value),
+            default => null,
+        };
+    }
+
+    private static function crc32(string $value): string
+    {
+        return sprintf('%u', crc32($value));
+    }
+
+    private static function substringIndex(string $value, string $delimiter, string $count): string
+    {
+        $count = (int) $count;
+        if ($delimiter === '' || $count === 0) {
+            return '';
+        }
+        $parts = explode($delimiter, $value);
+
+        return implode($delimiter, $count > 0 ? array_slice($parts, 0, $count) : array_slice($parts, $count));
+    }
+
+    private static function lpad(string $value, string $length, string $pad): ?string
+    {
+        $missing = self::padding($value, (int) $length, $pad);
+
+        return $missing === null ? null : mb_substr($missing . $value, 0, (int) $length, 'UTF-8');
+    }
+
+    private static function rpad(string $value, string $length, string $pad): ?string
+    {
+        $missing = self::padding($value, (int) $length, $pad);
+
+        return $missing === null ? null : mb_substr($value . $missing, 0, (int) $length, 'UTF-8');
+    }
+
+    /** What is missing to reach a length. NULL when there is no way to reach it. */
+    private static function padding(string $value, int $length, string $pad): ?string
+    {
+        if ($length < 0) {
+            return null;
+        }
+        $missing = $length - mb_strlen($value, 'UTF-8');
+        if ($missing <= 0) {
+            return '';
+        }
+
+        return $pad === '' ? null : mb_substr(str_repeat($pad, $missing), 0, $missing, 'UTF-8');
+    }
+
+    private static function right(string $value, string $length): string
+    {
+        return (int) $length > 0 ? mb_substr($value, -(int) $length, null, 'UTF-8') : '';
+    }
+
+    private static function repeat(string $value, string $times): string
+    {
+        return str_repeat($value, max(0, (int) $times));
+    }
+
+    private static function reverse(string $value): string
+    {
+        return implode('', array_reverse(mb_str_split($value, 1, 'UTF-8')));
+    }
+
+    private static function locate(string $needle, string $value, string $from = '1'): string
+    {
+        $offset = (int) $from - 1;
+        if ($offset < 0 || $offset > mb_strlen($value, 'UTF-8')) {
+            return '0';
+        }
+        $found = mb_stripos($value, $needle, $offset, 'UTF-8');
+
+        return $found === false ? '0' : (string) ($found + 1);
+    }
+
+    private static function findInSet(string $value, string $set): string
+    {
+        $found = $set === '' ? false : array_search(self::fold($value), explode(',', self::fold($set)), true);
+
+        return $found === false ? '0' : (string) ($found + 1);
+    }
+
+    /** Cuts digits off a number without going through a float, which would lose some. */
+    private static function truncate(string $value, string $decimals): string
+    {
+        if (preg_match('~^\s*(-?)(\d*)(?:\.(\d*))?~', is_numeric($value) && stripos($value, 'e') !== false ? sprintf('%.10F', $value) : $value, $m) !== 1) {
+            return '0';
+        }
+        [$sign, $integer, $fraction, $decimals] = [$m[1], $m[2], $m[3] ?? '', (int) $decimals];
+        if ($decimals < 0) {
+            $kept = substr($integer, 0, $decimals);
+
+            return $kept === '' ? '0' : $sign . $kept . str_repeat('0', -$decimals);
+        }
+
+        return $sign . ($integer === '' ? '0' : $integer) . '.' . substr($fraction, 0, $decimals) . '0';
+    }
+
+    private static function uuid(): string
+    {
+        $hex = bin2hex(random_bytes(16));
+
+        return sprintf(
+            '%s-%s-1%s-%x%s-%s',
+            substr($hex, 0, 8),
+            substr($hex, 8, 4),
+            substr($hex, 13, 3),
+            8 | (hexdec($hex[16]) & 3),
+            substr($hex, 17, 3),
+            substr($hex, 20, 12),
+        );
+    }
+
+    /**
+     * The parts of a date or a datetime.
+     *
+     * @return array{0: int, 1: int, 2: int, 3: int, 4: int, 5: int, 6: string}|null Null when it is not a date.
+     */
+    private static function dateParts(string $value): ?array
+    {
+        if (preg_match('~^\s*(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,6}))?)?)?~', $value, $m) !== 1
+            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return null;
+        }
+
+        return [
+            (int) $m[1], (int) $m[2], (int) $m[3], (int) ($m[4] ?? 0), (int) ($m[5] ?? 0), (int) ($m[6] ?? 0),
+            str_pad($m[7] ?? '', 6, '0'),
+        ];
+    }
+
+    private static function timestampDiff(string $unit, string $from, string $to): ?string
+    {
+        $a = self::dateParts($from);
+        $b = self::dateParts($to);
+        if ($a === null || $b === null) {
+            return null;
+        }
+        $seconds = ['SECOND' => 1, 'MINUTE' => 60, 'HOUR' => 3600, 'DAY' => 86400, 'WEEK' => 604800];
+        if (isset($seconds[$unit])) {
+            $difference = gmmktime($b[3], $b[4], $b[5], $b[1], $b[2], $b[0]) - gmmktime($a[3], $a[4], $a[5], $a[1], $a[2], $a[0]);
+
+            return (string) intdiv($difference, $seconds[$unit]);
+        }
+
+        // Whole months: the last one does not count until its day and time are reached.
+        $sign = $a > $b ? -1 : 1;
+        [$early, $late] = $sign === 1 ? [$a, $b] : [$b, $a];
+        $months = ($late[0] - $early[0]) * 12 + $late[1] - $early[1];
+        if (array_slice($late, 2) < array_slice($early, 2)) {
+            --$months;
+        }
+
+        return (string) ($sign * intdiv($months, ['MONTH' => 1, 'QUARTER' => 3, 'YEAR' => 12][$unit]));
+    }
+
+    private static function week(string $date, string $mode = '0'): ?string
+    {
+        $parts = self::dateParts($date);
+
+        return $parts === null ? null : (string) self::weekOf($parts[0], $parts[1], $parts[2], (int) $mode)[1];
+    }
+
+    /**
+     * MySQL's week number, for each of its eight modes.
+     *
+     * @return array{0: int, 1: int} The year the week belongs to, and the week.
+     */
+    private static function weekOf(int $year, int $month, int $day, int $mode): array
+    {
+        $mondayFirst = ($mode & 1) === 1;
+        $weekYear = ($mode & 2) === 2;
+        // Whether week 1 is the one with the first Sunday or Monday, or the one with four days in the year.
+        $firstWeekday = (($mode & 4) === 4) === $mondayFirst;
+
+        $dayOfYear = (int) gmdate('z', gmmktime(0, 0, 0, $month, $day, $year));
+        $weekday = (int) gmdate($mondayFirst ? 'N' : 'w', gmmktime(0, 0, 0, 1, 1, $year)) - ($mondayFirst ? 1 : 0);
+        $startsLate = static fn (int $weekday): bool => $firstWeekday ? $weekday !== 0 : $weekday >= 4;
+
+        if ($month === 1 && $day <= 7 - $weekday && $startsLate($weekday)) {
+            if (!$weekYear) {
+                return [$year, 0];
+            }
+            // The days before week 1 belong to the last week of the year before.
+            $length = (int) gmdate('z', gmmktime(0, 0, 0, 12, 31, --$year)) + 1;
+            $dayOfYear += $length;
+            $weekday = ($weekday + 53 * 7 - $length) % 7;
+        }
+        $days = $dayOfYear + $weekday - ($startsLate($weekday) ? 7 : 0);
+        if ($weekYear && $days >= 52 * 7) {
+            $length = (int) gmdate('z', gmmktime(0, 0, 0, 12, 31, $year)) + 1;
+            if (!$startsLate(($weekday + $length) % 7)) {
+                return [$year + 1, 1];
+            }
+        }
+
+        return [$year, intdiv($days, 7) + 1];
+    }
+
+    private static function dateFormat(string $date, string $format): ?string
+    {
+        $parts = self::dateParts($date);
+        if ($parts === null) {
+            return null;
+        }
+        [$year, $month, $day, $hour, $minute, $second, $micro] = $parts;
+        $time = gmmktime(0, 0, 0, $month, $day, $year);
+        $weekday = (int) gmdate('w', $time);
+        $hour12 = ($hour + 11) % 12 + 1;
+        $half = $hour < 12 ? 'AM' : 'PM';
+
+        return (string) preg_replace_callback('~%(.)~su', static fn (array $m): string => match ($m[1]) {
+            'a' => substr(self::DAYS[$weekday], 0, 3),
+            'b' => substr(self::MONTHS[$month - 1], 0, 3),
+            'c' => (string) $month,
+            'D' => gmdate('jS', $time),
+            'd' => sprintf('%02d', $day),
+            'e' => (string) $day,
+            'f' => $micro,
+            'H' => sprintf('%02d', $hour),
+            'h', 'I' => sprintf('%02d', $hour12),
+            'i' => sprintf('%02d', $minute),
+            'j' => sprintf('%03d', (int) gmdate('z', $time) + 1),
+            'k' => (string) $hour,
+            'l' => (string) $hour12,
+            'M' => self::MONTHS[$month - 1],
+            'm' => sprintf('%02d', $month),
+            'p' => $half,
+            'r' => sprintf('%02d:%02d:%02d %s', $hour12, $minute, $second, $half),
+            'S', 's' => sprintf('%02d', $second),
+            'T' => sprintf('%02d:%02d:%02d', $hour, $minute, $second),
+            'U' => sprintf('%02d', self::weekOf($year, $month, $day, 0)[1]),
+            'u' => sprintf('%02d', self::weekOf($year, $month, $day, 1)[1]),
+            'V' => sprintf('%02d', self::weekOf($year, $month, $day, 2)[1]),
+            'v' => sprintf('%02d', self::weekOf($year, $month, $day, 3)[1]),
+            'W' => self::DAYS[$weekday],
+            'w' => (string) $weekday,
+            'X' => sprintf('%04d', self::weekOf($year, $month, $day, 2)[0]),
+            'x' => sprintf('%04d', self::weekOf($year, $month, $day, 3)[0]),
+            'Y' => sprintf('%04d', $year),
+            'y' => sprintf('%02d', $year % 100),
+            default => $m[1],
+        }, $format);
+    }
+
+    /** Reads a date written in a DATE_FORMAT() format. NULL when it does not match, or does not exist. */
+    private static function strToDate(string $value, string $format): ?string
+    {
+        $format = strtr($format, ['%T' => '%H:%i:%s', '%r' => '%h:%i:%s %p']);
+        $names = static fn (array $list, int $length): string => implode('|', array_map(static fn (string $name): string => substr($name, 0, $length), $list));
+        $patterns = [
+            'Y' => '(?<Y>\d{4})', 'y' => '(?<y>\d{2})', 'm' => '(?<m>\d{1,2})', 'c' => '(?<m>\d{1,2})',
+            'M' => '(?<M>' . $names(self::MONTHS, 9) . ')', 'b' => '(?<M>' . $names(self::MONTHS, 3) . ')',
+            'd' => '(?<d>\d{1,2})', 'e' => '(?<d>\d{1,2})', 'D' => '(?<d>\d{1,2})(?:st|nd|rd|th)',
+            'H' => '(?<H>\d{1,2})', 'k' => '(?<H>\d{1,2})', 'h' => '(?<h>\d{1,2})', 'I' => '(?<h>\d{1,2})', 'l' => '(?<h>\d{1,2})',
+            'i' => '(?<i>\d{1,2})', 's' => '(?<s>\d{1,2})', 'S' => '(?<s>\d{1,2})', 'f' => '(?<f>\d{1,6})', 'p' => '(?<p>[AP]M)',
+            'W' => '(?:' . $names(self::DAYS, 9) . ')', 'a' => '(?:' . $names(self::DAYS, 3) . ')', '%' => '%',
+        ];
+        $pattern = '';
+        foreach (preg_split('~(%.|\s+)~su', $format, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [] as $piece) {
+            if ($piece[0] === '%' && strlen($piece) > 1) {
+                if (!isset($patterns[$piece[1]])) {
+                    return null;
+                }
+                $pattern .= $patterns[$piece[1]];
+            } else {
+                $pattern .= trim($piece) === '' ? '\s*' : preg_quote($piece, '~');
+            }
+        }
+        // A repeated specifier is as wrong as one that does not match.
+        if (@preg_match('~^\s*' . $pattern . '~iu', $value, $m) !== 1) {
+            return null;
+        }
+
+        $hour = (int) ($m['H'] ?? $m['h'] ?? 0);
+        if (isset($m['p'])) {
+            $hour = $hour % 12 + (strtoupper($m['p']) === 'PM' ? 12 : 0);
+        }
+        $time = sprintf('%02d:%02d:%02d', $hour, $m['i'] ?? 0, $m['s'] ?? 0) . (isset($m['f']) ? '.' . str_pad($m['f'], 6, '0') : '');
+        if ($hour > 23 || ($m['i'] ?? 0) > 59 || ($m['s'] ?? 0) > 59) {
+            return null;
+        }
+        $hasTime = array_intersect_key($m, ['H' => 1, 'h' => 1, 'i' => 1, 's' => 1, 'f' => 1]) !== [];
+        if (array_intersect_key($m, ['Y' => 1, 'y' => 1, 'm' => 1, 'M' => 1, 'd' => 1]) === []) {
+            return $hasTime ? $time : null;
+        }
+        $year = (int) ($m['Y'] ?? (isset($m['y']) ? $m['y'] + ($m['y'] < 70 ? 2000 : 1900) : 0));
+        $month = (int) ($m['m'] ?? 0);
+        foreach (isset($m['M']) ? self::MONTHS : [] as $i => $name) {
+            if (strncasecmp($name, $m['M'], 3) === 0) {
+                $month = $i + 1;
+            }
+        }
+        $day = (int) ($m['d'] ?? 0);
+        // MySQL checks each part, and not that the month has that many days.
+        if ($month < 1 || $month > 12 || $day < 1 || $day > 31) {
+            return null;
+        }
+
+        return sprintf('%04d-%02d-%02d', $year, $month, $day) . ($hasTime ? ' ' . $time : '');
     }
 }
