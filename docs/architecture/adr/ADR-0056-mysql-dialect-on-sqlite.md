@@ -100,19 +100,21 @@ driver that opens the library instead of a network connection.
 
 ## Evidence
 
-- Library: `php/mysql-shim`, 1713 PHPUnit tests (2129 assertions). Infection
-  mutation run: 4842 mutants, 100 % covered, mutation score 92.4 %
+- Library: `php/mysql-shim`, 1820 PHPUnit tests (2497 assertions). Infection
+  mutation run: 5343 mutants, 100 % covered, mutation score 92.2 %
   (`composer mutation`; needs pcov or Xdebug).
 - `tests/reference` holds what a MariaDB 11.8 server answers to 175 queries and
   29 writes; both paths must give the same (`tests/MysqlReferenceTest.php`).
 - Omeka S 4.3.0 with the 100 most downloaded modules of its catalogue that are
-  hosted on GitHub and support version 4, one at a time: install, crawl of the admin, public and API pages, forms, API calls and
-  uninstall, on native PHP 8.4. Every statement was replayed on MariaDB 11.8 and
-  the final tables compared: all the same. 99 modules install; the other needs
-  the PHP `ldap` extension. Three of the 99 (Mapping, DataTypeGeometry and
-  Cartography) install but need spatial functions and fail when they use them. The
-  same run found the errors that led to `SchemaChanges`: before it, ten modules did
-  not install and an `ALTER TABLE` deleted the rows that referenced the table.
+  hosted on GitHub and support version 4, one at a time: install, crawl of the
+  admin, public and API pages, forms, API calls and uninstall, on native PHP
+  8.4. Every statement was replayed on MariaDB 11.8 and the final tables
+  compared, except sessions, jobs and logs: all the same. 99 modules install;
+  the other needs the PHP `ldap` extension. Three of the 99 (Mapping,
+  DataTypeGeometry and Cartography) install but need spatial functions and fail
+  when they use them. The same run found the errors that led to `SchemaChanges`:
+  before it, ten modules did not install and an `ALTER TABLE` deleted the rows
+  that referenced the table.
 - Direct and translated paths are compared statement by statement in
   `tests/EngineTest.php` (the same corpus must give the same rows with
   `passthrough` on and off).
