@@ -42,7 +42,6 @@ INSTALL_LANG_EN="$SOURCE_DIR/${PUB}lang/en/install.php"
 PDO_SQLITE_DRIVER_PATCH="$PATCH_DIR/lib/dml/sqlite3_pdo_moodle_database.php"
 SQLITE_GENERATOR_PATCH="$PATCH_DIR/lib/ddl/sqlite_sql_generator.php"
 MYSQLI_SQLITE_DRIVER_PATCH="$PATCH_DIR/lib/dml/mysqli_sqlite_moodle_database.php"
-MYSQL_SHIM_DIR="$SCRIPT_DIR/../php/mysql-shim"
 ENCRYPTION_PATCH="$PATCH_DIR/lib/classes/encryption.php"
 COMPONENTPHP="$SOURCE_DIR/${PUB}lib/classes/component.php"
 SETUPLIBPHP="$SOURCE_DIR/${PUB}lib/setuplib.php"
@@ -281,16 +280,15 @@ fi
 
 # MySQL dialect on SQLite (experimental, opt-in at runtime with ?db=mysql):
 # Moodle's own MySQL driver on a mysqli lookalike that stores the data in a
-# SQLite file. The driver comes from patches/, the library from php/mysql-shim
-# together with the pinned WordPress MySQL-on-SQLite translator.
+# SQLite file. The driver comes from patches/, the library from its own
+# repository, at the commit that scripts/fetch-mysql-shim.sh names.
 # See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
 if [ -f "$MYSQLI_SQLITE_DRIVER_PATCH" ]; then
   mkdir -p "$SOURCE_DIR/${PUB}lib/dml"
   cp "$MYSQLI_SQLITE_DRIVER_PATCH" "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php"
   MYSQL_SHIM_STATUS=0
-  MYSQL_SHIM_CACHE_DIR=${MYSQL_SHIM_CACHE_DIR:-"$SCRIPT_DIR/../.cache/mysql-shim"} PHP=${PHP_BIN:-php} \
-    "$MYSQL_SHIM_DIR/bin/build-dist.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim" || MYSQL_SHIM_STATUS=$?
-  if [ "$MYSQL_SHIM_STATUS" -eq 3 ]; then
+  PHP=${PHP_BIN:-php} "$SCRIPT_DIR/fetch-mysql-shim.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim" || MYSQL_SHIM_STATUS=$?
+  if [ "$MYSQL_SHIM_STATUS" -eq 3 ] && [ "${MYSQL_SHIM_REQUIRED:-0}" != "1" ]; then
     # Only the download failed. The regular mode does not need any of this.
     echo "WARNING: building without the MySQL mode: ?db=mysql will not work with this bundle" >&2
     rm -rf "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim"
