@@ -97,9 +97,10 @@ class sqlite3_pdo_moodle_database extends pdo_moodle_database {
         $this->pdb->exec('CREATE TABLE IF NOT EXISTS "<?php die?>" (id int)');
         // Tuned for in-memory (MEMFS) operation in the WASM runtime.
         // The database file lives in Emscripten's MEMFS — there is no durable storage
-        // underneath, so durability pragmas (synchronous, journal persistence) are unnecessary.
+        // underneath, so synchronous is unnecessary. The rollback journal does need a file:
+        // when PHP crashes, crash recovery uses it to undo the unfinished transaction.
         $this->pdb->exec('PRAGMA synchronous=OFF');
-        $this->pdb->exec('PRAGMA journal_mode=MEMORY');
+        $this->pdb->exec('PRAGMA journal_mode=TRUNCATE');
         $this->pdb->exec('PRAGMA temp_store=MEMORY');
         $this->pdb->exec('PRAGMA cache_size=-8000');
         $this->pdb->exec('PRAGMA short_column_names=1');

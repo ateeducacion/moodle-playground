@@ -139,7 +139,8 @@ class mysqli_sqlite_moodle_database extends mysqli_native_moodle_database {
                 'pragmas' => $dboptions['pragmas'] ?? [
                     // The file is private to one PHP instance and is journaled outside SQLite.
                     'synchronous=OFF',
-                    'journal_mode=MEMORY',
+                    // Crash recovery needs the rollback journal in a file.
+                    'journal_mode=TRUNCATE',
                     'temp_store=MEMORY',
                     'cache_size=-8000',
                     'locking_mode=EXCLUSIVE',
