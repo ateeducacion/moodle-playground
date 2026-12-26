@@ -105,6 +105,9 @@ Do not run sibling playground checkouts against the same dev-server port.
   [ADR 0013](docs/architecture/adr/ADR-0013-build-time-requirejs-combined-bundle-seed.md).
 - Crash recovery must preserve DB/filedir coherence and must not replay mutating
   requests. Reset `forceCleanBoot` after a clean boot, or recovery wipes the data.
+  Both SQLite drivers keep the rollback journal in a file (`journal_mode=TRUNCATE`)
+  and recovery copies it with the DB: without it, a crash in the middle of a
+  transaction leaves a damaged DB.
   See [ADR 0027](docs/architecture/adr/ADR-0027-selective-crash-recovery-snapshots.md).
 - `addonProxyUrl` is for browser downloads; `phpCorsProxyUrl` is for PHP networking.
   Preserve their separation and the generated CA profile described in the PHP skill.
