@@ -331,13 +331,14 @@ some behaviour differs from a MySQL server:
 
 Changing between `?db=mysql` and the default starts a clean site. A bundle built
 with `MYSQL_SNAPSHOT=0` has no snapshot for this mode, so its first boot runs the
-full installer in the browser. If the translator could not be downloaded during the
+full installer in the browser. If the library or its translator could not be downloaded during the
 build, the build prints a warning and leaves the mode out; opening that bundle with
 `?db=mysql` then stops with a message that says so. The default mode is not affected.
+CI sets `MYSQL_SHIM_REQUIRED=1`, which makes that an error.
 
 Where to continue:
 
-- `php/mysql-shim/`
+- [mysql-shim](https://github.com/erseco/mysql-shim), pinned in `scripts/fetch-mysql-shim.sh`
 - `patches/shared/lib/dml/mysqli_sqlite_moodle_database.php`
 - `src/shared/db-dialect.js`
 - `scripts/generate-mysql-snapshot.sh`

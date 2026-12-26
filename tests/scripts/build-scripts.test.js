@@ -538,7 +538,7 @@ if (args.includes("list")) {
 
 describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
   // A "curl" that answers like the real one, without the network.
-  function patch(curl) {
+  function patch(curl, env = {}) {
     const dir = tempDir();
     const source = join(dir, "moodle");
     const bin = join(dir, "bin");
@@ -552,12 +552,23 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
         ...process.env,
         PATH: `${bin}${delimiter}${process.env.PATH}`,
         MYSQL_SHIM_CACHE_DIR: join(dir, "cache"),
+        ...env,
       },
     });
     return { result, dml: (name) => existsSync(join(source, "lib/dml", name)) };
   }
 
-  it("leaves that mode out when the translator cannot be downloaded", () => {
+  it("stops when that mode is required and the download fails", () => {
+    const { result } = patch("exit 22", { MYSQL_SHIM_REQUIRED: "1" });
+    assert.notEqual(result.status, 0);
+  });
+
+  it("pins the library to one full commit id", () => {
+    const source = readFileSync(script("fetch-mysql-shim.sh"), "utf8");
+    assert.match(source, /^MYSQL_SHIM_REF="[0-9a-f]{40}"$/mu);
+  });
+
+  it("leaves that mode out when the library cannot be downloaded", () => {
     const { result, dml } = patch("exit 22");
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /WARNING: building without the MySQL mode/);
@@ -567,12 +578,11 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
     assert.equal(dml("sqlite3_pdo_moodle_database.php"), true);
   });
 
-  it("stops when the download is not the pinned one", () => {
+  it("stops when the download is not an archive", () => {
     // The file to write comes after --output.
     const { result } = patch(
       'while [ "$1" != "--output" ]; do shift; done; echo other > "$2"',
     );
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /does not match its pinned checksum/);
   });
 });

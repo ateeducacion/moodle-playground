@@ -135,8 +135,11 @@ MYSQL_SNAPSHOT_FILE="$SNAPSHOT_DIR/install.mysql.sq3.gz"
 rm -f "$MYSQL_SNAPSHOT_FILE"
 if [ "${MYSQL_SNAPSHOT:-1}" != "0" ] && [ -f "$SNAPSHOT_DIR/install.sq3" ] \
   && { [ -d "$MOODLE_DIR/lib/dml/mysql_shim" ] || [ -d "$MOODLE_DIR/public/lib/dml/mysql_shim" ]; }; then
-  MYSQL_HASH=$( { find "$REPO_DIR/php/mysql-shim/src" "$REPO_DIR/php/mysql-shim/bin" -type f | sort | xargs cat; \
-    cat "$REPO_DIR/php/mysql-shim/autoload.php" \
+  # The library as it was installed, so that a local checkout counts too.
+  MYSQL_SHIM_INSTALLED="$MOODLE_DIR/lib/dml/mysql_shim"
+  [ -d "$MYSQL_SHIM_INSTALLED" ] || MYSQL_SHIM_INSTALLED="$MOODLE_DIR/public/lib/dml/mysql_shim"
+  MYSQL_HASH=$( { find "$MYSQL_SHIM_INSTALLED" -type f | LC_ALL=C sort | xargs cat; \
+    cat \
       "$SCRIPT_DIR/generate-mysql-snapshot.sh" \
       "$SCRIPT_DIR/copy-snapshot-data.php"; } 2>/dev/null | shasum -a 256 | cut -d' ' -f1)
   MYSQL_SNAPSHOT_CACHE=""
