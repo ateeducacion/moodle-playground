@@ -104,36 +104,6 @@ jobs:
       - name: Lint
         run: make lint
 
-  # ── PHP library behind ?db=mysql (ADR-0056); it is copied into every bundle ──
-  mysql-shim:
-    if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # The version of the playgrounds, and the first one with the new PDO classes only.
-        php: ["8.3", "8.5"]
-    defaults:
-      run:
-        working-directory: php/mysql-shim
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
-        with:
-          php-version: ${{ matrix.php }}
-          extensions: pdo_sqlite, mbstring
-          coverage: none
-          tools: composer
-
-      - name: Install dependencies
-        run: composer install --no-interaction --no-progress
-
-      - name: Run tests
-        run: composer test
-
   # ── Build: all Moodle branches + docs ──
   build:
     if: github.event.action != 'closed'
@@ -234,7 +204,7 @@ jobs:
             assets/moodle/MOODLE_*
             assets/manifests/MOODLE_*.json
             assets/manifests/latest.json
-          key: moodle-stable-bundles-v2-php83-node24-${{ steps.moodle_cache.outputs.stable_hash }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**', 'php/mysql-shim/autoload.php', 'php/mysql-shim/bin/**', 'php/mysql-shim/src/**') }}
+          key: moodle-stable-bundles-v2-php83-node24-${{ steps.moodle_cache.outputs.stable_hash }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**') }}
 
       - name: Restore Moodle main bundle
         id: cache_main
@@ -243,7 +213,7 @@ jobs:
           path: |
             assets/moodle/main
             assets/manifests/main.json
-          key: moodle-main-bundle-v2-php83-node24-${{ steps.moodle_cache.outputs.main_sha }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**', 'php/mysql-shim/autoload.php', 'php/mysql-shim/bin/**', 'php/mysql-shim/src/**') }}
+          key: moodle-main-bundle-v2-php83-node24-${{ steps.moodle_cache.outputs.main_sha }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**') }}
 
       - name: Restore snapshot cache
         uses: actions/cache@v6
@@ -260,6 +230,8 @@ jobs:
           STABLE_CACHE_HIT: ${{ steps.cache_stable.outputs.cache-hit }}
           MAIN_CACHE_HIT: ${{ steps.cache_main.outputs.cache-hit }}
           STABLE_TARGETS: ${{ steps.moodle_cache.outputs.stable_targets }}
+          # The bundles are cached: never keep one that lacks the MySQL mode.
+          MYSQL_SHIM_REQUIRED: "1"
         run: |
           set -euo pipefail
 

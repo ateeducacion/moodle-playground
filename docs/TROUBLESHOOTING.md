@@ -531,17 +531,19 @@ See [`.agents/references/sqlite-upstream-workflow.md`](https://github.com/ateedu
 
 ### Errors that only appear with `?db=mysql`
 
-In that mode Moodle runs its own MySQL driver on `php/mysql-shim`
+In that mode Moodle runs its own MySQL driver on [mysql-shim](https://github.com/erseco/mysql-shim)
 ([ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)), so the patched SQLite driver
 is not involved. A stack trace through `mysqli_sqlite_moodle_database` or `MysqlShim\…` is a
 statement the library ran directly and should have translated, rewrote wrongly, or that the
 translator does not support.
 
 1. Take the SQL from the Moodle debug output (`?debug=true`).
-2. Reproduce it in `php/mysql-shim/tests/EngineTest.php`; the equivalence tests run a statement
+2. Reproduce it in `tests/EngineTest.php` of that repository; the equivalence tests run a statement
    with `passthrough` on and off and expect the same rows.
 3. Fix the library (policy, rewriter or a translator patch in `bin/patch-translator.php`), then
-   rebuild the bundle: the library is copied into `lib/dml/mysql_shim/` at build time.
+   rebuild the bundle with `MYSQL_SHIM_DIR=<checkout of mysql-shim>`: the library is copied into
+   `lib/dml/mysql_shim/` at build time. Once the fix is merged there, move the pin in
+   `scripts/fetch-mysql-shim.sh`.
 
 The same page working without `?db=mysql` confirms the problem is in this layer.
 

@@ -78,7 +78,7 @@ Do not run sibling playground checkouts against the same dev-server port.
 - The DB path is `/persist/moodledata/moodle_<scope>_<runtime>.sq3.php`.
   The experimental `?db=mysql` mode ([ADR-0056](docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md))
   runs Moodle's MySQL driver on the same kind of file, named `…_mysql.sq3.php`;
-  its library is `php/mysql-shim`. The default mode must stay unchanged.
+  its library is [mysql-shim](https://github.com/erseco/mysql-shim), pinned in `scripts/fetch-mysql-shim.sh`. The default mode must stay unchanged.
   `/persist` changes are journaled to IndexedDB (`moodle-fs-journal:<scope>`) and
   restored before bootstrap, so reloads can retain data. This is not an entirely
   ephemeral runtime. Scope normally comes from `sessionStorage`; a fresh tab gets
