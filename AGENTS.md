@@ -54,6 +54,11 @@ commits `vendor/`. See [local development](docs/local-development.md) for setup.
 
 `package.json` and `Makefile` are the command inventory. Use
 [testing and CI](.agents/references/testing-and-ci.md) for CI-specific work.
+Run one unit file with `make build-version && node --test tests/<area>/<name>.test.js`;
+several tests import the generated, ignored `src/generated/build-version.js`.
+
+`scripts/github-proxy-worker.js` is the canonical proxy source; Omeka S, Nextcloud,
+and FacturaScripts mirror it as `scripts/zip-proxy-worker.js`. Re-sync them after edits.
 
 After changing `php-worker.js`, `sw.js`, or their imports (including **all
 `src/blueprint/**` code**), rebuild with `npm run build-worker`. Unit tests import
@@ -77,7 +82,9 @@ Do not run sibling playground checkouts against the same dev-server port.
   `/persist` changes are journaled to IndexedDB (`moodle-fs-journal:<scope>`) and
   restored before bootstrap, so reloads can retain data. This is not an entirely
   ephemeral runtime. Scope normally comes from `sessionStorage`; a fresh tab gets
-  a new scope, while duplication or an explicit `?scope=` can reuse one. Closing a
+  a new scope. A Web Lock allows one active tab per scope: a duplicated tab or
+  repeated `?scope=` reports a conflict, and a missing Web Locks API fails closed
+  ([ADR 0041](docs/architecture/adr/ADR-0041-exclusive-scope-ownership.md)). Closing a
   tab is not a guarantee that the underlying IndexedDB data has been deleted.
 - A different blueprint source or Reset Playground forces a clean boot; reloading
   the same source retains the journal. Keep journaling active after clearing it.
@@ -97,7 +104,8 @@ Do not run sibling playground checkouts against the same dev-server port.
   ahead of time, never in WASM. Preserve legacy-manifest fallbacks; see
   [ADR 0013](docs/architecture/adr/ADR-0013-build-time-requirejs-combined-bundle-seed.md).
 - Crash recovery must preserve DB/filedir coherence and must not replay mutating
-  requests. See [ADR 0027](docs/architecture/adr/ADR-0027-selective-crash-recovery-snapshots.md).
+  requests. Reset `forceCleanBoot` after a clean boot, or recovery wipes the data.
+  See [ADR 0027](docs/architecture/adr/ADR-0027-selective-crash-recovery-snapshots.md).
 - `addonProxyUrl` is for browser downloads; `phpCorsProxyUrl` is for PHP networking.
   Preserve their separation and the generated CA profile described in the PHP skill.
 
@@ -204,5 +212,5 @@ Full policy: [ADR guide](docs/architecture/adr/README.md),
 - **Mention in PRs**: list any ADRs or SDDs a PR creates or updates in the PR
   description.
 
-Maintainer preference: use `actions/checkout@v7` and
-`erseco/update-agent-skills@v1`. Use `peter-evans/create-pull-request@v8` too. Keep all actions in the skill-update workflow on version tags, not SHAs.
+Exceptions in the skill-update workflow: `peter-evans/create-pull-request` stays on
+`@v8`; `erseco/update-agent-skills` is pinned to a reviewed commit SHA (#482).
