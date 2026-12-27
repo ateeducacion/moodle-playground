@@ -5,13 +5,16 @@
 #   <target>/autoload.php  <target>/src/  <target>/translator/
 #
 # It takes https://github.com/erseco/mysql-shim at a pinned commit and runs its
-# bin/build-dist.sh, which downloads the pinned WordPress translator.
+# bin/build-dist.sh, which downloads the pinned WordPress translator. It adds
+# <target>/SOURCE.json, with the commit and a checksum of the PHP files:
+# tests/e2e/mysql-shim-candidate.spec.mjs compares it with what runs.
 # See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
 #
 # Usage: scripts/fetch-mysql-shim.sh <target directory>
 #
 # Environment:
 #   MYSQL_SHIM_DIR        Local checkout of the library, to use instead of the pinned commit.
+#   MYSQL_SHIM_REF        Another commit to download (40 hexadecimal digits), to test it.
 #   MYSQL_SHIM_CACHE_DIR  Where downloads are kept (default: <repo>/.cache/mysql-shim).
 #   PHP                   PHP binary for the build step (default: php).
 #
@@ -22,13 +25,19 @@ set -eu
 
 # A commit of the main branch of that repository. The only place it is set.
 # v0.1.0
-MYSQL_SHIM_REF="88a8a60b809043b2728b8a35ce290309f7433db2"
+MYSQL_SHIM_PINNED_REF="88a8a60b809043b2728b8a35ce290309f7433db2"
 
 TARGET=${1:?Usage: $0 <target directory>}
 REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 CACHE_DIR=${MYSQL_SHIM_CACHE_DIR:-"$REPO_DIR/.cache/mysql-shim"}
-LIBRARY_DIR=${MYSQL_SHIM_DIR:-"$CACHE_DIR/mysql-shim-$MYSQL_SHIM_REF"}
-URL="https://github.com/erseco/mysql-shim/archive/$MYSQL_SHIM_REF.tar.gz"
+REF=${MYSQL_SHIM_REF:-$MYSQL_SHIM_PINNED_REF}
+# A branch or a tag could move.
+if ! printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+  echo "fetch-mysql-shim: MYSQL_SHIM_REF must be a full commit id, got '$REF'." >&2
+  exit 1
+fi
+LIBRARY_DIR=${MYSQL_SHIM_DIR:-"$CACHE_DIR/mysql-shim-$REF"}
+URL="https://github.com/erseco/mysql-shim/archive/$REF.tar.gz"
 
 if [ ! -f "$LIBRARY_DIR/bin/build-dist.sh" ]; then
   if [ -n "${MYSQL_SHIM_DIR:-}" ]; then
@@ -46,7 +55,12 @@ if [ ! -f "$LIBRARY_DIR/bin/build-dist.sh" ]; then
   fi
   tar -xzf "$WORK/source.tar.gz" -C "$WORK"
   # Another build may have been faster.
-  mv "$WORK/mysql-shim-$MYSQL_SHIM_REF" "$LIBRARY_DIR" 2>/dev/null || [ -f "$LIBRARY_DIR/bin/build-dist.sh" ]
+  mv "$WORK/mysql-shim-$REF" "$LIBRARY_DIR" 2>/dev/null || [ -f "$LIBRARY_DIR/bin/build-dist.sh" ]
 fi
 
 MYSQL_SHIM_CACHE_DIR="$CACHE_DIR" sh "$LIBRARY_DIR/bin/build-dist.sh" "$TARGET"
+
+# One checksum for all: of the list "<sha256>  ./<path>" in the order of the paths.
+[ -z "${MYSQL_SHIM_DIR:-}" ] || REF=local
+CHECKSUM=$(cd "$TARGET" && find . -type f -name '*.php' | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1)
+printf '{"ref":"%s","sha256":"%s"}\n' "$REF" "$CHECKSUM" > "$TARGET/SOURCE.json"

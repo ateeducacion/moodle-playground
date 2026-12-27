@@ -542,8 +542,8 @@ translator does not support.
    with `passthrough` on and off and expect the same rows.
 3. Fix the library (policy, rewriter or a translator patch in `bin/patch-translator.php`), then
    rebuild the bundle with `MYSQL_SHIM_DIR=<checkout of mysql-shim>`: the library is copied into
-   `lib/dml/mysql_shim/` at build time. Once the fix is merged there, move the pin in
-   `scripts/fetch-mysql-shim.sh`.
+   `lib/dml/mysql_shim/` at build time. `MYSQL_SHIM_REF=<full commit SHA>` downloads another
+   commit instead. Once the fix is merged there, move the pin in `scripts/fetch-mysql-shim.sh`.
 
 The same page working without `?db=mysql` confirms the problem is in this layer.
 
