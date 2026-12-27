@@ -10,12 +10,12 @@ import {
   waitForPlaygroundReady,
 } from "./helpers.mjs";
 
-// Which mysql-shim answers in `?db=mysql`, and whether a version that is not
-// released yet works in the playground. The bundle has the library of
-// MYSQL_SHIM_REF, or the pinned one without it (scripts/fetch-mysql-shim.sh):
+// Which mysql-shim answers in `?db=mysql`, and what Moodle gets from it. The
+// bundle has the pinned library (scripts/fetch-mysql-shim.sh). To try another
+// commit before its release:
 //
 //   MYSQL_SHIM_REF=<commit> make bundle
-//   MYSQL_SHIM_REF=<commit> npx playwright test tests/e2e/mysql-shim-candidate.spec.mjs
+//   MYSQL_SHIM_REF=<commit> npx playwright test tests/e2e/mysql-shim.spec.mjs
 //
 // See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
 test.describe.configure({ timeout: specTimeoutMs });
@@ -134,9 +134,7 @@ test("the default database mode does not use mysql-shim", async ({ page }) => {
   expect(answers).toEqual([[[STUDENTS.length]]]);
 });
 
-test.describe("what the candidate changes", () => {
-  test.skip(!candidateRef, "needs a bundle built with MYSQL_SHIM_REF");
-
+test.describe("what mysql-shim answers", () => {
   test("statements give what MySQL 8.4 gives", async ({ page }) => {
     await boot(page, "db=mysql&");
     const columns = ["id", "name", "price", "ratio"];

@@ -7,7 +7,7 @@
 # It takes https://github.com/erseco/mysql-shim at a pinned commit and runs its
 # bin/build-dist.sh, which downloads the pinned WordPress translator. It adds
 # <target>/SOURCE.json, with the commit and a checksum of the PHP files:
-# tests/e2e/mysql-shim-candidate.spec.mjs compares it with what runs.
+# tests/e2e/mysql-shim.spec.mjs compares it with what runs.
 # See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
 #
 # Usage: scripts/fetch-mysql-shim.sh <target directory>
@@ -24,8 +24,8 @@
 set -eu
 
 # A commit of the main branch of that repository. The only place it is set.
-# v0.1.0
-MYSQL_SHIM_PINNED_REF="88a8a60b809043b2728b8a35ce290309f7433db2"
+# v0.2.0
+MYSQL_SHIM_PINNED_REF="aa5330a16b323a0a8f87baa8ccfd9d6badbeae01"
 
 TARGET=${1:?Usage: $0 <target directory>}
 REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

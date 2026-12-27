@@ -1,5 +1,5 @@
 <?php
-// Fixture of mysql-shim-candidate.spec.mjs, which writes it into the web root. Answers in JSON which
+// Fixture of mysql-shim.spec.mjs, which writes it into the web root. Answers in JSON which
 // library serves Moodle's own connection, after doing what "do" says and running the statements of "sql".
 define('NO_MOODLE_COOKIES', true);
 require(__DIR__ . '/config.php');
