@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "./fixtures.mjs";
 import {
   buildBlueprintParam,
-  findMoodleFrame,
   getMoodleFrame,
   navigateWithinPlayground,
   specTimeoutMs,
@@ -74,11 +73,16 @@ async function boot(page, mode) {
   await waitForPlaygroundReady(page);
 }
 
-// From inside the Moodle frame, which the Service Worker controls, so that the
-// request reaches the PHP worker like any other of the site.
+// From inside remote.html, which the Service Worker controls, so that the request
+// reaches the PHP worker like any other of the site. The Moodle frame inside it
+// may still be navigating, and this one is not.
 async function probe(page, params = {}) {
-  const text = await findMoodleFrame(page).evaluate(async (query) => {
-    const base = location.pathname.match(/^.*\/playground\/[^/]+\/[^/]+/)[0];
+  const frame = page.frame({ url: /remote\.html/u });
+  const text = await frame.evaluate(async (query) => {
+    const site = document.querySelector("#remote-frame").src;
+    const base = new URL(site).pathname.match(
+      /^.*\/playground\/[^/]+\/[^/]+/,
+    )[0];
     const response = await fetch(`${base}/shimprobe.php?${query}`, {
       cache: "no-store",
     });
