@@ -24,8 +24,8 @@
 set -eu
 
 # A commit of the main branch of that repository. The only place it is set.
-# v0.2.0
-MYSQL_SHIM_PINNED_REF="aa5330a16b323a0a8f87baa8ccfd9d6badbeae01"
+# v0.2.1
+MYSQL_SHIM_PINNED_REF="3c08a10e6c434af2dc368ac6776fbc926cb02e3d"
 
 TARGET=${1:?Usage: $0 <target directory>}
 REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
