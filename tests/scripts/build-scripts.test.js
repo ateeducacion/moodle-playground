@@ -550,6 +550,7 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
       encoding: "utf8",
       env: {
         ...process.env,
+        MYSQL_SHIM_DIR: "", // A checkout of the developer would be used.
         PATH: `${bin}${delimiter}${process.env.PATH}`,
         MYSQL_SHIM_CACHE_DIR: join(dir, "cache"),
         ...env,
