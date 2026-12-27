@@ -328,7 +328,9 @@ some behaviour differs from a MySQL server:
   functions fail with an error
 - there are no views, triggers or routines, and affected rows count the rows that
   matched, not the ones that changed
-- `MATCH … AGAINST` is a word and prefix match with no relevance weighting
+- `MATCH … AGAINST` takes the same words as MySQL, but has no relevance weighting and
+  ignores the parentheses of a boolean search: `+apple +(banana orange)` only asks for
+  `apple`
 
 Changing between `?db=mysql` and the default starts a clean site. A bundle built
 with `MYSQL_SNAPSHOT=0` has no snapshot for this mode, so its first boot runs the
