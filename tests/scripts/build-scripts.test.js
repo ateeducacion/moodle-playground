@@ -550,12 +550,17 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
       encoding: "utf8",
       env: {
         ...process.env,
+        MYSQL_SHIM_DIR: "", // A checkout of the developer would be used.
         PATH: `${bin}${delimiter}${process.env.PATH}`,
         MYSQL_SHIM_CACHE_DIR: join(dir, "cache"),
         ...env,
       },
     });
-    return { result, dml: (name) => existsSync(join(source, "lib/dml", name)) };
+    return {
+      result,
+      dml: (name) => existsSync(join(source, "lib/dml", name)),
+      installed: join(source, "lib/dml/mysql_shim"),
+    };
   }
 
   it("stops when that mode is required and the download fails", () => {
@@ -565,7 +570,40 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
 
   it("pins the library to one full commit id", () => {
     const source = readFileSync(script("fetch-mysql-shim.sh"), "utf8");
-    assert.match(source, /^MYSQL_SHIM_REF="[0-9a-f]{40}"$/mu);
+    assert.match(source, /^MYSQL_SHIM_PINNED_REF="[0-9a-f]{40}"$/mu);
+  });
+
+  it("takes the commit of MYSQL_SHIM_REF and records what it installed", () => {
+    const ref = "0123456789abcdef0123456789abcdef01234567";
+    const dir = tempDir();
+    const library = join(dir, `mysql-shim-${ref}`);
+    mkdirSync(join(library, "bin"), { recursive: true });
+    writeFileSync(
+      join(library, "bin", "build-dist.sh"),
+      'mkdir -p "$1/src"\necho library > "$1/src/b.php"\necho loader > "$1/a.php"\necho text > "$1/README.txt"\n',
+    );
+    const archive = join(dir, "library.tar.gz");
+    spawnSync("tar", ["-czf", archive, "-C", dir, `mysql-shim-${ref}`]);
+    // It only answers for the address of that commit.
+    const { result, installed } = patch(
+      `case "$*" in *mysql-shim/archive/${ref}.tar.gz) ;; *) exit 22 ;; esac\nwhile [ "$1" != "--output" ]; do shift; done; cp "${archive}" "$2"`,
+      { MYSQL_SHIM_REF: ref, MYSQL_SHIM_REQUIRED: "1" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const list = `${sha256("loader\n")}  ./a.php\n${sha256("library\n")}  ./src/b.php\n`;
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(installed, "SOURCE.json"), "utf8")),
+      { ref, sha256: sha256(list) },
+    );
+  });
+
+  it("does not take a branch or a short commit id", () => {
+    const lines = `${"0123456789".repeat(4)}\nmain`;
+    for (const ref of ["main", "88a8a60", lines]) {
+      const { result } = patch("exit 22", { MYSQL_SHIM_REF: ref });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /MYSQL_SHIM_REF must be a full commit id/);
+    }
   });
 
   it("leaves that mode out when the library cannot be downloaded", () => {

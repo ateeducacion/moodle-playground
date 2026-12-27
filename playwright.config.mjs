@@ -54,5 +54,9 @@ export default defineConfig({
       name: "firefox",
       use: { browserName: "firefox" },
     },
+    // Only where it is asked for: the regular runs are Chromium and Firefox.
+    ...(process.env.PLAYWRIGHT_WEBKIT === "1"
+      ? [{ name: "webkit", use: { browserName: "webkit" } }]
+      : []),
   ],
 });

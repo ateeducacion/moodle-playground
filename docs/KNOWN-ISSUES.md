@@ -316,7 +316,8 @@ still SQLite ([ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)),
 some behaviour differs from a MySQL server:
 
 - there is one connection: named locks are always granted and nothing blocks
-- text comparison is case-insensitive for ASCII only and never accent-insensitive
+- searching (`LIKE`) and sorting ignore the case and the accents, but `=`, `IN` and unique
+  keys only ignore the case of ASCII letters
 - a `DATE` column is never equal to a `DATETIME` column, and a `_bin` column compared
   with an ordinary one follows the one on the left
 - `VARCHAR` lengths are not enforced, and numbers follow SQLite
