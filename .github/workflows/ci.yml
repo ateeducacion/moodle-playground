@@ -390,6 +390,62 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # ── ?db=mysql with a version of mysql-shim that is not released yet ──
+  # Nothing here is deployed: the published bundles keep the pin of
+  # scripts/fetch-mysql-shim.sh. It has a bundle of its own, never cached.
+  mysql-shim-candidate:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Test only. This line chooses the candidate: a full commit of erseco/mysql-shim.
+      MYSQL_SHIM_REF: aa5330a16b323a0a8f87baa8ccfd9d6badbeae01
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3"
+          tools: composer
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Generate build metadata
+        run: npm run build:version
+
+      - name: Build runtime worker
+        run: npm run build-worker
+
+      - name: Build the default Moodle bundle with the candidate
+        run: make bundle
+        env:
+          MYSQL_SHIM_REQUIRED: "1"
+
+      - name: Run the database tests
+        run: >-
+          npx playwright test --grep-invert "Moodle 4.5"
+          tests/e2e/mysql-shim-candidate.spec.mjs
+          tests/e2e/mysql-dialect.spec.mjs
+        env:
+          PLAYWRIGHT_WEBKIT: "1"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mysql-shim-candidate-results
+          path: test-results/
+          retention-days: 7
+
   # ── Deploy to GitHub Pages (push to main, or scheduled/manual rebuild) ──
   deploy-pages:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'

@@ -64,6 +64,7 @@ build-id ─┬─ lint-and-test ──────────────┬�
           └─ build ── e2e (chromium, ────┴── deploy-cloudflare (main)
              │         firefox)
              └─ Cloudflare preview + PR comment (same-repo PRs, inside build)
+mysql-shim-candidate (pull requests, on its own)
 ```
 
 | Job | Trigger | What it does |
@@ -72,6 +73,7 @@ build-id ─┬─ lint-and-test ──────────────┬�
 | `lint-and-test` | Always (except PR close) | `npm run build-worker`, unit tests with coverage (Codecov), `make lint` |
 | `build` | Always (except PR close) | Builds the uncached Moodle branches and the docs, uploads the artifact, deploys the PR preview |
 | `e2e` | After build | Playwright tests, one matrix job per browser |
+| `mysql-shim-candidate` | Pull requests | Builds the default bundle with a mysql-shim that is not released yet and runs the `?db=mysql` tests in Chromium, Firefox and WebKit |
 | `deploy-pages` | Push to main or manual | Deploys to GitHub Pages after all the jobs above |
 | `deploy-cloudflare` | Push to main or manual | Deploys to Cloudflare Pages after all the jobs above |
 
@@ -81,6 +83,21 @@ Other workflows:
 - `check-new-moodle-branch.yml` opens an issue when Moodle publishes a new stable branch.
 - `cloudflare-pages-cleanup.yml` deletes old Cloudflare Pages deployments.
 - `update-agent-skills.yml` opens a PR when the vendored skills change upstream.
+
+**Trying another mysql-shim:** the commit of the `mysql-shim-candidate` job is the
+`MYSQL_SHIM_REF` line of that job in `ci.yml`. The published bundles keep the pin of
+`scripts/fetch-mysql-shim.sh`. To do the same locally:
+
+```bash
+export MYSQL_SHIM_REF=<full commit SHA>
+make bundle
+npx playwright test tests/e2e/mysql-shim-candidate.spec.mjs
+```
+
+`lib/dml/mysql_shim/SOURCE.json` in a bundle has the commit of its library and a checksum
+of the PHP files; the spec compares them with what runs inside Moodle. Without
+`MYSQL_SHIM_REF`, the tests of what the candidate changes are skipped. The Playwright
+project `webkit` exists only with `PLAYWRIGHT_WEBKIT=1`.
 
 **Concurrency:** One run per branch, cancel-in-progress. A new push cancels stale runs.
 

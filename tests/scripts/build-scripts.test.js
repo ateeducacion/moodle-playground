@@ -597,7 +597,8 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
   });
 
   it("does not take a branch or a short commit id", () => {
-    for (const ref of ["main", "88a8a60"]) {
+    const lines = `${"0123456789".repeat(4)}\nmain`;
+    for (const ref of ["main", "88a8a60", lines]) {
       const { result } = patch("exit 22", { MYSQL_SHIM_REF: ref });
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /MYSQL_SHIM_REF must be a full commit id/);
