@@ -100,6 +100,7 @@ function fakeRawPhp({ files = {}, sizes = {}, failWrite = () => false } = {}) {
     addEventListener() {},
     removeEventListener() {},
     readFileAsBuffer: (path) => store.get(path) ?? new Uint8Array(0),
+    fileExists: () => true,
     writeFile(path, data) {
       if (failWrite(path)) throw new Error(`cannot write ${path}`);
       store.set(path, data);

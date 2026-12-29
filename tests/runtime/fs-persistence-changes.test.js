@@ -9,11 +9,13 @@ let rows;
 let failAdd;
 let diskFull;
 let lostKey;
+let whileOpen;
 beforeEach(() => {
   rows = new Map();
   failAdd = () => false;
   diskFull = false;
   lostKey = 0;
+  whileOpen = () => {};
   let lastKey = 0;
   const transaction = (_store, mode) => {
     const work = new Map(rows);
@@ -35,6 +37,7 @@ beforeEach(() => {
       }),
     };
     setImmediate(() => {
+      whileOpen(mode);
       if (aborted || (diskFull && mode === "readwrite")) {
         tx.error = new Error("QuotaExceededError");
         tx.onabort();
@@ -235,6 +238,49 @@ test("a file that changes and then moves does not come back with its old name", 
   assert.deepEqual(new Map(saved()).get("/persist/new.jpg"), [4]);
 });
 
+test("a file that changes, moves and cannot be read keeps what was saved", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  php.FS.write({ path: PHOTO, data: [2] });
+  php.FS.rename(PHOTO, "/persist/new.jpg");
+  php.FS.write({ path: DB, data: [2] });
+  php.unreadable.add("/persist/new.jpg");
+  assert.equal((await flushNow()).reason, "unreadable");
+  assert.deepEqual(saved(), [
+    [PHOTO, [1, 1, 1]],
+    [DB, [2]],
+  ]);
+
+  php.unreadable.clear();
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual(saved(), [
+    [DB, [2]],
+    ["/persist/new.jpg", [2]],
+  ]);
+  const next = createPhp();
+  await initFsPersistence(next, "s");
+  assert.deepEqual([...next.files.keys()], [DB, "/persist/new.jpg"]);
+});
+
+test("what PHP does while the store works is saved too", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  const names = ["/persist/1.jpg", "/persist/2.jpg", "/persist/3.jpg"];
+  let from = PHOTO;
+  whileOpen = () => {
+    const to = names.shift();
+    if (!to) return;
+    php.FS.rename(from, to);
+    php.FS.write({ path: from, data: [names.length] });
+    from = to;
+  };
+  php.FS.write({ path: PHOTO, data: [9] });
+  assert.equal((await flushNow()).ok, true);
+  assert.equal(names.length, 0);
+  assert.deepEqual(
+    new Map(saved()),
+    new Map([...php.files].map(([path, data]) => [path, [...data]])),
+  );
+});
+
 test("a move fails when the record of the file has just gone", async () => {
   const { php, flushNow } = await siteWithPhoto();
   const before = new Map(rows);
@@ -274,7 +320,7 @@ test("a flush that fails changes nothing, and the next one saves it all", async 
   ]);
 });
 
-test("a flush takes in what a discarded runtime saved after the boot", async () => {
+test("a flush replaces what a discarded runtime saved after the boot", async () => {
   const { php: old, flushNow: flushOld } = await siteWithPhoto();
   const php = createPhp();
   const { flushNow } = await initFsPersistence(php, "s");
@@ -286,7 +332,6 @@ test("a flush takes in what a discarded runtime saved after the boot", async () 
   await flushNow();
   assert.deepEqual(saved(), [
     [PHOTO, [1, 1, 1]],
-    ["/persist/late.txt", [2]],
     [DB, [3]],
   ]);
 });

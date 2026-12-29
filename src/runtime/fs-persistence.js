@@ -209,18 +209,7 @@ export async function flushPendingOps({
   maxBytes = Number.POSITIVE_INFINITY,
   getFileSize = null,
 }) {
-  const selectedOps = [];
-  const remainingOps = [];
-
-  for (const op of pendingOps) {
-    if (shouldFlush(op)) {
-      selectedOps.push(op);
-    } else {
-      remainingOps.push(op);
-    }
-  }
-
-  if (selectedOps.length === 0) {
+  if (!pendingOps.some(shouldFlush)) {
     return {
       ok: true,
       flushedOps: 0,
@@ -229,6 +218,23 @@ export async function flushPendingOps({
     };
   }
 
+  // PHP can go on while the store answers. So ask it first: the ops are then
+  // taken and their files read without giving PHP a turn in between.
+  let current;
+  try {
+    current = await loadPersistedOps();
+  } catch (error) {
+    return {
+      ok: false,
+      reason: "flush-failed",
+      error,
+      flushedOps: 0,
+      hydratedBytes: 0,
+      estimatedBytes: 0,
+    };
+  }
+  const selectedOps = pendingOps.filter(shouldFlush);
+  const remainingOps = pendingOps.filter((op) => !shouldFlush(op));
   pendingOps.splice(0, pendingOps.length, ...remainingOps);
   const normalizedOps = normalizeFilesystemOperations(selectedOps);
 
@@ -262,21 +268,19 @@ export async function flushPendingOps({
     const isLeft = (op) => op.operation !== "RENAME" && unread.has(op.path);
     const leftOps = hydrated.filter(isLeft);
     const readyOps = hydrated.filter((op) => !isLeft(op));
-    const current = await loadPersistedOps();
+    let merged = normalizeFilesystemOperations([...current, ...readyOps]);
     // A file that changes and then moves becomes one WRITE of the new path, and
-    // what was saved of the old path would come back in a reload.
-    const movedPaths = new Set(
-      selectedOps.flatMap((op) => (op.operation === "RENAME" ? [op.path] : [])),
-    );
-    const merged = normalizeFilesystemOperations([
-      ...current,
-      ...readyOps,
-    ]).filter(
-      (op) =>
-        !["CREATE", "WRITE"].includes(op.operation) ||
-        !movedPaths.has(op.path) ||
-        rawPhp.fileExists(op.path),
-    );
+    // what was saved of the old path would come back in a reload. Remove what is
+    // saved of files that are gone, once no pending change can need it.
+    if (leftOps.length === 0 && pendingOps.length === 0) {
+      merged = merged.filter(
+        (op) =>
+          !["CREATE", "WRITE"].includes(op.operation) ||
+          op.nodeType !== "file" ||
+          op.data ||
+          rawPhp.fileExists(op.path),
+      );
+    }
     await replacePersistedOps(merged);
     pendingOps.unshift(...leftOps);
     const hydratedBytes = readyOps.reduce(
