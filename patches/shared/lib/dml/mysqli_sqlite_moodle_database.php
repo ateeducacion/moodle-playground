@@ -131,7 +131,7 @@ class mysqli_sqlite_moodle_database extends mysqli_native_moodle_database {
 
         try {
             require_once($this->shim_directory() . '/autoload.php');
-            $engine = \MysqlShim\Engine::open($this->database_file($dbname, $dboptions), [
+            $engine = \MysqlSqliteBridge\Engine::open($this->database_file($dbname, $dboptions), [
                 'translator' => $this->shim_directory() . '/translator/load.php',
                 'database' => $dbname,
                 'mysql_version' => $version,
@@ -156,7 +156,7 @@ class mysqli_sqlite_moodle_database extends mysqli_native_moodle_database {
                     'max_allowed_packet' => 67108864,
                 ],
             ]);
-            $this->mysqli = new \MysqlShim\Mysqli\Connection($engine, $dotted . '-sqlite');
+            $this->mysqli = new \MysqlSqliteBridge\Mysqli\Connection($engine, $dotted . '-sqlite');
         } catch (\Throwable $e) {
             $this->mysqli = null;
             throw new dml_connection_exception($e->getMessage());

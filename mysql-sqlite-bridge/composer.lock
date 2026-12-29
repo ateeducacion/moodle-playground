@@ -1,0 +1,90 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "f81480bf244f9a15e425d0c9a8b312c3",
+    "packages": [
+        {
+            "name": "erseco/mysql-sqlite-bridge",
+            "version": "v0.3.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/erseco/mysql-sqlite-bridge.git",
+                "reference": "df87f6e0a451f2cd7cb5862b184d649408a9453a"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/erseco/mysql-sqlite-bridge/zipball/df87f6e0a451f2cd7cb5862b184d649408a9453a",
+                "reference": "df87f6e0a451f2cd7cb5862b184d649408a9453a",
+                "shasum": ""
+            },
+            "require": {
+                "ext-ctype": "*",
+                "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "ext-pdo_sqlite": "*",
+                "php": ">=8.1",
+                "php-64bit": "*"
+            },
+            "conflict": {
+                "wordpress/mysql-on-sqlite": "*"
+            },
+            "require-dev": {
+                "doctrine/dbal": "^2.13.9",
+                "friendsofphp/php-cs-fixer": "^3.95",
+                "infection/infection": "^0.29 || ^0.30 || ^0.31",
+                "phpstan/phpstan": "^2.4",
+                "phpstan/phpstan-phpunit": "^2.1",
+                "phpunit/phpunit": "^10.5 || ^11.5"
+            },
+            "suggest": {
+                "doctrine/dbal": "^2.13.9, for MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver. DBAL 3 and 4 do not work with it."
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "MysqlSqliteBridge\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "Ernesto Serrano",
+                    "homepage": "https://github.com/erseco"
+                }
+            ],
+            "description": "Run MySQL-based PHP applications on SQLite with PDO SQLite, a mysqli-compatible adapter and an optional Doctrine DBAL 2 driver for PHP and WebAssembly.",
+            "homepage": "https://github.com/erseco/mysql-sqlite-bridge",
+            "keywords": [
+                "compatibility",
+                "dbal",
+                "doctrine",
+                "mysql",
+                "mysqli",
+                "php-wasm",
+                "sqlite",
+                "webassembly"
+            ],
+            "support": {
+                "issues": "https://github.com/erseco/mysql-sqlite-bridge/issues",
+                "source": "https://github.com/erseco/mysql-sqlite-bridge"
+            },
+            "time": "2026-12-29T06:33:09+00:00",
+            "published-time": "2026-12-29T07:29:51+00:00"
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
+}

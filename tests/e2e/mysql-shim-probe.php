@@ -57,7 +57,7 @@ foreach (json_decode(optional_param('sql', '[]', PARAM_RAW), true) as $sql) {
     }
 }
 
-// The same checksum as scripts/fetch-mysql-shim.sh, over the files that are here now.
+// The same checksum as scripts/fetch-mysql-sqlite-bridge.sh, over the files that are here now.
 function installed_checksum(string $directory): string {
     $files = [];
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
@@ -74,7 +74,7 @@ function installed_checksum(string $directory): string {
 }
 
 $library = null;
-if ($connection instanceof MysqlShim\Mysqli\Connection) {
+if ($connection instanceof MysqlSqliteBridge\Mysqli\Connection) {
     $file = (new ReflectionClass($connection->engine()))->getFileName();
     $directory = dirname($file, 2);
     $library = [

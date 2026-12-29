@@ -16,7 +16,7 @@ For the fastest path from clone to a running instance, start with the
 | Python 3 | any | Moodle build helpers and the docs site (Zensical). |
 | Git | any | Cloning the repo. |
 | PHP | **8.3** with `pdo_sqlite` | Building Moodle bundles (`make bundle`) and the native server (`make up-local`). |
-| Composer | any | Only when building **Moodle 5.1+** bundles (`MOODLE_501_STABLE`, `MOODLE_502_STABLE`, `MOODLE_503_STABLE`, `main`). |
+| Composer | any | For the library of `?db=mysql`, and for the dependencies of Moodle 5.1 and later. |
 
 !!! note
     PHP 8.3 is only needed at **build time** (it generates the SQLite install snapshot
@@ -162,7 +162,7 @@ PORT=9000 make serve
 make up
 ```
 
-This is the slowest option (it builds every branch, so it needs Composer for 5.1+). Use it
+This is the slowest option (it builds every branch). Use it
 when you want every Moodle version available from a single local instance. For day-to-day
 work, `make prepare && make bundle && make serve` is faster.
 
