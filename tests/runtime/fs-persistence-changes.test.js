@@ -43,9 +43,14 @@ beforeEach(() => {
         aborted = true;
       },
       objectStore: () => ({
-        get: (key) => ({
-          result: key === lostKey ? undefined : structuredClone(work.get(key)),
-        }),
+        get(key) {
+          const request = {
+            result:
+              key === lostKey ? undefined : structuredClone(work.get(key)),
+          };
+          answers.push(request);
+          return request;
+        },
         getAll(range) {
           if (!range) wholeReads++;
           const found = blockEntries(range).map(([, data]) => data);
@@ -83,11 +88,7 @@ beforeEach(() => {
     };
     setImmediate(() => {
       whileOpen(mode);
-      try {
-        for (const request of answers) request.onsuccess?.();
-      } catch {
-        aborted = true;
-      }
+      for (const request of answers) request.onsuccess?.();
       if (aborted || (diskFull && mode === "readwrite")) {
         tx.error = new Error("QuotaExceededError");
         tx.onabort();
@@ -519,13 +520,14 @@ test("a database that was saved whole is saved in blocks when it changes", async
   assertSame((await restored())[DB], data);
 });
 
-test("a database that moves keeps its blocks, and another one can take its name", async () => {
+test("a database can move, and another one can take its name", async () => {
   const old = sqlite(2 * BLOCK);
   const { php, flushNow } = await siteWithDatabase(old);
   php.FS.rename(DB, "/persist/old.db");
   php.reads.length = 0;
   await flushNow();
-  assert.deepEqual([php.reads, puts], [[], []]);
+  assert.deepEqual(php.reads, []);
+  assert.equal(blocks.size, 2);
   assertSame((await restored())["/persist/old.db"], old);
 
   // Both in one flush: the new database must not write on the blocks of the old.
@@ -637,19 +639,21 @@ test("two runtimes that save at the same time do not share or lose blocks", asyn
   assert.equal(blocks.size, 4);
 });
 
-test("a move fails when another runtime has just removed the database", async () => {
-  const { php, flushNow } = await siteWithDatabase(sqlite(2 * BLOCK));
+test("a database that moves is saved, also if another runtime removes it", async () => {
+  const data = sqlite(2 * BLOCK);
+  const { php, flushNow } = await siteWithDatabase(data);
   const [, key] = rows.keys();
   let reads = 0;
   whileOpen = (mode) => {
-    // The first one lists the store, and the second one reads the record.
+    // The first one lists the store, and the second one reads the database.
     if (mode === "readonly" && ++reads === 2) {
       rows.delete(key);
       blocks.clear();
     }
   };
   php.FS.rename(DB, "/persist/moved.db");
-  assert.equal((await flushNow()).reason, "flush-failed");
+  assert.equal((await flushNow()).ok, true);
   assert.equal(reads, 2);
-  assert.deepEqual(saved(), [[PHOTO, [1, 1, 1]]]);
+  assertSame((await restored())["/persist/moved.db"], data);
+  assert.equal(blocks.size, 2);
 });

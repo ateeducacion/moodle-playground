@@ -123,9 +123,9 @@ function saveBlocks(store, onResult, id, data) {
   onResult(store.getAll(blocksRange(id)), (saved) => {
     const count = Math.ceil(data.length / BLOCK_BYTES);
     for (let i = 0; i < count; i++) {
+      const block = data.subarray(i * BLOCK_BYTES, (i + 1) * BLOCK_BYTES);
       // A copy, because the store saves the whole buffer of a view.
-      const block = data.slice(i * BLOCK_BYTES, (i + 1) * BLOCK_BYTES);
-      if (!sameBytes(block, saved.at(i))) store.put(block, [id, i]);
+      if (!sameBytes(block, saved.at(i))) store.put(block.slice(), [id, i]);
     }
     store.delete(blocksRange(id, count));
   });
@@ -198,36 +198,37 @@ function createSavedOps(db, saved) {
       const moved = added.filter((op) => op.operation === "WRITE" && op.key);
       const contents = new Map();
       if (moved.length > 0) {
-        const found = await inTransaction(db, "readonly", (store) =>
-          moved.map((op) => store.get(op.key)),
+        await inTransaction(db, "readonly", (store, onResult) =>
+          moved.map((op) => {
+            const request = store.get(op.key);
+            onResult(request, (record) => {
+              if (!record) {
+                throw new Error("The store changed during the flush");
+              }
+              contents.set(op, record.data);
+              if (!record.blocksId) return;
+              onResult(store.getAll(blocksRange(record.blocksId)), (blocks) =>
+                contents.set(op, joinBlocks(blocks)),
+              );
+            });
+            return request;
+          }),
         );
-        if (found.includes(undefined)) {
-          throw new Error("The store changed during the flush");
-        }
-        moved.forEach((op, i) => {
-          contents.set(op, found[i].data);
-        });
       }
       const records = added.map((op) => {
-        const { key: _, ...record } = op;
+        const { key: _, blocksId: __, ...record } = op;
         return contents.has(op)
           ? { ...record, data: contents.get(op) }
           : record;
       });
 
-      // A database goes on with its blocks, unless they moved to another path.
-      const usedIds = new Set(ops.map((op) => op.blocksId));
       const keys = await inTransaction(db, "readwrite", (store, onResult) => {
         const requests = [];
         onResult(store.getAllKeys(), (storeKeys) => {
-          const isStored = (op) => storeKeys.includes(op.key);
-          if (moved.some((op) => op.blocksId && !isStored(op))) {
-            throw new Error("The store changed during the flush");
-          }
           // The blocks of the records that go away now. If another runtime has
           // replaced a record since list(), its blocks belong to the new one.
           const free = savedOps.filter(
-            (op) => op.blocksId && !usedIds.has(op.blocksId) && isStored(op),
+            (op) => op.blocksId && !kept.has(op) && storeKeys.includes(op.key),
           );
           for (const op of savedOps) if (!kept.has(op)) store.delete(op.key);
           for (const record of records) {
