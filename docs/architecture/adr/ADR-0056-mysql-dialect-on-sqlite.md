@@ -161,15 +161,12 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
 - **Driver**: `patches/shared/lib/dml/mysqli_sqlite_moodle_database.php`,
   selected with `$CFG->dbtype = 'mysqli'` and `$CFG->dblibrary = 'sqlite'`.
   It reports MySQL 8.4 so every supported Moodle branch accepts it.
-- **Library**: `php/mysql-shim` (GPL-3.0-or-later), which moved to its own
-  repository, [mysql-shim](https://github.com/erseco/mysql-shim), on 2026-12-26.
-  `package-lock.json` pins its npm package. `scripts/copy-mysql-sqlite-bridge.sh` copies
-  it into `lib/dml/mysql_shim/` of the bundle together with the WordPress
-  translator 3.2.1 (GPL-2.0-or-later), downloaded from its release and checked
-  against a pinned SHA-256. `bin/patch-translator.php` applies our fixes to it
-  as exact-match replacements that fail the build if upstream changes. If the
-  download itself fails, the build warns and leaves the mode out, because the
-  default mode does not need it; `?db=mysql` on that bundle stops with a message.
+- **Library**: `php/mysql-shim`, which moved to its own repository on 2026-12-26
+  and is now [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge)
+  (GPL-2.0-or-later). It is the npm package `@erseco/mysql-sqlite-bridge`, which
+  already has the WordPress translator with our fixes, and `package-lock.json`
+  pins it. `scripts/copy-mysql-sqlite-bridge.sh` copies it into
+  `lib/dml/mysql_shim/` of the bundle, and stops the build if it is missing.
 - **Storage**: unchanged. The data is a SQLite file in MEMFS. The mode has its
   own database name and file (`moodle_<scope>_<runtime>_mysql.sq3.php`), so the
   install marker of one mode never vouches for the other's file.

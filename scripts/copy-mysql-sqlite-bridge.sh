@@ -23,7 +23,7 @@ if [ ! -f "$LIBRARY/translator/load.php" ]; then
   exit 1
 fi
 VERSION=local
-if [ "$LIBRARY" = "$PACKAGE" ]; then
+if [ -z "${MYSQL_SQLITE_BRIDGE_DIR:-}" ]; then
   VERSION=$(sed -n 's/^ *"version": "\(.*\)".*/\1/p' "$PACKAGE/package.json")
 fi
 
@@ -35,9 +35,9 @@ done
 
 # One checksum for all: of the list "<sha256>  ./<path>" in the order of the paths.
 # In two steps, because a pipe only tells whether its last command failed.
-LIST=$(cd "$TARGET" && find . -type f -name '*.php' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256) || {
+if ! LIST=$(cd "$TARGET" && find . -type f -name '*.php' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256) \
+  || ! CHECKSUM=$(printf '%s\n' "$LIST" | shasum -a 256); then
   echo "copy-mysql-sqlite-bridge: could not compute the checksum with shasum." >&2
   exit 1
-}
-CHECKSUM=$(printf '%s\n' "$LIST" | shasum -a 256 | cut -d ' ' -f 1)
-printf '{"package":"@erseco/mysql-sqlite-bridge","version":"%s","sha256":"%s"}\n' "$VERSION" "$CHECKSUM" > "$TARGET/SOURCE.json"
+fi
+printf '{"package":"@erseco/mysql-sqlite-bridge","version":"%s","sha256":"%s"}\n' "$VERSION" "${CHECKSUM%% *}" > "$TARGET/SOURCE.json"

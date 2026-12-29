@@ -576,11 +576,29 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
   it("takes a local checkout instead", () => {
     const { result, installed } = patch({
       MYSQL_SQLITE_BRIDGE_DIR: script(
-        "../node_modules/@erseco/mysql-sqlite-bridge/.",
+        "../node_modules/@erseco/mysql-sqlite-bridge",
       ),
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(recorded(installed).version, "local");
+  });
+
+  it("stops when a checksum cannot be computed", () => {
+    // The first one fails with the files, and the second one with their list.
+    for (const test of ["-eq 2", "-gt 2"]) {
+      const bin = tempDir();
+      writeFileSync(
+        join(bin, "shasum"),
+        `#!/bin/sh\n[ $# ${test} ] && printf "%064d  -\\n" 0\n`,
+      );
+      chmodSync(join(bin, "shasum"), 0o755);
+      const { result, installed } = patch({
+        PATH: `${bin}${delimiter}${process.env.PATH}`,
+      });
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /could not compute the checksum/);
+      assert.equal(existsSync(join(installed, "SOURCE.json")), false);
+    }
   });
 
   it("stops when the library is not there", () => {
