@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
+    "@erseco/mysql-sqlite-bridge": "^0.3.0",
     "@playwright/test": "^1.66.1",
     "@stryker-mutator/core": "^10.2.0",
     "@stryker-mutator/tap-runner": "^10.2.0",

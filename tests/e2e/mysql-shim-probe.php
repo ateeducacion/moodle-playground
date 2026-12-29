@@ -57,7 +57,7 @@ foreach (json_decode(optional_param('sql', '[]', PARAM_RAW), true) as $sql) {
     }
 }
 
-// The same checksum as scripts/fetch-mysql-sqlite-bridge.sh, over the files that are here now.
+// The same checksum as scripts/copy-mysql-sqlite-bridge.sh, over the files that are here now.
 function installed_checksum(string $directory): string {
     $files = [];
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {

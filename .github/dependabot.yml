@@ -26,9 +26,3 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-
-  # MySQL SQLite Bridge, the library that runs Moodle's MySQL statements on SQLite.
-  - package-ecosystem: "composer"
-    directory: "/mysql-sqlite-bridge"
-    schedule:
-      interval: "weekly"

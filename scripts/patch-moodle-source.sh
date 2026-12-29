@@ -280,21 +280,13 @@ fi
 
 # MySQL dialect on SQLite (experimental, opt-in at runtime with ?db=mysql):
 # Moodle's own MySQL driver on a mysqli lookalike that stores the data in a
-# SQLite file. The driver comes from patches/, the library from its own
-# repository, in the version of mysql-sqlite-bridge/composer.lock.
+# SQLite file. The driver comes from patches/, and the library is the npm
+# package @erseco/mysql-sqlite-bridge.
 # See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
 if [ -f "$MYSQLI_SQLITE_DRIVER_PATCH" ]; then
   mkdir -p "$SOURCE_DIR/${PUB}lib/dml"
   cp "$MYSQLI_SQLITE_DRIVER_PATCH" "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php"
-  MYSQL_SHIM_STATUS=0
-  "$SCRIPT_DIR/fetch-mysql-sqlite-bridge.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim" || MYSQL_SHIM_STATUS=$?
-  if [ "$MYSQL_SHIM_STATUS" -eq 3 ] && [ "${MYSQL_SHIM_REQUIRED:-0}" != "1" ]; then
-    # Only the download failed. The regular mode does not need any of this.
-    echo "WARNING: building without the MySQL mode: ?db=mysql will not work with this bundle" >&2
-    rm -rf "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim"
-  elif [ "$MYSQL_SHIM_STATUS" -ne 0 ]; then
-    exit "$MYSQL_SHIM_STATUS"
-  fi
+  "$SCRIPT_DIR/copy-mysql-sqlite-bridge.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim"
 fi
 
 if [ -f "$SQLITE_GENERATOR_PATCH" ]; then

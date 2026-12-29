@@ -6,12 +6,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
@@ -537,103 +538,72 @@ if (args.includes("list")) {
 });
 
 describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
-  // A "composer" that answers like the real one, without the network.
-  function patch(composer, env = {}) {
-    const dir = tempDir();
-    const source = join(dir, "moodle");
-    const bin = join(dir, "bin");
+  function patch(env) {
+    const source = join(tempDir(), "moodle");
     mkdirSync(join(source, "lib", "dml"), { recursive: true });
-    mkdirSync(bin);
-    writeFileSync(join(bin, "composer"), `#!/bin/sh\n${composer}\n`);
-    chmodSync(join(bin, "composer"), 0o755);
     const result = spawnSync("sh", [script("patch-moodle-source.sh"), source], {
       encoding: "utf8",
-      env: {
-        ...process.env,
-        MYSQL_SQLITE_BRIDGE_DIR: "", // A checkout of the developer would be used.
-        PATH: `${bin}${delimiter}${process.env.PATH}`,
-        ...env,
-      },
+      env: { ...process.env, ...env },
     });
-    return {
-      result,
-      dml: (name) => existsSync(join(source, "lib/dml", name)),
-      installed: join(source, "lib/dml/mysql_shim"),
-    };
+    return { result, installed: join(source, "lib/dml/mysql_shim") };
   }
-
-  // What the library's own bin/build-dist.sh leaves in the target.
-  const BUILD =
-    'mkdir -p "$1/src"\necho library > "$1/src/b.php"\necho loader > "$1/a.php"\necho text > "$1/README.txt"\n';
-  const list = `${sha256("loader\n")}  ./a.php\n${sha256("library\n")}  ./src/b.php\n`;
   const recorded = (installed) =>
     JSON.parse(readFileSync(join(installed, "SOURCE.json"), "utf8"));
 
-  it("stops when that mode is required and Composer fails", () => {
-    const { result } = patch("exit 100", { MYSQL_SHIM_REQUIRED: "1" });
-    assert.notEqual(result.status, 0);
+  it("copies the npm package and records its version", () => {
+    const { result, installed } = patch({ MYSQL_SQLITE_BRIDGE_DIR: "" });
+    assert.equal(result.status, 0, result.stderr);
+    const lock = JSON.parse(
+      readFileSync(script("../package-lock.json"), "utf8"),
+    );
+    // One checksum of the list of the PHP files, computed apart from the script.
+    const list = readdirSync(installed, { recursive: true })
+      .filter((name) => name.endsWith(".php"))
+      .map((name) => `./${name.split(sep).join("/")}`)
+      .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+      .map(
+        (name) => `${sha256(readFileSync(join(installed, name)))}  ${name}\n`,
+      )
+      .join("");
+    assert.deepEqual(recorded(installed), {
+      package: "@erseco/mysql-sqlite-bridge",
+      version:
+        lock.packages["node_modules/@erseco/mysql-sqlite-bridge"].version,
+      sha256: sha256(list),
+    });
   });
 
-  it("stops when Composer fails for another reason than the network", () => {
-    for (const status of [4, 127]) {
-      const { result } = patch(`exit ${status}`);
-      assert.equal(result.status, status, result.stderr);
+  it("takes a local checkout instead", () => {
+    const { result, installed } = patch({
+      MYSQL_SQLITE_BRIDGE_DIR: script(
+        "../node_modules/@erseco/mysql-sqlite-bridge",
+      ),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(recorded(installed).version, "local");
+  });
+
+  it("stops when a checksum cannot be computed", () => {
+    // The first one fails with the files, and the second one with their list.
+    for (const test of ["-eq 2", "-gt 2"]) {
+      const bin = tempDir();
+      writeFileSync(
+        join(bin, "shasum"),
+        `#!/bin/sh\n[ $# ${test} ] && printf "%064d  -\\n" 0\n`,
+      );
+      chmodSync(join(bin, "shasum"), 0o755);
+      const { result, installed } = patch({
+        PATH: `${bin}${delimiter}${process.env.PATH}`,
+      });
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /could not compute the checksum/);
+      assert.equal(existsSync(join(installed, "SOURCE.json")), false);
     }
   });
 
-  it("installs the version of the lock file and records it", () => {
-    const dir = tempDir();
-    writeFileSync(join(dir, "build-dist.sh"), BUILD);
-    // --working-dir has the copy of the lock file.
-    const { result, installed } = patch(
-      `for a in "$@"; do case "$a" in --working-dir=*) cd "\${a#*=}" ;; esac; done
-test -s composer.json && test -s composer.lock || exit 1
-mkdir -p vendor/erseco/mysql-sqlite-bridge/bin
-cp "${dir}/build-dist.sh" vendor/erseco/mysql-sqlite-bridge/bin/`,
-      { MYSQL_SHIM_REQUIRED: "1" },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    const lock = JSON.parse(
-      readFileSync(script("../mysql-sqlite-bridge/composer.lock"), "utf8"),
-    );
-    assert.deepEqual(recorded(installed), {
-      repository: "erseco/mysql-sqlite-bridge",
-      ref: lock.packages[0].dist.reference,
-      sha256: sha256(list),
-    });
-  });
-
-  it("takes a local checkout without Composer", () => {
-    const library = tempDir();
-    mkdirSync(join(library, "bin"));
-    writeFileSync(join(library, "bin", "build-dist.sh"), BUILD);
-    const env = { MYSQL_SHIM_REQUIRED: "1" };
-    const { result, installed } = patch("exit 100", {
-      ...env,
-      MYSQL_SQLITE_BRIDGE_DIR: library,
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(recorded(installed), {
-      repository: "erseco/mysql-sqlite-bridge",
-      ref: "local",
-      sha256: sha256(list),
-    });
-
-    const other = patch("exit 100", {
-      ...env,
-      MYSQL_SQLITE_BRIDGE_DIR: tempDir(),
-    });
-    assert.notEqual(other.result.status, 0);
-    assert.match(other.result.stderr, /is not a copy of the library/);
-  });
-
-  it("leaves that mode out when the library cannot be downloaded", () => {
-    const { result, dml } = patch("exit 100");
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /WARNING: building without the MySQL mode/);
-    assert.equal(dml("mysqli_sqlite_moodle_database.php"), false);
-    assert.equal(dml("mysql_shim"), false);
-    // The regular driver is not affected.
-    assert.equal(dml("sqlite3_pdo_moodle_database.php"), true);
+  it("stops when the library is not there", () => {
+    const { result } = patch({ MYSQL_SQLITE_BRIDGE_DIR: tempDir() });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Run npm ci first/);
   });
 });

@@ -1,5 +1,0 @@
-{
-    "require": {
-        "erseco/mysql-sqlite-bridge": "^0.3"
-    }
-}
