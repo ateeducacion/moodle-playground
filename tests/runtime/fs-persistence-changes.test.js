@@ -5,13 +5,18 @@ import { __private__dont__use } from "@php-wasm/universal";
 import { initFsPersistence } from "../../src/runtime/fs-persistence.js";
 
 // IndexedDB with one store and real transactions: all of it is saved, or nothing.
+// `rows` has the ops, and `blocks` what has a key like ["id", 0].
 let rows;
+let blocks;
+let puts;
 let failAdd;
 let diskFull;
 let lostKey;
 let whileOpen;
 beforeEach(() => {
   rows = new Map();
+  blocks = new Map();
+  puts = [];
   failAdd = () => false;
   diskFull = false;
   lostKey = 0;
@@ -19,6 +24,16 @@ beforeEach(() => {
   let lastKey = 0;
   const transaction = (_store, mode) => {
     const work = new Map(rows);
+    const workBlocks = new Map(blocks);
+    // The entries of the blocks, in the order of their keys.
+    const blockEntries = ({ id, from } = {}) =>
+      [...workBlocks]
+        .map(([key, data]) => [JSON.parse(key), data])
+        .filter(([key]) => !id || (key[0] === id && key[1] >= from))
+        .sort(([a], [b]) =>
+          a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1,
+        );
+    const answers = [];
     let aborted = false;
     const tx = {
       abort() {
@@ -26,27 +41,55 @@ beforeEach(() => {
       },
       objectStore: () => ({
         get: (key) => ({ result: key === lostKey ? undefined : work.get(key) }),
-        getAll: () => ({ result: [...work.values()] }),
-        getAllKeys: () => ({ result: [...work.keys()] }),
-        delete: (key) => work.delete(key),
+        getAll(range) {
+          const found = blockEntries(range).map(([, data]) => data);
+          const request = {
+            result: range ? found : [...work.values(), ...found],
+          };
+          answers.push(request);
+          return request;
+        },
+        getAllKeys: () => ({
+          result: [...work.keys(), ...blockEntries().map(([key]) => key)],
+        }),
+        delete(key) {
+          if (!key.id) return work.delete(key);
+          for (const [found] of blockEntries(key)) {
+            workBlocks.delete(JSON.stringify(found));
+          }
+        },
         add(op) {
           if (failAdd(op)) throw new Error("DataCloneError");
-          work.set(++lastKey, op);
+          work.set(++lastKey, structuredClone(op));
           return { result: lastKey };
+        },
+        put(data, key) {
+          puts.push(key[1]);
+          workBlocks.set(JSON.stringify(key), structuredClone(data));
         },
       }),
     };
     setImmediate(() => {
       whileOpen(mode);
+      for (const request of answers) request.onsuccess?.();
       if (aborted || (diskFull && mode === "readwrite")) {
         tx.error = new Error("QuotaExceededError");
         tx.onabort();
         return;
       }
-      if (mode === "readwrite") rows = work;
+      if (mode === "readwrite") {
+        rows = work;
+        blocks = workBlocks;
+      }
       tx.oncomplete();
     });
     return tx;
+  };
+  globalThis.IDBKeyRange = {
+    bound: ([id, from], [last, to]) => {
+      assert.deepEqual([last, to], [id, Infinity]);
+      return { id, from };
+    },
   };
   globalThis.indexedDB = {
     open() {
@@ -60,6 +103,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   delete globalThis.indexedDB;
+  delete globalThis.IDBKeyRange;
 });
 
 // The calls of PHP that the journal listens to, on a Map of files.
@@ -367,4 +411,165 @@ test("a flush takes in what a discarded runtime saved after the boot", async () 
     ["/persist/late.txt", [2]],
     [DB, [3]],
   ]);
+});
+
+const BLOCK = 64 * 1024;
+
+// An SQLite file with a different byte in each block.
+function sqlite(bytes, mark = 1) {
+  const data = new Uint8Array(bytes);
+  for (let i = 0; i < bytes; i += BLOCK) data[i + 20] = mark + i / BLOCK;
+  data.set(new TextEncoder().encode("SQLite format 3\0"));
+  return data;
+}
+
+// The files that a reload gives back.
+async function restored() {
+  const php = createPhp();
+  await initFsPersistence(php, "s");
+  return Object.fromEntries(php.files);
+}
+
+async function siteWithDatabase(data) {
+  const site = await siteWithPhoto();
+  site.php.FS.write({ path: DB, data });
+  assert.equal((await site.flushNow()).ok, true);
+  puts.length = 0;
+  return site;
+}
+
+test("a flush saves only the blocks of a database that changed", async () => {
+  const data = sqlite(3 * BLOCK + 4096);
+  const { php, flushNow } = await siteWithDatabase(data);
+  assert.deepEqual(
+    [...blocks.values()].map((block) => block.buffer.byteLength),
+    [BLOCK, BLOCK, BLOCK, 4096],
+  );
+  assert.equal("data" in [...rows.values()][1], false);
+  assert.deepEqual((await restored())[DB], data);
+
+  data[2 * BLOCK - 1] = 9;
+  data[3 * BLOCK] = 9;
+  php.FS.write({ path: DB, data });
+  const result = await flushNow();
+  assert.equal(result.ok, true);
+  assert.equal(result.hydratedBytes, data.length);
+  assert.deepEqual(puts, [1, 3]);
+  assert.deepEqual((await restored())[DB], data);
+
+  // The same bytes again: nothing to save.
+  php.FS.write({ path: DB, data });
+  await flushNow();
+  assert.deepEqual(puts, [1, 3]);
+  assert.deepEqual((await restored())[DB], data);
+});
+
+test("a database can grow and shrink", async () => {
+  const { php, flushNow } = await siteWithDatabase(sqlite(2 * BLOCK));
+  for (const [bytes, saved] of [
+    [2 * BLOCK + 4096, [2]],
+    [4 * BLOCK, [2, 3]],
+    [BLOCK + 4096, [1]],
+    [BLOCK, []],
+  ]) {
+    puts.length = 0;
+    const data = sqlite(bytes);
+    php.FS.write({ path: DB, data });
+    await flushNow();
+    assert.deepEqual(puts, saved);
+    assert.equal(blocks.size, Math.ceil(bytes / BLOCK));
+    assert.deepEqual((await restored())[DB], data);
+  }
+});
+
+test("a database that was saved whole is saved in blocks when it changes", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  const [, key] = rows.keys();
+  rows.set(key, { ...rows.get(key), data: sqlite(BLOCK + 1) });
+  assert.deepEqual((await restored())[DB], sqlite(BLOCK + 1));
+
+  const data = sqlite(BLOCK + 1, 5);
+  php.FS.write({ path: DB, data });
+  await flushNow();
+  assert.deepEqual(puts, [0, 1]);
+  assert.equal(rows.has(key), false);
+  assert.deepEqual((await restored())[DB], data);
+});
+
+test("a database that moves keeps its blocks, and another one can take its name", async () => {
+  const old = sqlite(2 * BLOCK);
+  const { php, flushNow } = await siteWithDatabase(old);
+  php.FS.rename(DB, "/persist/old.db");
+  php.reads.length = 0;
+  await flushNow();
+  assert.deepEqual([php.reads, puts], [[], []]);
+  assert.deepEqual((await restored())["/persist/old.db"], old);
+
+  // Both in one flush: the new database must not write on the blocks of the old.
+  const data = sqlite(2 * BLOCK, 7);
+  php.FS.write({ path: DB, data: old });
+  await flushNow();
+  php.FS.rename(DB, "/persist/older.db");
+  php.FS.write({ path: DB, data });
+  await flushNow();
+  const files = await restored();
+  assert.deepEqual(files["/persist/old.db"], old);
+  assert.deepEqual(files["/persist/older.db"], old);
+  assert.deepEqual(files[DB], data);
+});
+
+test("a database that is replaced or deleted leaves no blocks behind", async () => {
+  const { php, flushNow } = await siteWithDatabase(sqlite(2 * BLOCK));
+  const data = sqlite(2 * BLOCK, 7);
+  php.FS.mknod("/persist/tmp", 0o100644);
+  php.FS.write({ path: "/persist/tmp", data });
+  php.FS.rename("/persist/tmp", DB);
+  await flushNow();
+  assert.equal(blocks.size, 2);
+  assert.deepEqual((await restored())[DB], data);
+
+  // It is not a database any more.
+  php.FS.write({ path: DB, data: [1, 2] });
+  await flushNow();
+  assert.equal(blocks.size, 0);
+  assert.deepEqual([...(await restored())[DB]], [1, 2]);
+
+  php.FS.write({ path: DB, data });
+  await flushNow();
+  assert.equal(blocks.size, 2);
+  php.FS.unlink(DB);
+  await flushNow();
+  assert.equal(blocks.size, 0);
+  assert.deepEqual(Object.keys(await restored()), [PHOTO]);
+});
+
+test("a flush that fails leaves the blocks as they were", async () => {
+  const old = sqlite(2 * BLOCK);
+  const { php, flushNow } = await siteWithDatabase(old);
+  const data = sqlite(3 * BLOCK, 7);
+  php.FS.write({ path: DB, data });
+  diskFull = true;
+  assert.equal((await flushNow()).reason, "flush-failed");
+  assert.deepEqual((await restored())[DB], old);
+
+  diskFull = false;
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual((await restored())[DB], data);
+});
+
+test("the blocks are compared with the ones in the store, not with the ones of the boot", async () => {
+  const { php: old, flushNow: flushOld } = await siteWithDatabase(
+    sqlite(2 * BLOCK),
+  );
+  const php = createPhp();
+  const { flushNow } = await initFsPersistence(php, "s");
+  old.FS.write({ path: DB, data: sqlite(3 * BLOCK, 5) });
+  await flushOld();
+
+  const data = sqlite(2 * BLOCK);
+  data[BLOCK] = 9;
+  php.FS.write({ path: DB, data });
+  await flushNow();
+  assert.deepEqual((await restored())[DB], data);
+  assert.equal(blocks.size, 2);
 });

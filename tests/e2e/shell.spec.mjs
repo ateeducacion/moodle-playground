@@ -82,7 +82,10 @@ test("a page view saves only the files that it changed", async ({
         rq.onsuccess = () => {
           const cursor = rq.result;
           if (!cursor) return res(found);
-          found.push([cursor.key, cursor.value.path]);
+          // The database is saved in blocks, which are not files.
+          if (!Array.isArray(cursor.key)) {
+            found.push([cursor.key, cursor.value.path]);
+          }
           cursor.continue();
         };
         rq.onerror = () => rej(rq.error);

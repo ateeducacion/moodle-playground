@@ -18,6 +18,11 @@ const PERSIST_DB_PREFIX = "moodle-fs-journal";
 const DB_VERSION = 1;
 const STORE_NAME = "ops";
 const FLUSH_DELAY_MS = 1500;
+// SQLite changes a few pages of a file that can take tens of MB. So a database
+// is saved in blocks, and a flush only saves the ones that changed. They are in
+// the store of the ops, with the key [blocksId of the op, number of the block].
+const BLOCK_BYTES = 64 * 1024;
+const DATABASE_HEADER = "SQLite format 3\0";
 
 // Derived caches under moodledata are disposable — Moodle regenerates them on
 // demand (the component cache, the compiled DI "CompiledContainer", MUC, temp).
@@ -82,13 +87,69 @@ async function inTransaction(db, mode, makeRequests) {
   });
 }
 
+function isDatabase(data) {
+  const header = data?.subarray(0, DATABASE_HEADER.length);
+  return new TextDecoder().decode(header) === DATABASE_HEADER;
+}
+
+function sameBytes(a, b) {
+  if (a.length !== b?.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function blocksRange(id, from = 0) {
+  return IDBKeyRange.bound([id, from], [id, Number.POSITIVE_INFINITY]);
+}
+
+// Leaves in the store the blocks of `data`, and writes only the ones that are
+// not there. It compares them with the store because another runtime can write.
+function saveBlocks(store, id, data) {
+  const request = store.getAll(blocksRange(id));
+  request.onsuccess = () => {
+    const saved = request.result;
+    const count = Math.ceil(data.length / BLOCK_BYTES);
+    for (let i = 0; i < count; i++) {
+      // A copy, because the store saves the whole buffer of a view.
+      const block = data.slice(i * BLOCK_BYTES, (i + 1) * BLOCK_BYTES);
+      if (!sameBytes(block, saved.at(i))) store.put(block, [id, i]);
+    }
+    store.delete(blocksRange(id, count));
+  };
+}
+
+function joinBlocks(blocks) {
+  const data = new Uint8Array(blocks.reduce((sum, b) => sum + b.length, 0));
+  let offset = 0;
+  for (const block of blocks) {
+    data.set(block, offset);
+    offset += block.length;
+  }
+  return data;
+}
+
 // The saved ops in the order of the journal, each with its key in the store.
 async function loadOps(db) {
-  const [ops, keys] = await inTransaction(db, "readonly", (store) => [
+  const [values, keys] = await inTransaction(db, "readonly", (store) => [
     store.getAll(),
     store.getAllKeys(),
   ]);
-  return (ops || []).map((op, i) => ({ op, key: keys[i] }));
+  const saved = [];
+  const blocks = new Map();
+  (values || []).forEach((value, i) => {
+    const key = keys.at(i);
+    if (!Array.isArray(key)) {
+      saved.push({ op: value, key });
+      return;
+    }
+    const [id] = key;
+    if (!blocks.has(id)) blocks.set(id, []);
+    blocks.get(id).push(value);
+  });
+  for (const { op } of saved) {
+    if (op.blocksId) op.data = joinBlocks(blocks.get(op.blocksId) || []);
+  }
+  return saved;
 }
 
 /**
@@ -107,8 +168,9 @@ function createSavedOps(db, saved) {
       const [keys] = await inTransaction(db, "readonly", (store) => [
         store.getAllKeys(),
       ]);
+      const opKeys = keys.filter((key) => !Array.isArray(key));
       // A runtime that was discarded can still save its last changes.
-      if (keys.join() !== savedOps.map((op) => op.key).join()) {
+      if (opKeys.join() !== savedOps.map((op) => op.key).join()) {
         savedOps = (await loadOps(db)).map(describe);
       }
       return savedOps;
@@ -140,8 +202,26 @@ function createSavedOps(db, saved) {
           : record;
       });
 
+      // A database goes on with its blocks, unless they moved to another path.
+      const usedIds = new Set(ops.map((op) => op.blocksId));
+      const databases = new Map();
+      for (const record of records) {
+        if (!isDatabase(record.data)) continue;
+        const before = savedOps.find(
+          (op) => op.path === record.path && !usedIds.has(op.blocksId),
+        );
+        record.blocksId = before?.blocksId ?? crypto.randomUUID();
+        usedIds.add(record.blocksId);
+        databases.set(record.blocksId, record.data);
+        delete record.data;
+      }
+
       const keys = await inTransaction(db, "readwrite", (store) => {
         for (const op of savedOps) if (!kept.has(op)) store.delete(op.key);
+        for (const { blocksId: id } of savedOps) {
+          if (id && !usedIds.has(id)) store.delete(blocksRange(id));
+        }
+        for (const [id, data] of databases) saveBlocks(store, id, data);
         // Keys grow, so what is added goes after what is kept.
         return records.map((op) => store.add(op));
       });

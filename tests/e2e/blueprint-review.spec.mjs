@@ -226,17 +226,17 @@ echo 'saved';`,
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
           });
-          const ops = await new Promise((resolve, reject) => {
+          const values = await new Promise((resolve, reject) => {
             const request = db.transaction("ops").objectStore("ops").getAll();
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
           });
           db.close();
-          return ops.some(
-            (op) =>
-              op.operation === "WRITE" &&
-              op.path.endsWith(".sq3.php") &&
-              new TextDecoder().decode(op.data).includes("User retained"),
+          // The database is saved in blocks.
+          return values.some(
+            (value) =>
+              value instanceof Uint8Array &&
+              new TextDecoder().decode(value).includes("User retained"),
           );
         }),
       )
