@@ -91,7 +91,8 @@ Do not run sibling playground checkouts against the same dev-server port.
   See `src/shell/main.js`, `src/shared/paths.js`, and `src/runtime/fs-persistence.js`.
 - Do not journal derived `moodledata/{cache,localcache,temp,muc}` directories. A
   restored compiled DI cache can reference missing files. Normalize journal ops
-  before hydration to avoid copying repeated SQLite writes. Do not persist the
+  before hydration to avoid copying repeated SQLite writes. A flush saves only the
+  files that changed: never rewrite the whole store. Do not persist the
   entire core or add an OPFS storage layer without an explicit requirement.
 - `$CFG->wwwroot` uses the real app base URL, never the scoped runtime URL.
   Preserve subpaths such as `/moodle-playground` in CGI variables, redirects,

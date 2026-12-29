@@ -9,10 +9,16 @@ import {
   operationTouchesPathPrefix,
 } from "../../src/runtime/fs-persistence.js";
 
-// Minimal async IndexedDB: one op array per database name. `failOpen` makes
-// the next open() fail like a blocked/quota-denied database.
+// Minimal async IndexedDB: one op array per database name, with the key of
+// each op in `keys`. `failOpen` makes the next open() fail like a
+// blocked/quota-denied database.
 function installIndexedDb() {
   const dbs = new Map();
+  let lastKey = 0;
+  const keysOf = (entry) => {
+    entry.keys ??= entry.ops.map(() => ++lastKey);
+    return entry.keys;
+  };
   let failOpen = false;
   const later = (fn) => setImmediate(fn);
   globalThis.indexedDB = {
@@ -35,19 +41,21 @@ function installIndexedDb() {
           transaction() {
             const tx = {
               objectStore: () => ({
-                getAll() {
-                  const r = {};
-                  later(() => {
-                    r.result = [...entry.ops];
-                    r.onsuccess();
-                  });
-                  return r;
-                },
+                getAll: () => ({ result: [...entry.ops] }),
+                getAllKeys: () => ({ result: [...keysOf(entry)] }),
                 clear() {
                   entry.ops = [];
+                  entry.keys = [];
+                },
+                delete(key) {
+                  const i = keysOf(entry).indexOf(key);
+                  entry.ops.splice(i, 1);
+                  entry.keys.splice(i, 1);
                 },
                 add(op) {
+                  keysOf(entry).push(++lastKey);
                   entry.ops.push(op);
+                  return { result: lastKey };
                 },
               }),
             };
@@ -92,6 +100,7 @@ function fakeRawPhp({ files = {}, sizes = {}, failWrite = () => false } = {}) {
     addEventListener() {},
     removeEventListener() {},
     readFileAsBuffer: (path) => store.get(path) ?? new Uint8Array(0),
+    fileExists: () => true,
     writeFile(path, data) {
       if (failWrite(path)) throw new Error(`cannot write ${path}`);
       store.set(path, data);

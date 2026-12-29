@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { createJournalFlusher } from "../../src/runtime/fs-persistence.js";
 
-// Minimal IndexedDB stand-in: reads succeed on the next tick, while each
-// readwrite transaction stays open until the test commits it.
+// Minimal IndexedDB stand-in: each readwrite transaction stays open until the
+// test commits it.
 function createFakeDb() {
   const commits = [];
   let notifyWrite;
@@ -15,18 +15,15 @@ function createFakeDb() {
     transaction(_store, mode) {
       const tx = {
         objectStore: () => ({
-          getAll() {
-            const req = {};
-            setImmediate(() => req.onsuccess?.());
-            return req;
-          },
-          clear() {},
-          add() {},
+          getAllKeys: () => ({ result: [] }),
+          add: () => ({ result: 1 }),
         }),
       };
       if (mode === "readwrite") {
         commits.push(() => tx.oncomplete?.());
         notifyWrite();
+      } else {
+        setImmediate(() => tx.oncomplete());
       }
       return tx;
     },

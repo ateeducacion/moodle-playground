@@ -852,9 +852,9 @@ async function applyConfigAndReset() {
 }
 
 // Ask the worker (via the runtime host) to flush the /persist journal and wait
-// for its "persistence-flushed" reply. The flush rewrites the journal store
-// (SQLite DB included), which takes seconds on slow machines; the cap only
-// keeps a wedged runtime from blocking the panel forever.
+// for its "persistence-flushed" reply. The flush saves the whole SQLite DB if
+// it changed, which takes seconds on slow machines; the cap only keeps a wedged
+// runtime from blocking the panel forever.
 function flushRemotePersistence(timeoutMs = 60_000) {
   if (!remoteFrameBooted) {
     return Promise.resolve();
