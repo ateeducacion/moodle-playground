@@ -126,8 +126,11 @@ function createSavedOps(db, saved) {
         const found = await inTransaction(db, "readonly", (store) =>
           moved.map((op) => store.get(op.key)),
         );
+        if (found.includes(undefined)) {
+          throw new Error("The store changed during the flush");
+        }
         moved.forEach((op, i) => {
-          contents.set(op, found[i]?.data);
+          contents.set(op, found[i].data);
         });
       }
       const records = added.map((op) => {
@@ -246,7 +249,8 @@ export async function flushPendingOps({
     }
 
     const hydrated = await hydrateUpdateFileOps(rawPhp, normalizedOps);
-    // It only logs a file that it cannot read. Leave what was saved of it.
+    // It only logs a file that it cannot read. Keep what was saved of it, save
+    // the rest, and leave its change for the next flush.
     const unread = new Set(
       hydrated
         .filter(
@@ -255,25 +259,30 @@ export async function flushPendingOps({
         )
         .map((op) => op.path),
     );
+    const isLeft = (op) => op.operation !== "RENAME" && unread.has(op.path);
+    const leftOps = hydrated.filter(isLeft);
+    const readyOps = hydrated.filter((op) => !isLeft(op));
     const current = await loadPersistedOps();
-    const merged = normalizeFilesystemOperations([
-      ...current,
-      ...hydrated.filter((op) => !unread.has(op.path)),
-    ]);
+    const merged = normalizeFilesystemOperations([...current, ...readyOps]);
     await replacePersistedOps(merged);
-    const hydratedBytes = hydrated.reduce(
+    pendingOps.unshift(...leftOps);
+    const hydratedBytes = readyOps.reduce(
       (sum, op) =>
         sum + (op.operation === "WRITE" ? op.data?.byteLength || 0 : 0),
       0,
     );
 
     return {
-      ok: true,
-      flushedOps: hydrated.length,
+      ...(leftOps.length > 0
+        ? { ok: false, reason: "unreadable" }
+        : { ok: true }),
+      flushedOps: readyOps.length,
       hydratedBytes,
       estimatedBytes,
     };
   } catch (error) {
+    // The next flush reads them again.
+    for (const op of selectedOps) delete op.data;
     pendingOps.unshift(...selectedOps);
     return {
       ok: false,

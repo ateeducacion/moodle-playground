@@ -8,10 +8,12 @@ import { initFsPersistence } from "../../src/runtime/fs-persistence.js";
 let rows;
 let failAdd;
 let diskFull;
+let lostKey;
 beforeEach(() => {
   rows = new Map();
   failAdd = () => false;
   diskFull = false;
+  lostKey = 0;
   let lastKey = 0;
   const transaction = (_store, mode) => {
     const work = new Map(rows);
@@ -21,7 +23,7 @@ beforeEach(() => {
         aborted = true;
       },
       objectStore: () => ({
-        get: (key) => ({ result: work.get(key) }),
+        get: (key) => ({ result: key === lostKey ? undefined : work.get(key) }),
         getAll: () => ({ result: [...work.values()] }),
         getAllKeys: () => ({ result: [...work.keys()] }),
         delete: (key) => work.delete(key),
@@ -168,11 +170,49 @@ test("a file that cannot be read keeps what was saved, and does not stop the res
   php.unreadable.add(PHOTO);
   php.FS.write({ path: PHOTO, data: [2, 2, 2] });
   php.FS.write({ path: DB, data: [2] });
-  assert.equal((await flushNow()).ok, true);
+  const result = await flushNow();
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "unreadable");
   assert.deepEqual(saved(), [
     [PHOTO, [1, 1, 1]],
     [DB, [2]],
   ]);
+
+  // Its change is still pending, without another write.
+  php.unreadable.clear();
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual(saved(), [
+    [DB, [2]],
+    [PHOTO, [2, 2, 2]],
+  ]);
+});
+
+test("a file that cannot be read does not undo the move of the one before", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  php.FS.rename(PHOTO, "/persist/old.jpg");
+  php.FS.write({ path: PHOTO, data: [2] });
+  php.unreadable.add(PHOTO);
+  assert.equal((await flushNow()).reason, "unreadable");
+  assert.deepEqual(saved(), [
+    [DB, [1]],
+    ["/persist/old.jpg", [1, 1, 1]],
+  ]);
+  php.unreadable.clear();
+  await flushNow();
+  assert.deepEqual(saved()[2], [PHOTO, [2]]);
+});
+
+test("a move fails when the record of the file has just gone", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  const before = new Map(rows);
+  [lostKey] = rows.keys();
+  php.FS.rename(PHOTO, "/persist/old.jpg");
+  assert.equal((await flushNow()).reason, "flush-failed");
+  assert.deepEqual(rows, before);
+
+  lostKey = 0;
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual(saved()[1], ["/persist/old.jpg", [1, 1, 1]]);
 });
 
 test("a flush that fails changes nothing, and the next one saves it all", async () => {
