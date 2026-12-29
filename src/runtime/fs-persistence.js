@@ -18,6 +18,11 @@ const PERSIST_DB_PREFIX = "moodle-fs-journal";
 const DB_VERSION = 1;
 const STORE_NAME = "ops";
 const FLUSH_DELAY_MS = 1500;
+// SQLite changes a few pages of a file that can take tens of MB. So a database
+// is saved in blocks, and a flush only saves the ones that changed. They are in
+// the store of the ops, with the key [blocksId of the op, number of the block].
+const BLOCK_BYTES = 64 * 1024;
+const DATABASE_HEADER = "SQLite format 3\0";
 
 // Derived caches under moodledata are disposable — Moodle regenerates them on
 // demand (the component cache, the compiled DI "CompiledContainer", MUC, temp).
@@ -65,30 +70,99 @@ async function openDb(name) {
 }
 
 // Runs the requests that `makeRequests` returns in one transaction, and resolves
-// to their results.
+// to their results. A request that needs the result of another one is made in
+// `onResult(request, callback)`, and can be added to the same list.
 async function inTransaction(db, mode, makeRequests) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, mode);
     // Every failure ends here. A full disk does not even send an error event.
     tx.onabort = () => reject(tx.error);
-    try {
-      const requests = makeRequests(tx.objectStore(STORE_NAME));
+    const attempt = (work) => {
+      try {
+        work();
+      } catch (error) {
+        // Without this, the requests made until now would be saved.
+        reject(error);
+        tx.abort();
+      }
+    };
+    const onResult = (request, callback) => {
+      request.onsuccess = () => attempt(() => callback(request.result));
+    };
+    attempt(() => {
+      const requests = makeRequests(tx.objectStore(STORE_NAME), onResult);
       tx.oncomplete = () => resolve(requests.map((request) => request.result));
-    } catch (error) {
-      // Without this, the requests made until now would be saved.
-      reject(error);
-      tx.abort();
-    }
+    });
   });
+}
+
+function isDatabase(data) {
+  const header = data?.subarray(0, DATABASE_HEADER.length);
+  return new TextDecoder().decode(header) === DATABASE_HEADER;
+}
+
+function sameBytes(a, b) {
+  if (a.length !== b?.length) return false;
+  // Not `at()`: it takes 40 times longer here.
+  const [viewA, viewB] = [a, b].map(
+    ({ buffer, byteOffset }) => new DataView(buffer, byteOffset),
+  );
+  for (let i = 0; i < a.length; i++) {
+    if (viewA.getUint8(i) !== viewB.getUint8(i)) return false;
+  }
+  return true;
+}
+
+function blocksRange(id, from = 0) {
+  return IDBKeyRange.bound([id, from], [id, Number.POSITIVE_INFINITY]);
+}
+
+// Leaves in the store the blocks of `data`, and writes only the ones that are
+// not there. It compares them with the store because another runtime can write.
+function saveBlocks(store, onResult, id, data) {
+  onResult(store.getAll(blocksRange(id)), (saved) => {
+    const count = Math.ceil(data.length / BLOCK_BYTES);
+    for (let i = 0; i < count; i++) {
+      const block = data.subarray(i * BLOCK_BYTES, (i + 1) * BLOCK_BYTES);
+      // A copy, because the store saves the whole buffer of a view.
+      if (!sameBytes(block, saved.at(i))) store.put(block.slice(), [id, i]);
+    }
+    store.delete(blocksRange(id, count));
+  });
+}
+
+function joinBlocks(blocks) {
+  const data = new Uint8Array(blocks.reduce((sum, b) => sum + b.length, 0));
+  let offset = 0;
+  for (const block of blocks) {
+    data.set(block, offset);
+    offset += block.length;
+  }
+  return data;
 }
 
 // The saved ops in the order of the journal, each with its key in the store.
 async function loadOps(db) {
-  const [ops, keys] = await inTransaction(db, "readonly", (store) => [
+  const [values, keys] = await inTransaction(db, "readonly", (store) => [
     store.getAll(),
     store.getAllKeys(),
   ]);
-  return (ops || []).map((op, i) => ({ op, key: keys[i] }));
+  const saved = [];
+  const blocks = new Map();
+  (values || []).forEach((value, i) => {
+    const key = keys.at(i);
+    if (!Array.isArray(key)) {
+      saved.push({ op: value, key });
+      return;
+    }
+    const [id] = key;
+    if (!blocks.has(id)) blocks.set(id, []);
+    blocks.get(id).push(value);
+  });
+  for (const { op } of saved) {
+    if (op.blocksId) op.data = joinBlocks(blocks.get(op.blocksId) || []);
+  }
+  return saved;
 }
 
 /**
@@ -107,8 +181,9 @@ function createSavedOps(db, saved) {
       const [keys] = await inTransaction(db, "readonly", (store) => [
         store.getAllKeys(),
       ]);
+      const opKeys = keys.filter((key) => !Array.isArray(key));
       // A runtime that was discarded can still save its last changes.
-      if (keys.join() !== savedOps.map((op) => op.key).join()) {
+      if (opKeys.join() !== savedOps.map((op) => op.key).join()) {
         savedOps = (await loadOps(db)).map(describe);
       }
       return savedOps;
@@ -123,27 +198,55 @@ function createSavedOps(db, saved) {
       const moved = added.filter((op) => op.operation === "WRITE" && op.key);
       const contents = new Map();
       if (moved.length > 0) {
-        const found = await inTransaction(db, "readonly", (store) =>
-          moved.map((op) => store.get(op.key)),
+        await inTransaction(db, "readonly", (store, onResult) =>
+          moved.map((op) => {
+            const request = store.get(op.key);
+            onResult(request, (record) => {
+              if (!record) {
+                throw new Error("The store changed during the flush");
+              }
+              contents.set(op, record.data);
+              if (!record.blocksId) return;
+              onResult(store.getAll(blocksRange(record.blocksId)), (blocks) =>
+                contents.set(op, joinBlocks(blocks)),
+              );
+            });
+            return request;
+          }),
         );
-        if (found.includes(undefined)) {
-          throw new Error("The store changed during the flush");
-        }
-        moved.forEach((op, i) => {
-          contents.set(op, found[i].data);
-        });
       }
       const records = added.map((op) => {
-        const { key: _, ...record } = op;
+        const { key: _, blocksId: __, ...record } = op;
         return contents.has(op)
           ? { ...record, data: contents.get(op) }
           : record;
       });
 
-      const keys = await inTransaction(db, "readwrite", (store) => {
-        for (const op of savedOps) if (!kept.has(op)) store.delete(op.key);
-        // Keys grow, so what is added goes after what is kept.
-        return records.map((op) => store.add(op));
+      const keys = await inTransaction(db, "readwrite", (store, onResult) => {
+        const requests = [];
+        onResult(store.getAllKeys(), (storeKeys) => {
+          // The blocks of the records that go away now. If another runtime has
+          // replaced a record since list(), its blocks belong to the new one.
+          const free = savedOps.filter(
+            (op) => op.blocksId && !kept.has(op) && storeKeys.includes(op.key),
+          );
+          for (const op of savedOps) if (!kept.has(op)) store.delete(op.key);
+          for (const record of records) {
+            const { data } = record;
+            if (isDatabase(data)) {
+              // It goes on with the blocks of its path.
+              const i = free.findIndex((op) => op.path === record.path);
+              const [before] = i < 0 ? [] : free.splice(i, 1);
+              record.blocksId = before?.blocksId ?? crypto.randomUUID();
+              delete record.data;
+              saveBlocks(store, onResult, record.blocksId, data);
+            }
+            // Keys grow, so what is added goes after what is kept.
+            requests.push(store.add(record));
+          }
+          for (const op of free) store.delete(blocksRange(op.blocksId));
+        });
+        return requests;
       });
       savedOps = [
         ...kept,
