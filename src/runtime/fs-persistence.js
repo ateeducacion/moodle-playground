@@ -64,33 +64,31 @@ async function openDb(name) {
   });
 }
 
-// The saved ops in the order of the journal, each with its key in the store.
-async function loadOps(db) {
+// Runs the requests that `makeRequests` returns in one transaction, and resolves
+// to their results.
+async function inTransaction(db, mode, makeRequests) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const store = tx.objectStore(STORE_NAME);
-    const values = store.getAll();
-    const keys = store.getAllKeys();
-    tx.oncomplete = () =>
-      resolve(
-        (values.result || []).map((op, i) => ({ op, key: keys.result[i] })),
-      );
+    const tx = db.transaction(STORE_NAME, mode);
+    // Every failure ends here. A full disk does not even send an error event.
     tx.onabort = () => reject(tx.error);
+    try {
+      const requests = makeRequests(tx.objectStore(STORE_NAME));
+      tx.oncomplete = () => resolve(requests.map((request) => request.result));
+    } catch (error) {
+      // Without this, the requests made until now would be saved.
+      reject(error);
+      tx.abort();
+    }
   });
 }
 
-// All or nothing: a site never has one part of a flush. Keys grow, so what is
-// added goes after what is kept. Resolves to the keys of the added ops.
-async function updateOps(db, removedKeys, addedOps) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
-    for (const key of removedKeys) store.delete(key);
-    const requests = addedOps.map((op) => store.add(op));
-    tx.oncomplete = () => resolve(requests.map((request) => request.result));
-    // Every failure ends here. A full disk does not even send an error event.
-    tx.onabort = () => reject(tx.error);
-  });
+// The saved ops in the order of the journal, each with its key in the store.
+async function loadOps(db) {
+  const [ops, keys] = await inTransaction(db, "readonly", (store) => [
+    store.getAll(),
+    store.getAllKeys(),
+  ]);
+  return (ops || []).map((op, i) => ({ op, key: keys[i] }));
 }
 
 /**
@@ -100,24 +98,54 @@ async function updateOps(db, removedKeys, addedOps) {
  * @param {IDBDatabase} db - Database of the scope.
  * @param {{op: object, key: number}[]} saved - Result of loadOps().
  */
-function createSavedOps(db, saved = []) {
-  const withoutData = ({ data: _, ...op }) => op;
-  let keys = new Map(saved.map(({ op, key }) => [withoutData(op), key]));
+function createSavedOps(db, saved) {
+  const describe = ({ op: { data: _, ...op }, key }) => ({ ...op, key });
+  let savedOps = saved.map(describe);
 
   return {
-    list: () => [...keys.keys()],
-    // `ops` is the whole journal. The ones of list() are already in the store.
-    async replace(ops) {
-      const kept = new Set(ops.filter((op) => keys.has(op)));
-      const added = ops.filter((op) => !kept.has(op));
-      const removedKeys = [...keys].flatMap(([op, key]) =>
-        kept.has(op) ? [] : [key],
-      );
-      const addedKeys = await updateOps(db, removedKeys, added);
-      keys = new Map([
-        ...[...kept].map((op) => [op, keys.get(op)]),
-        ...added.map((op, i) => [withoutData(op), addedKeys[i]]),
+    async list() {
+      const [keys] = await inTransaction(db, "readonly", (store) => [
+        store.getAllKeys(),
       ]);
+      // A runtime that was discarded can still save its last changes.
+      if (keys.join() !== savedOps.map((op) => op.key).join()) {
+        savedOps = (await loadOps(db)).map(describe);
+      }
+      return savedOps;
+    },
+    // `ops` is the whole journal. The objects of list() are already saved.
+    async replace(ops) {
+      const saved = new Set(savedOps);
+      const kept = new Set(ops.filter((op) => saved.has(op)));
+      const added = ops.filter((op) => !saved.has(op));
+      // A saved file with a new name is a copy of its op, so it has the key of
+      // its contents.
+      const moved = added.filter((op) => op.operation === "WRITE" && op.key);
+      const contents = new Map();
+      if (moved.length > 0) {
+        const found = await inTransaction(db, "readonly", (store) =>
+          moved.map((op) => store.get(op.key)),
+        );
+        moved.forEach((op, i) => {
+          contents.set(op, found[i]?.data);
+        });
+      }
+      const records = added.map((op) => {
+        const { key: _, ...record } = op;
+        return contents.has(op)
+          ? { ...record, data: contents.get(op) }
+          : record;
+      });
+
+      const keys = await inTransaction(db, "readwrite", (store) => {
+        for (const op of savedOps) if (!kept.has(op)) store.delete(op.key);
+        // Keys grow, so what is added goes after what is kept.
+        return records.map((op) => store.add(op));
+      });
+      savedOps = [
+        ...kept,
+        ...records.map((op, i) => describe({ op, key: keys[i] })),
+      ];
     },
   };
 }
@@ -203,18 +231,8 @@ export async function flushPendingOps({
 
   let estimatedBytes = 0;
   try {
-    // What did not change comes back as the same object. The rest is what this
-    // flush has to read and save, with the files that only changed their name.
-    const savedOps = await loadPersistedOps();
-    const isSaved = new Set(savedOps);
-    const merged = normalizeFilesystemOperations([
-      ...savedOps,
-      ...normalizedOps,
-    ]);
-    const changed = merged.filter((op) => !isSaved.has(op));
-
     if (Number.isFinite(maxBytes)) {
-      estimatedBytes = estimateWriteBytes(rawPhp, changed, getFileSize);
+      estimatedBytes = estimateWriteBytes(rawPhp, normalizedOps, getFileSize);
       if (estimatedBytes > maxBytes) {
         pendingOps.unshift(...selectedOps);
         return {
@@ -227,16 +245,23 @@ export async function flushPendingOps({
       }
     }
 
-    await hydrateUpdateFileOps(rawPhp, changed);
-    // It only logs the files that it cannot read. Their records would replace
-    // good ones with nothing, so try again later. A file that is gone is fine.
-    const unread = changed.find(
-      (op) =>
-        op.operation === "WRITE" && !op.data && rawPhp.fileExists(op.path),
+    const hydrated = await hydrateUpdateFileOps(rawPhp, normalizedOps);
+    // It only logs a file that it cannot read. Leave what was saved of it.
+    const unread = new Set(
+      hydrated
+        .filter(
+          (op) =>
+            op.operation === "WRITE" && !op.data && rawPhp.fileExists(op.path),
+        )
+        .map((op) => op.path),
     );
-    if (unread) throw new Error(`Could not read ${unread.path}`);
+    const current = await loadPersistedOps();
+    const merged = normalizeFilesystemOperations([
+      ...current,
+      ...hydrated.filter((op) => !unread.has(op.path)),
+    ]);
     await replacePersistedOps(merged);
-    const hydratedBytes = changed.reduce(
+    const hydratedBytes = hydrated.reduce(
       (sum, op) =>
         sum + (op.operation === "WRITE" ? op.data?.byteLength || 0 : 0),
       0,
@@ -244,7 +269,7 @@ export async function flushPendingOps({
 
     return {
       ok: true,
-      flushedOps: normalizedOps.length,
+      flushedOps: hydrated.length,
       hydratedBytes,
       estimatedBytes,
     };
@@ -276,7 +301,7 @@ export function createJournalFlusher(
       flushPendingOps({
         rawPhp,
         pendingOps,
-        loadPersistedOps: async () => savedOps.list(),
+        loadPersistedOps: () => savedOps.list(),
         replacePersistedOps: (ops) => savedOps.replace(ops),
         ...options,
       }),

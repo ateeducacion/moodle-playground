@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { __private__dont__use } from "@php-wasm/universal";
+
+import { initFsPersistence } from "../../src/runtime/fs-persistence.js";
+
+// IndexedDB with one store and real transactions: all of it is saved, or nothing.
+let rows;
+let failAdd;
+let diskFull;
+beforeEach(() => {
+  rows = new Map();
+  failAdd = () => false;
+  diskFull = false;
+  let lastKey = 0;
+  const transaction = (_store, mode) => {
+    const work = new Map(rows);
+    let aborted = false;
+    const tx = {
+      abort() {
+        aborted = true;
+      },
+      objectStore: () => ({
+        get: (key) => ({ result: work.get(key) }),
+        getAll: () => ({ result: [...work.values()] }),
+        getAllKeys: () => ({ result: [...work.keys()] }),
+        delete: (key) => work.delete(key),
+        add(op) {
+          if (failAdd(op)) throw new Error("DataCloneError");
+          work.set(++lastKey, op);
+          return { result: lastKey };
+        },
+      }),
+    };
+    setImmediate(() => {
+      if (aborted || (diskFull && mode === "readwrite")) {
+        tx.error = new Error("QuotaExceededError");
+        tx.onabort();
+        return;
+      }
+      if (mode === "readwrite") rows = work;
+      tx.oncomplete();
+    });
+    return tx;
+  };
+  globalThis.indexedDB = {
+    open() {
+      const req = {
+        result: { transaction, objectStoreNames: { contains: () => true } },
+      };
+      setImmediate(() => req.onsuccess());
+      return req;
+    },
+  };
+});
+afterEach(() => {
+  delete globalThis.indexedDB;
+});
+
+// The calls of PHP that the journal listens to, on a Map of files.
+function createPhp() {
+  const files = new Map();
+  const reads = [];
+  const unreadable = new Set();
+  const FS = {
+    write({ path, data }) {
+      files.set(path, new Uint8Array(data));
+    },
+    rename(from, to) {
+      files.set(to, files.get(from));
+      files.delete(from);
+    },
+    truncate() {},
+    unlink() {},
+    symlink() {},
+    mknod() {},
+    mkdir() {},
+    rmdir() {},
+    lookupPath: (path, { parent } = {}) => ({
+      path: parent ? path.slice(0, path.lastIndexOf("/")) : path,
+      node: { mode: 0 },
+    }),
+    isLink: () => false,
+    isDir: () => false,
+    isFile: () => true,
+    stat: (path) => ({ size: files.get(path).byteLength }),
+  };
+  return {
+    files,
+    reads,
+    unreadable,
+    FS,
+    [__private__dont__use]: { FS },
+    addEventListener() {},
+    removeEventListener() {},
+    fileExists: (path) => files.has(path),
+    readFileAsBuffer(path) {
+      reads.push(path);
+      if (unreadable.has(path)) throw new RangeError("Array buffer allocation");
+      return files.get(path);
+    },
+    writeFile: (path, data) => files.set(path, data),
+  };
+}
+
+const DB = "/persist/site.db";
+const PHOTO = "/persist/photo.jpg";
+const saved = () =>
+  [...rows.values()].map((op) => [op.path, [...(op.data ?? [])]]);
+
+async function siteWithPhoto() {
+  const php = createPhp();
+  const { flushNow } = await initFsPersistence(php, "s");
+  php.FS.write({ path: PHOTO, data: [1, 1, 1] });
+  php.FS.write({ path: DB, data: [1] });
+  assert.equal((await flushNow()).ok, true);
+  php.reads.length = 0;
+  return { php, flushNow };
+}
+
+test("a flush saves only the files that changed", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  for (const data of [[2], [3, 3]]) {
+    const [photo, db] = rows.keys();
+    php.FS.write({ path: DB, data });
+    assert.equal((await flushNow()).hydratedBytes, data.length);
+    assert.deepEqual(saved(), [
+      [PHOTO, [1, 1, 1]],
+      [DB, data],
+    ]);
+    assert.equal([...rows.keys()][0], photo);
+    assert.equal(rows.has(db), false);
+  }
+  assert.deepEqual(php.reads, [DB, DB]);
+
+  // The same after a reload.
+  const next = createPhp();
+  const persistence = await initFsPersistence(next, "s");
+  const [photo] = rows.keys();
+  next.FS.write({ path: DB, data: [4] });
+  await persistence.flushNow();
+  assert.deepEqual(saved()[1], [DB, [4]]);
+  assert.equal([...rows.keys()][0], photo);
+});
+
+test("a saved file that moves keeps its contents, and does not count for the limit", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  php.unreadable.add("/persist/trash/photo.jpg");
+  php.FS.rename(PHOTO, "/persist/trash/photo.jpg");
+  const result = await flushNow({ maxBytes: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(result.estimatedBytes, 0);
+  assert.deepEqual(php.reads, []);
+  assert.deepEqual(saved(), [
+    [DB, [1]],
+    ["/persist/trash/photo.jpg", [1, 1, 1]],
+  ]);
+  assert.deepEqual(Object.keys([...rows.values()][1]).sort(), [
+    "data",
+    "nodeType",
+    "operation",
+    "path",
+  ]);
+});
+
+test("a file that cannot be read keeps what was saved, and does not stop the rest", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  php.unreadable.add(PHOTO);
+  php.FS.write({ path: PHOTO, data: [2, 2, 2] });
+  php.FS.write({ path: DB, data: [2] });
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual(saved(), [
+    [PHOTO, [1, 1, 1]],
+    [DB, [2]],
+  ]);
+});
+
+test("a flush that fails changes nothing, and the next one saves it all", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  const before = new Map(rows);
+  php.FS.write({ path: PHOTO, data: [2, 2, 2] });
+  php.FS.write({ path: DB, data: [2] });
+
+  failAdd = (op) => op.path === DB;
+  let result = await flushNow();
+  assert.equal(result.reason, "flush-failed");
+  assert.equal(result.error.message, "DataCloneError");
+  assert.deepEqual(rows, before);
+
+  failAdd = () => false;
+  diskFull = true;
+  result = await flushNow();
+  assert.equal(result.error.message, "QuotaExceededError");
+  assert.deepEqual(rows, before);
+
+  diskFull = false;
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual(saved(), [
+    [PHOTO, [2, 2, 2]],
+    [DB, [2]],
+  ]);
+});
+
+test("a flush takes in what a discarded runtime saved after the boot", async () => {
+  const { php: old, flushNow: flushOld } = await siteWithPhoto();
+  const php = createPhp();
+  const { flushNow } = await initFsPersistence(php, "s");
+  old.FS.write({ path: DB, data: [2] });
+  old.FS.write({ path: "/persist/late.txt", data: [2] });
+  await flushOld();
+
+  php.FS.write({ path: DB, data: [3] });
+  await flushNow();
+  assert.deepEqual(saved(), [
+    [PHOTO, [1, 1, 1]],
+    ["/persist/late.txt", [2]],
+    [DB, [3]],
+  ]);
+});
