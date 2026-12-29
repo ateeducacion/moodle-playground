@@ -75,7 +75,6 @@ async function loadOps(db) {
       resolve(
         (values.result || []).map((op, i) => ({ op, key: keys.result[i] })),
       );
-    tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
 }
@@ -89,8 +88,7 @@ async function updateOps(db, removedKeys, addedOps) {
     for (const key of removedKeys) store.delete(key);
     const requests = addedOps.map((op) => store.add(op));
     tx.oncomplete = () => resolve(requests.map((request) => request.result));
-    tx.onerror = () => reject(tx.error);
-    // A full disk aborts the transaction without an error event.
+    // Every failure ends here. A full disk does not even send an error event.
     tx.onabort = () => reject(tx.error);
   });
 }
@@ -230,6 +228,13 @@ export async function flushPendingOps({
     }
 
     await hydrateUpdateFileOps(rawPhp, changed);
+    // It only logs the files that it cannot read. Their records would replace
+    // good ones with nothing, so try again later. A file that is gone is fine.
+    const unread = changed.find(
+      (op) =>
+        op.operation === "WRITE" && !op.data && rawPhp.fileExists(op.path),
+    );
+    if (unread) throw new Error(`Could not read ${unread.path}`);
     await replacePersistedOps(merged);
     const hydratedBytes = changed.reduce(
       (sum, op) =>

@@ -4,6 +4,7 @@ import {
   findMoodleFrame,
   navigateWithinPlayground,
   specTimeoutMs,
+  waitForPlaygroundReady,
   waitForShellReady,
 } from "./helpers.mjs";
 
@@ -92,9 +93,22 @@ test("a page view saves only the files that it changed", async ({
   const dbKeys = (entries) =>
     entries.filter(([, path]) => path.endsWith(".sq3.php")).map(([key]) => key);
 
-  // Wait past the debounced flush, so what the boot wrote is saved.
-  await page.waitForTimeout(3000);
-  const before = await saved();
+  // The boot has ended when nothing is saved for longer than the flush delay.
+  await waitForPlaygroundReady(page);
+  let before = [];
+  await expect
+    .poll(
+      async () => {
+        const previous = before;
+        before = await saved();
+        return (
+          dbKeys(before).length > 0 &&
+          JSON.stringify(before) === JSON.stringify(previous)
+        );
+      },
+      { intervals: [2500], timeout: 60_000 },
+    )
+    .toBe(true);
   await navigateWithinPlayground(page, "/user/profile.php");
   await expect
     .poll(async () => dbKeys(await saved()), { timeout: 20_000 })

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createJournalFlusher } from "../../src/runtime/fs-persistence.js";
+import {
+  createJournalFlusher,
+  flushPendingOps,
+} from "../../src/runtime/fs-persistence.js";
 
 // Minimal IndexedDB stand-in: each readwrite transaction stays open until the
 // test commits it.
@@ -78,4 +81,40 @@ test("a flush that the browser aborts fails and keeps its changes", async () => 
   assert.equal(result.ok, false);
   assert.equal(result.error, error);
   assert.equal(pendingOps.length, 1);
+});
+
+test("a saved file that cannot be read keeps its record", async () => {
+  const pendingOps = [
+    {
+      operation: "RENAME",
+      path: "/persist/a",
+      toPath: "/persist/b",
+      nodeType: "file",
+    },
+  ];
+  const flush = (exists) =>
+    flushPendingOps({
+      rawPhp: {
+        readFileAsBuffer() {
+          throw new RangeError("Array buffer allocation failed");
+        },
+        fileExists: () => exists,
+      },
+      pendingOps,
+      loadPersistedOps: async () => [
+        { operation: "WRITE", path: "/persist/a", nodeType: "file" },
+      ],
+      replacePersistedOps: async () => {
+        assert.equal(exists, false, "the good record was replaced");
+      },
+    });
+
+  const failed = await flush(true);
+  assert.equal(failed.reason, "flush-failed");
+  assert.match(failed.error.message, /Could not read \/persist\/b/u);
+  assert.equal(pendingOps.length, 1);
+
+  // A file that is not there any more must not stop every later flush.
+  assert.equal((await flush(false)).ok, true);
+  assert.equal(pendingOps.length, 0);
 });
