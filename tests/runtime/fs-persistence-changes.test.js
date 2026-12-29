@@ -76,7 +76,7 @@ function createPhp() {
       files.delete(from);
     },
     truncate() {},
-    unlink() {},
+    unlink: (path) => files.delete(path),
     symlink() {},
     mknod() {},
     mkdir() {},
@@ -281,6 +281,38 @@ test("what PHP does while the store works is saved too", async () => {
   );
 });
 
+test("a file that could not be restored keeps its record", async () => {
+  await siteWithPhoto();
+  const php = createPhp();
+  const { writeFile } = php;
+  php.writeFile = (path, data) => {
+    if (path === PHOTO) throw new RangeError("Array buffer allocation");
+    writeFile(path, data);
+  };
+  const { flushNow } = await initFsPersistence(php, "s");
+  assert.equal(php.files.has(PHOTO), false);
+  php.FS.write({ path: DB, data: [2] });
+  php.FS.mknod("/persist/tmp", 0o100644);
+  php.FS.write({ path: "/persist/tmp", data: [2] });
+  php.FS.unlink("/persist/tmp");
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual(saved(), [
+    [PHOTO, [1, 1, 1]],
+    [DB, [2]],
+  ]);
+});
+
+test("a file that is replaced and then deleted does not come back", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  php.FS.mknod("/persist/tmp", 0o100644);
+  php.FS.write({ path: "/persist/tmp", data: [2] });
+  php.FS.rename("/persist/tmp", PHOTO);
+  php.FS.unlink(PHOTO);
+  assert.equal((await flushNow()).ok, true);
+  assert.deepEqual(new Map(saved()).has(PHOTO), false);
+  assert.deepEqual(new Map(saved()).get(DB), [1]);
+});
+
 test("a move fails when the record of the file has just gone", async () => {
   const { php, flushNow } = await siteWithPhoto();
   const before = new Map(rows);
@@ -320,7 +352,7 @@ test("a flush that fails changes nothing, and the next one saves it all", async 
   ]);
 });
 
-test("a flush replaces what a discarded runtime saved after the boot", async () => {
+test("a flush takes in what a discarded runtime saved after the boot", async () => {
   const { php: old, flushNow: flushOld } = await siteWithPhoto();
   const php = createPhp();
   const { flushNow } = await initFsPersistence(php, "s");
@@ -332,6 +364,7 @@ test("a flush replaces what a discarded runtime saved after the boot", async () 
   await flushNow();
   assert.deepEqual(saved(), [
     [PHOTO, [1, 1, 1]],
+    ["/persist/late.txt", [2]],
     [DB, [3]],
   ]);
 });
