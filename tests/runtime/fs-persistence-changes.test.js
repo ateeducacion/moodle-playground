@@ -40,18 +40,26 @@ beforeEach(() => {
         aborted = true;
       },
       objectStore: () => ({
-        get: (key) => ({ result: key === lostKey ? undefined : work.get(key) }),
+        get: (key) => ({
+          result: key === lostKey ? undefined : structuredClone(work.get(key)),
+        }),
         getAll(range) {
           const found = blockEntries(range).map(([, data]) => data);
           const request = {
-            result: range ? found : [...work.values(), ...found],
+            result: structuredClone(
+              range ? found : [...work.values(), ...found],
+            ),
           };
           answers.push(request);
           return request;
         },
-        getAllKeys: () => ({
-          result: [...work.keys(), ...blockEntries().map(([key]) => key)],
-        }),
+        getAllKeys() {
+          const request = {
+            result: [...work.keys(), ...blockEntries().map(([key]) => key)],
+          };
+          answers.push(request);
+          return request;
+        },
         delete(key) {
           if (!key.id) return work.delete(key);
           for (const [found] of blockEntries(key)) {
@@ -71,7 +79,11 @@ beforeEach(() => {
     };
     setImmediate(() => {
       whileOpen(mode);
-      for (const request of answers) request.onsuccess?.();
+      try {
+        for (const request of answers) request.onsuccess?.();
+      } catch {
+        aborted = true;
+      }
       if (aborted || (diskFull && mode === "readwrite")) {
         tx.error = new Error("QuotaExceededError");
         tx.onabort();
@@ -572,4 +584,44 @@ test("the blocks are compared with the ones in the store, not with the ones of t
   await flushNow();
   assert.deepEqual((await restored())[DB], data);
   assert.equal(blocks.size, 2);
+});
+
+test("two runtimes that save at the same time do not share or lose blocks", async () => {
+  const { php: old, flushNow: flushOld } = await siteWithDatabase(
+    sqlite(2 * BLOCK),
+  );
+  const php = createPhp();
+  const { flushNow } = await initFsPersistence(php, "s");
+  const late = sqlite(2 * BLOCK, 5);
+  const moved = sqlite(2 * BLOCK, 7);
+  // The other one saves between the moment when this flush reads the store and
+  // the moment when it writes.
+  const { readFileAsBuffer } = php;
+  php.readFileAsBuffer = async (path) => {
+    old.FS.write({ path: DB, data: late });
+    await flushOld();
+    return readFileAsBuffer(path);
+  };
+  php.FS.write({ path: DB, data: moved });
+  php.FS.rename(DB, "/persist/moved.db");
+  assert.equal((await flushNow()).ok, true);
+  let files = await restored();
+  assert.deepEqual(files[DB], late);
+  assert.deepEqual(files["/persist/moved.db"], moved);
+
+  // The same with the database in its place: the last one to save wins.
+  const data = sqlite(2 * BLOCK, 9);
+  php.FS.write({ path: DB, data });
+  await flushNow();
+  assert.deepEqual((await restored())[DB], data);
+  assert.equal(new Set([...rows.values()].map((op) => op.blocksId)).size, 4);
+
+  // The next flush removes what is left over.
+  php.readFileAsBuffer = readFileAsBuffer;
+  php.FS.write({ path: DB, data });
+  await flushNow();
+  files = await restored();
+  assert.deepEqual(files[DB], data);
+  assert.deepEqual(files["/persist/moved.db"], moved);
+  assert.equal(blocks.size, 4);
 });

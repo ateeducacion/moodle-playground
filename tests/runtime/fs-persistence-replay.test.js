@@ -9,6 +9,12 @@ import {
   operationTouchesPathPrefix,
 } from "../../src/runtime/fs-persistence.js";
 
+// IndexedDB tells when the result of a request is ready.
+function answered(request) {
+  queueMicrotask(() => request.onsuccess?.());
+  return request;
+}
+
 // Minimal async IndexedDB: one op array per database name, with the key of
 // each op in `keys`. `failOpen` makes the next open() fail like a
 // blocked/quota-denied database.
@@ -42,7 +48,7 @@ function installIndexedDb() {
             const tx = {
               objectStore: () => ({
                 getAll: () => ({ result: [...entry.ops] }),
-                getAllKeys: () => ({ result: [...keysOf(entry)] }),
+                getAllKeys: () => answered({ result: [...keysOf(entry)] }),
                 clear() {
                   entry.ops = [];
                   entry.keys = [];

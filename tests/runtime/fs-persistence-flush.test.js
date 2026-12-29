@@ -3,6 +3,12 @@ import { test } from "node:test";
 
 import { createJournalFlusher } from "../../src/runtime/fs-persistence.js";
 
+// IndexedDB tells when the result of a request is ready.
+function answered(request) {
+  queueMicrotask(() => request.onsuccess?.());
+  return request;
+}
+
 // Minimal IndexedDB stand-in: each readwrite transaction stays open until the
 // test commits it.
 function createFakeDb() {
@@ -15,7 +21,7 @@ function createFakeDb() {
     transaction(_store, mode) {
       const tx = {
         objectStore: () => ({
-          getAllKeys: () => ({ result: [] }),
+          getAllKeys: () => answered({ result: [] }),
           add: () => ({ result: 1 }),
         }),
       };

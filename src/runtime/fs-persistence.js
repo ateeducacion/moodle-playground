@@ -70,20 +70,29 @@ async function openDb(name) {
 }
 
 // Runs the requests that `makeRequests` returns in one transaction, and resolves
-// to their results.
+// to their results. A request that needs the result of another one is made in
+// `onResult(request, callback)`, and can be added to the same list.
 async function inTransaction(db, mode, makeRequests) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, mode);
     // Every failure ends here. A full disk does not even send an error event.
     tx.onabort = () => reject(tx.error);
-    try {
-      const requests = makeRequests(tx.objectStore(STORE_NAME));
+    const attempt = (work) => {
+      try {
+        work();
+      } catch (error) {
+        // Without this, the requests made until now would be saved.
+        reject(error);
+        tx.abort();
+      }
+    };
+    const onResult = (request, callback) => {
+      request.onsuccess = () => attempt(() => callback(request.result));
+    };
+    attempt(() => {
+      const requests = makeRequests(tx.objectStore(STORE_NAME), onResult);
       tx.oncomplete = () => resolve(requests.map((request) => request.result));
-    } catch (error) {
-      // Without this, the requests made until now would be saved.
-      reject(error);
-      tx.abort();
-    }
+    });
   });
 }
 
@@ -94,7 +103,13 @@ function isDatabase(data) {
 
 function sameBytes(a, b) {
   if (a.length !== b?.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  // Not `at()`: it takes 40 times longer here.
+  const [viewA, viewB] = [a, b].map(
+    ({ buffer, byteOffset }) => new DataView(buffer, byteOffset),
+  );
+  for (let i = 0; i < a.length; i++) {
+    if (viewA.getUint8(i) !== viewB.getUint8(i)) return false;
+  }
   return true;
 }
 
@@ -104,10 +119,8 @@ function blocksRange(id, from = 0) {
 
 // Leaves in the store the blocks of `data`, and writes only the ones that are
 // not there. It compares them with the store because another runtime can write.
-function saveBlocks(store, id, data) {
-  const request = store.getAll(blocksRange(id));
-  request.onsuccess = () => {
-    const saved = request.result;
+function saveBlocks(store, onResult, id, data) {
+  onResult(store.getAll(blocksRange(id)), (saved) => {
     const count = Math.ceil(data.length / BLOCK_BYTES);
     for (let i = 0; i < count; i++) {
       // A copy, because the store saves the whole buffer of a view.
@@ -115,7 +128,7 @@ function saveBlocks(store, id, data) {
       if (!sameBytes(block, saved.at(i))) store.put(block, [id, i]);
     }
     store.delete(blocksRange(id, count));
-  };
+  });
 }
 
 function joinBlocks(blocks) {
@@ -204,26 +217,35 @@ function createSavedOps(db, saved) {
 
       // A database goes on with its blocks, unless they moved to another path.
       const usedIds = new Set(ops.map((op) => op.blocksId));
-      const databases = new Map();
-      for (const record of records) {
-        if (!isDatabase(record.data)) continue;
-        const before = savedOps.find(
-          (op) => op.path === record.path && !usedIds.has(op.blocksId),
-        );
-        record.blocksId = before?.blocksId ?? crypto.randomUUID();
-        usedIds.add(record.blocksId);
-        databases.set(record.blocksId, record.data);
-        delete record.data;
-      }
-
-      const keys = await inTransaction(db, "readwrite", (store) => {
-        for (const op of savedOps) if (!kept.has(op)) store.delete(op.key);
-        for (const { blocksId: id } of savedOps) {
-          if (id && !usedIds.has(id)) store.delete(blocksRange(id));
-        }
-        for (const [id, data] of databases) saveBlocks(store, id, data);
-        // Keys grow, so what is added goes after what is kept.
-        return records.map((op) => store.add(op));
+      const keys = await inTransaction(db, "readwrite", (store, onResult) => {
+        const requests = [];
+        onResult(store.getAllKeys(), (storeKeys) => {
+          const isStored = (op) => storeKeys.includes(op.key);
+          if (moved.some((op) => op.blocksId && !isStored(op))) {
+            throw new Error("The store changed during the flush");
+          }
+          // The blocks of the records that go away now. If another runtime has
+          // replaced a record since list(), its blocks belong to the new one.
+          const free = savedOps.filter(
+            (op) => op.blocksId && !usedIds.has(op.blocksId) && isStored(op),
+          );
+          for (const op of savedOps) if (!kept.has(op)) store.delete(op.key);
+          for (const record of records) {
+            const { data } = record;
+            if (isDatabase(data)) {
+              // It goes on with the blocks of its path.
+              const i = free.findIndex((op) => op.path === record.path);
+              const [before] = i < 0 ? [] : free.splice(i, 1);
+              record.blocksId = before?.blocksId ?? crypto.randomUUID();
+              delete record.data;
+              saveBlocks(store, onResult, record.blocksId, data);
+            }
+            // Keys grow, so what is added goes after what is kept.
+            requests.push(store.add(record));
+          }
+          for (const op of free) store.delete(blocksRange(op.blocksId));
+        });
+        return requests;
       });
       savedOps = [
         ...kept,
