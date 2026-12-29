@@ -9,22 +9,22 @@ import {
   waitForPlaygroundReady,
 } from "./helpers.mjs";
 
-// Which mysql-shim answers in `?db=mysql`, and what Moodle gets from it. The
-// bundle has the pinned library (scripts/fetch-mysql-shim.sh). To try another
-// commit before its release:
+// Which library answers in `?db=mysql`, and what Moodle gets from it. The
+// bundle has the version of mysql-sqlite-bridge/composer.lock. To try another
+// one before its release:
 //
-//   MYSQL_SHIM_REF=<commit> make bundle
-//   MYSQL_SHIM_REF=<commit> npx playwright test tests/e2e/mysql-shim.spec.mjs
+//   MYSQL_SQLITE_BRIDGE_DIR=<checkout> make bundle
+//   MYSQL_SQLITE_BRIDGE_DIR=<checkout> npx playwright test tests/e2e/mysql-shim.spec.mjs
 //
 // See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
 test.describe.configure({ timeout: specTimeoutMs });
 
 const read = (path) =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
-const candidateRef = process.env.MYSQL_SHIM_REF || undefined;
-const pinnedRef = read("../../scripts/fetch-mysql-shim.sh").match(
-  /^MYSQL_SHIM_PINNED_REF="([0-9a-f]{40})"$/mu,
-)[1];
+const lock = JSON.parse(read("../../mysql-sqlite-bridge/composer.lock"));
+const expectedRef = process.env.MYSQL_SQLITE_BRIDGE_DIR
+  ? "local"
+  : lock.packages[0].dist.reference;
 const WEB_ROOT = "/www/moodle/public";
 
 const STUDENTS = [
@@ -111,7 +111,7 @@ async function storeNow(page) {
   await expect.poll(stored).toBeGreaterThan(before);
 }
 
-test("Moodle's connection runs on the mysql-shim that the bundle was built with", async ({
+test("Moodle's connection runs on the library that the bundle was built with", async ({
   page,
 }) => {
   await boot(page, "db=mysql&");
@@ -121,14 +121,15 @@ test("Moodle's connection runs on the mysql-shim that the bundle was built with"
   expect(driver).toBe("mysqli_sqlite_moodle_database");
   expect(library.file).toBe(`${WEB_ROOT}/lib/dml/mysql_shim/src/Engine.php`);
   expect(library.source).toEqual({
-    ref: candidateRef ?? pinnedRef,
+    repository: "erseco/mysql-sqlite-bridge",
+    ref: expectedRef,
     sha256: library.sha256,
   });
   expect(library.statements).toBeGreaterThan(0);
   expect(answers).toEqual([[[STUDENTS.length]]]);
 });
 
-test("the default database mode does not use mysql-shim", async ({ page }) => {
+test("the default database mode does not use the library", async ({ page }) => {
   await boot(page, "");
   const { driver, library, answers } = await probe(page, {
     sql: JSON.stringify([ENROLLED]),
@@ -138,7 +139,7 @@ test("the default database mode does not use mysql-shim", async ({ page }) => {
   expect(answers).toEqual([[[STUDENTS.length]]]);
 });
 
-test.describe("what mysql-shim answers", () => {
+test.describe("what the library answers", () => {
   test("statements give what MySQL 8.4 gives", async ({ page }) => {
     await boot(page, "db=mysql&");
     const columns = ["id", "name", "price", "ratio"];

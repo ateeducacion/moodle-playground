@@ -531,9 +531,10 @@ See [`.agents/references/sqlite-upstream-workflow.md`](https://github.com/ateedu
 
 ### Errors that only appear with `?db=mysql`
 
-In that mode Moodle runs its own MySQL driver on [mysql-shim](https://github.com/erseco/mysql-shim)
+In that mode Moodle runs its own MySQL driver on
+[MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge)
 ([ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)), so the patched SQLite driver
-is not involved. A stack trace through `mysqli_sqlite_moodle_database` or `MysqlShim\…` is a
+is not involved. A stack trace through `mysqli_sqlite_moodle_database` or `MysqlSqliteBridge\…` is a
 statement the library ran directly and should have translated, rewrote wrongly, or that the
 translator does not support.
 
@@ -541,9 +542,9 @@ translator does not support.
 2. Reproduce it in `tests/EngineTest.php` of that repository; the equivalence tests run a statement
    with `passthrough` on and off and expect the same rows.
 3. Fix the library (policy, rewriter or a translator patch in `bin/patch-translator.php`), then
-   rebuild the bundle with `MYSQL_SHIM_DIR=<checkout of mysql-shim>`: the library is copied into
-   `lib/dml/mysql_shim/` at build time. `MYSQL_SHIM_REF=<full commit SHA>` downloads another
-   commit instead. Once the fix is merged there, move the pin in `scripts/fetch-mysql-shim.sh`.
+   rebuild the bundle with `MYSQL_SQLITE_BRIDGE_DIR=<checkout of the library>`: it is copied into
+   `lib/dml/mysql_shim/` at build time. Once the fix is released, Dependabot updates
+   `mysql-sqlite-bridge/composer.lock`.
 
 The same page working without `?db=mysql` confirms the problem is in this layer.
 

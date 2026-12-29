@@ -163,7 +163,7 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
   It reports MySQL 8.4 so every supported Moodle branch accepts it.
 - **Library**: `php/mysql-shim` (GPL-3.0-or-later), which moved to its own
   repository, [mysql-shim](https://github.com/erseco/mysql-shim), on 2026-12-26.
-  `scripts/fetch-mysql-shim.sh` pins the commit. Its `bin/build-dist.sh` copies
+  `mysql-sqlite-bridge/composer.lock` pins the version. Its `bin/build-dist.sh` copies
   it into `lib/dml/mysql_shim/` of the bundle together with the WordPress
   translator 3.2.1 (GPL-2.0-or-later), downloaded from its release and checked
   against a pinned SHA-256. `bin/patch-translator.php` applies our fixes to it

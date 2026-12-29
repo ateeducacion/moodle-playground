@@ -341,7 +341,7 @@ CI sets `MYSQL_SHIM_REQUIRED=1`, which makes that an error.
 
 Where to continue:
 
-- [mysql-shim](https://github.com/erseco/mysql-shim), pinned in `scripts/fetch-mysql-shim.sh`
+- [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge), in the version of `mysql-sqlite-bridge/composer.lock`
 - `patches/shared/lib/dml/mysqli_sqlite_moodle_database.php`
 - `src/shared/db-dialect.js`
 - `scripts/generate-mysql-snapshot.sh`

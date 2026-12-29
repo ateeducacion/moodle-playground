@@ -46,7 +46,7 @@ with `?moodle=5.0&php=8.3` (for example) or the version picker.
 - npm
 - Python 3 for Moodle patch/build helpers and docs
 - PHP 8.3 with `pdo_sqlite` (to build Moodle bundles, and for `make up-local`)
-- Composer (to build Moodle 5.1+ bundles)
+- Composer
 - Git
 
 ## How It Works

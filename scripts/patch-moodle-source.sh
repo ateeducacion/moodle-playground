@@ -281,13 +281,13 @@ fi
 # MySQL dialect on SQLite (experimental, opt-in at runtime with ?db=mysql):
 # Moodle's own MySQL driver on a mysqli lookalike that stores the data in a
 # SQLite file. The driver comes from patches/, the library from its own
-# repository, at the commit that scripts/fetch-mysql-shim.sh names.
+# repository, in the version of mysql-sqlite-bridge/composer.lock.
 # See docs/architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md.
 if [ -f "$MYSQLI_SQLITE_DRIVER_PATCH" ]; then
   mkdir -p "$SOURCE_DIR/${PUB}lib/dml"
   cp "$MYSQLI_SQLITE_DRIVER_PATCH" "$SOURCE_DIR/${PUB}lib/dml/mysqli_sqlite_moodle_database.php"
   MYSQL_SHIM_STATUS=0
-  PHP=${PHP_BIN:-php} "$SCRIPT_DIR/fetch-mysql-shim.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim" || MYSQL_SHIM_STATUS=$?
+  "$SCRIPT_DIR/fetch-mysql-sqlite-bridge.sh" "$SOURCE_DIR/${PUB}lib/dml/mysql_shim" || MYSQL_SHIM_STATUS=$?
   if [ "$MYSQL_SHIM_STATUS" -eq 3 ] && [ "${MYSQL_SHIM_REQUIRED:-0}" != "1" ]; then
     # Only the download failed. The regular mode does not need any of this.
     echo "WARNING: building without the MySQL mode: ?db=mysql will not work with this bundle" >&2

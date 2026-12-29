@@ -537,22 +537,21 @@ if (args.includes("list")) {
 });
 
 describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
-  // A "curl" that answers like the real one, without the network.
-  function patch(curl, env = {}) {
+  // A "composer" that answers like the real one, without the network.
+  function patch(composer, env = {}) {
     const dir = tempDir();
     const source = join(dir, "moodle");
     const bin = join(dir, "bin");
     mkdirSync(join(source, "lib", "dml"), { recursive: true });
     mkdirSync(bin);
-    writeFileSync(join(bin, "curl"), `#!/bin/sh\n${curl}\n`);
-    chmodSync(join(bin, "curl"), 0o755);
+    writeFileSync(join(bin, "composer"), `#!/bin/sh\n${composer}\n`);
+    chmodSync(join(bin, "composer"), 0o755);
     const result = spawnSync("sh", [script("patch-moodle-source.sh"), source], {
       encoding: "utf8",
       env: {
         ...process.env,
-        MYSQL_SHIM_DIR: "", // A checkout of the developer would be used.
+        MYSQL_SQLITE_BRIDGE_DIR: "", // A checkout of the developer would be used.
         PATH: `${bin}${delimiter}${process.env.PATH}`,
-        MYSQL_SHIM_CACHE_DIR: join(dir, "cache"),
         ...env,
       },
     });
@@ -563,64 +562,78 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
     };
   }
 
-  it("stops when that mode is required and the download fails", () => {
-    const { result } = patch("exit 22", { MYSQL_SHIM_REQUIRED: "1" });
+  // What the library's own bin/build-dist.sh leaves in the target.
+  const BUILD =
+    'mkdir -p "$1/src"\necho library > "$1/src/b.php"\necho loader > "$1/a.php"\necho text > "$1/README.txt"\n';
+  const list = `${sha256("loader\n")}  ./a.php\n${sha256("library\n")}  ./src/b.php\n`;
+  const recorded = (installed) =>
+    JSON.parse(readFileSync(join(installed, "SOURCE.json"), "utf8"));
+
+  it("stops when that mode is required and Composer fails", () => {
+    const { result } = patch("exit 100", { MYSQL_SHIM_REQUIRED: "1" });
     assert.notEqual(result.status, 0);
   });
 
-  it("pins the library to one full commit id", () => {
-    const source = readFileSync(script("fetch-mysql-shim.sh"), "utf8");
-    assert.match(source, /^MYSQL_SHIM_PINNED_REF="[0-9a-f]{40}"$/mu);
-  });
-
-  it("takes the commit of MYSQL_SHIM_REF and records what it installed", () => {
-    const ref = "0123456789abcdef0123456789abcdef01234567";
-    const dir = tempDir();
-    const library = join(dir, `mysql-shim-${ref}`);
-    mkdirSync(join(library, "bin"), { recursive: true });
-    writeFileSync(
-      join(library, "bin", "build-dist.sh"),
-      'mkdir -p "$1/src"\necho library > "$1/src/b.php"\necho loader > "$1/a.php"\necho text > "$1/README.txt"\n',
-    );
-    const archive = join(dir, "library.tar.gz");
-    spawnSync("tar", ["-czf", archive, "-C", dir, `mysql-shim-${ref}`]);
-    // It only answers for the address of that commit.
-    const { result, installed } = patch(
-      `case "$*" in *mysql-shim/archive/${ref}.tar.gz) ;; *) exit 22 ;; esac\nwhile [ "$1" != "--output" ]; do shift; done; cp "${archive}" "$2"`,
-      { MYSQL_SHIM_REF: ref, MYSQL_SHIM_REQUIRED: "1" },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    const list = `${sha256("loader\n")}  ./a.php\n${sha256("library\n")}  ./src/b.php\n`;
-    assert.deepEqual(
-      JSON.parse(readFileSync(join(installed, "SOURCE.json"), "utf8")),
-      { ref, sha256: sha256(list) },
-    );
-  });
-
-  it("does not take a branch or a short commit id", () => {
-    const lines = `${"0123456789".repeat(4)}\nmain`;
-    for (const ref of ["main", "88a8a60", lines]) {
-      const { result } = patch("exit 22", { MYSQL_SHIM_REF: ref });
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /MYSQL_SHIM_REF must be a full commit id/);
+  it("stops when Composer fails for another reason than the network", () => {
+    for (const status of [4, 127]) {
+      const { result } = patch(`exit ${status}`);
+      assert.equal(result.status, status, result.stderr);
     }
   });
 
+  it("installs the version of the lock file and records it", () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "build-dist.sh"), BUILD);
+    // --working-dir has the copy of the lock file.
+    const { result, installed } = patch(
+      `for a in "$@"; do case "$a" in --working-dir=*) cd "\${a#*=}" ;; esac; done
+test -s composer.json && test -s composer.lock || exit 1
+mkdir -p vendor/erseco/mysql-sqlite-bridge/bin
+cp "${dir}/build-dist.sh" vendor/erseco/mysql-sqlite-bridge/bin/`,
+      { MYSQL_SHIM_REQUIRED: "1" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const lock = JSON.parse(
+      readFileSync(script("../mysql-sqlite-bridge/composer.lock"), "utf8"),
+    );
+    assert.deepEqual(recorded(installed), {
+      repository: "erseco/mysql-sqlite-bridge",
+      ref: lock.packages[0].dist.reference,
+      sha256: sha256(list),
+    });
+  });
+
+  it("takes a local checkout without Composer", () => {
+    const library = tempDir();
+    mkdirSync(join(library, "bin"));
+    writeFileSync(join(library, "bin", "build-dist.sh"), BUILD);
+    const env = { MYSQL_SHIM_REQUIRED: "1" };
+    const { result, installed } = patch("exit 100", {
+      ...env,
+      MYSQL_SQLITE_BRIDGE_DIR: library,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(recorded(installed), {
+      repository: "erseco/mysql-sqlite-bridge",
+      ref: "local",
+      sha256: sha256(list),
+    });
+
+    const other = patch("exit 100", {
+      ...env,
+      MYSQL_SQLITE_BRIDGE_DIR: tempDir(),
+    });
+    assert.notEqual(other.result.status, 0);
+    assert.match(other.result.stderr, /is not a copy of the library/);
+  });
+
   it("leaves that mode out when the library cannot be downloaded", () => {
-    const { result, dml } = patch("exit 22");
+    const { result, dml } = patch("exit 100");
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /WARNING: building without the MySQL mode/);
     assert.equal(dml("mysqli_sqlite_moodle_database.php"), false);
     assert.equal(dml("mysql_shim"), false);
     // The regular driver is not affected.
     assert.equal(dml("sqlite3_pdo_moodle_database.php"), true);
-  });
-
-  it("stops when the download is not an archive", () => {
-    // The file to write comes after --output.
-    const { result } = patch(
-      'while [ "$1" != "--output" ]; do shift; done; echo other > "$2"',
-    );
-    assert.notEqual(result.status, 0);
   });
 });
