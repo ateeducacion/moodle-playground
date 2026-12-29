@@ -64,26 +64,64 @@ async function openDb(name) {
   });
 }
 
+// The saved ops in the order of the journal, each with its key in the store.
 async function loadOps(db) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readonly");
-    const req = tx.objectStore(STORE_NAME).getAll();
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => reject(req.error);
+    const store = tx.objectStore(STORE_NAME);
+    const values = store.getAll();
+    const keys = store.getAllKeys();
+    tx.oncomplete = () =>
+      resolve(
+        (values.result || []).map((op, i) => ({ op, key: keys.result[i] })),
+      );
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-async function replaceOps(db, ops) {
+// All or nothing: a site never has one part of a flush. Keys grow, so what is
+// added goes after what is kept. Resolves to the keys of the added ops.
+async function updateOps(db, removedKeys, addedOps) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    store.clear();
-    for (const op of ops) {
-      store.add(op);
-    }
-    tx.oncomplete = resolve;
+    for (const key of removedKeys) store.delete(key);
+    const requests = addedOps.map((op) => store.add(op));
+    tx.oncomplete = () => resolve(requests.map((request) => request.result));
     tx.onerror = () => reject(tx.error);
+    // A full disk aborts the transaction without an error event.
+    tx.onabort = () => reject(tx.error);
   });
+}
+
+/**
+ * What the store has, without the contents of the files: a site can take
+ * hundreds of MB, and a flush only needs to know which files are there.
+ *
+ * @param {IDBDatabase} db - Database of the scope.
+ * @param {{op: object, key: number}[]} saved - Result of loadOps().
+ */
+function createSavedOps(db, saved = []) {
+  const withoutData = ({ data: _, ...op }) => op;
+  let keys = new Map(saved.map(({ op, key }) => [withoutData(op), key]));
+
+  return {
+    list: () => [...keys.keys()],
+    // `ops` is the whole journal. The ones of list() are already in the store.
+    async replace(ops) {
+      const kept = new Set(ops.filter((op) => keys.has(op)));
+      const added = ops.filter((op) => !kept.has(op));
+      const removedKeys = [...keys].flatMap(([op, key]) =>
+        kept.has(op) ? [] : [key],
+      );
+      const addedKeys = await updateOps(db, removedKeys, added);
+      keys = new Map([
+        ...[...kept].map((op) => [op, keys.get(op)]),
+        ...added.map((op, i) => [withoutData(op), addedKeys[i]]),
+      ]);
+    },
+  };
 }
 
 async function clearDb(name) {
@@ -167,8 +205,18 @@ export async function flushPendingOps({
 
   let estimatedBytes = 0;
   try {
+    // What did not change comes back as the same object. The rest is what this
+    // flush has to read and save, with the files that only changed their name.
+    const savedOps = await loadPersistedOps();
+    const isSaved = new Set(savedOps);
+    const merged = normalizeFilesystemOperations([
+      ...savedOps,
+      ...normalizedOps,
+    ]);
+    const changed = merged.filter((op) => !isSaved.has(op));
+
     if (Number.isFinite(maxBytes)) {
-      estimatedBytes = estimateWriteBytes(rawPhp, normalizedOps, getFileSize);
+      estimatedBytes = estimateWriteBytes(rawPhp, changed, getFileSize);
       if (estimatedBytes > maxBytes) {
         pendingOps.unshift(...selectedOps);
         return {
@@ -181,11 +229,9 @@ export async function flushPendingOps({
       }
     }
 
-    const hydrated = await hydrateUpdateFileOps(rawPhp, normalizedOps);
-    const current = await loadPersistedOps();
-    const merged = normalizeFilesystemOperations([...current, ...hydrated]);
+    await hydrateUpdateFileOps(rawPhp, changed);
     await replacePersistedOps(merged);
-    const hydratedBytes = hydrated.reduce(
+    const hydratedBytes = changed.reduce(
       (sum, op) =>
         sum + (op.operation === "WRITE" ? op.data?.byteLength || 0 : 0),
       0,
@@ -193,7 +239,7 @@ export async function flushPendingOps({
 
     return {
       ok: true,
-      flushedOps: hydrated.length,
+      flushedOps: normalizedOps.length,
       hydratedBytes,
       estimatedBytes,
     };
@@ -210,7 +256,13 @@ export async function flushPendingOps({
   }
 }
 
-export function createJournalFlusher(rawPhp, persistDb, pendingOps) {
+export function createJournalFlusher(
+  rawPhp,
+  persistDb,
+  pendingOps,
+  saved = [],
+) {
+  const savedOps = createSavedOps(persistDb, saved);
   let flushTimer = null;
   let flushQueue = Promise.resolve();
 
@@ -219,8 +271,8 @@ export function createJournalFlusher(rawPhp, persistDb, pendingOps) {
       flushPendingOps({
         rawPhp,
         pendingOps,
-        loadPersistedOps: () => loadOps(persistDb),
-        replacePersistedOps: (ops) => replaceOps(persistDb, ops),
+        loadPersistedOps: async () => savedOps.list(),
+        replacePersistedOps: (ops) => savedOps.replace(ops),
         ...options,
       }),
     );
@@ -318,7 +370,13 @@ function replayResilient(rawPhp, ops) {
 export async function initFsPersistence(rawPhp, scopeId) {
   const persistDb = await openDb(`${PERSIST_DB_PREFIX}:${scopeId}`);
   const pendingPersistOps = [];
-  const flusher = createJournalFlusher(rawPhp, persistDb, pendingPersistOps);
+  const saved = await loadOps(persistDb);
+  const flusher = createJournalFlusher(
+    rawPhp,
+    persistDb,
+    pendingPersistOps,
+    saved,
+  );
 
   // Journal /persist — mutable app data (DB, moodledata, config), minus SQLite
   // temp files and derived caches (see isJournaledPersistPath).
@@ -330,9 +388,9 @@ export async function initFsPersistence(rawPhp, scopeId) {
 
   // Drop cache and SQLite temp-file ops a pre-fix session may have journaled, so
   // an old journal can't restore a stale compiled container or hot journal.
-  const savedPersistOps = (await loadOps(persistDb)).filter((op) =>
-    isJournaledPersistPath(op.path),
-  );
+  const savedPersistOps = saved
+    .map(({ op }) => op)
+    .filter((op) => isJournaledPersistPath(op.path));
   replayResilient(rawPhp, savedPersistOps);
 
   return {

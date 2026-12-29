@@ -9,10 +9,16 @@ import {
   operationTouchesPathPrefix,
 } from "../../src/runtime/fs-persistence.js";
 
-// Minimal async IndexedDB: one op array per database name. `failOpen` makes
-// the next open() fail like a blocked/quota-denied database.
+// Minimal async IndexedDB: one op array per database name, with the key of
+// each op in `keys`. `failOpen` makes the next open() fail like a
+// blocked/quota-denied database.
 function installIndexedDb() {
   const dbs = new Map();
+  let lastKey = 0;
+  const keysOf = (entry) => {
+    entry.keys ??= entry.ops.map(() => ++lastKey);
+    return entry.keys;
+  };
   let failOpen = false;
   const later = (fn) => setImmediate(fn);
   globalThis.indexedDB = {
@@ -35,19 +41,21 @@ function installIndexedDb() {
           transaction() {
             const tx = {
               objectStore: () => ({
-                getAll() {
-                  const r = {};
-                  later(() => {
-                    r.result = [...entry.ops];
-                    r.onsuccess();
-                  });
-                  return r;
-                },
+                getAll: () => ({ result: [...entry.ops] }),
+                getAllKeys: () => ({ result: [...keysOf(entry)] }),
                 clear() {
                   entry.ops = [];
+                  entry.keys = [];
+                },
+                delete(key) {
+                  const i = keysOf(entry).indexOf(key);
+                  entry.ops.splice(i, 1);
+                  entry.keys.splice(i, 1);
                 },
                 add(op) {
+                  keysOf(entry).push(++lastKey);
                   entry.ops.push(op);
+                  return { result: lastKey };
                 },
               }),
             };
@@ -172,6 +180,33 @@ describe("initFsPersistence", () => {
       [DB_FILE],
     );
     assert.equal(persisted[0].data.byteLength, 3);
+  });
+
+  it("saves again only the files that changed", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const big = "/persist/moodledata/filedir/ab/hash";
+    idb.dbs.set("moodle-fs-journal:s", {
+      ops: [write(big, new Uint8Array(100)), write(DB_FILE, new Uint8Array(1))],
+    });
+    const rawPhp = fakeRawPhp();
+    const { flushNow } = await initFsPersistence(rawPhp, "s");
+    const entry = idb.dbs.get("moodle-fs-journal:s");
+    const [bigKey, dbKey] = entry.keys;
+
+    for (const bytes of [[2], [3, 4]]) {
+      rawPhp.store.set(DB_FILE, new Uint8Array(bytes));
+      rawPhp.fs.write({ path: DB_FILE });
+      const result = await flushNow();
+      assert.equal(result.hydratedBytes, bytes.length);
+      assert.deepEqual(
+        entry.ops.map((op) => op.path),
+        [big, DB_FILE],
+      );
+      assert.deepEqual([...entry.ops[1].data], bytes);
+    }
+    assert.equal(entry.keys[0], bigKey, "the file that did not change stays");
+    assert.notEqual(entry.keys[1], dbKey);
+    assert.equal(entry.ops[0].data.byteLength, 100);
   });
 
   it("flushes on the debounce timer", async () => {

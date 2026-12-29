@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.mjs";
 import {
   buildBlueprintParam,
   findMoodleFrame,
+  navigateWithinPlayground,
   specTimeoutMs,
   waitForShellReady,
 } from "./helpers.mjs";
@@ -56,6 +57,55 @@ test("persists mutable data to IndexedDB", async ({ page, playground }) => {
     return dbs.some((d) => d.name?.startsWith("moodle-fs-journal:"));
   });
   expect(journaled).toBe(true);
+});
+
+test("a page view saves only the files that it changed", async ({
+  page,
+  playground,
+}) => {
+  await playground.open();
+  const saved = () =>
+    page.evaluate(async () => {
+      const meta = (await indexedDB.databases()).find((d) =>
+        d.name?.startsWith("moodle-fs-journal:"),
+      );
+      const db = await new Promise((res, rej) => {
+        const r = indexedDB.open(meta.name);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      const store = db.transaction("ops", "readonly").objectStore("ops");
+      const entries = await new Promise((res, rej) => {
+        const found = [];
+        const rq = store.openCursor();
+        rq.onsuccess = () => {
+          const cursor = rq.result;
+          if (!cursor) return res(found);
+          found.push([cursor.key, cursor.value.path]);
+          cursor.continue();
+        };
+        rq.onerror = () => rej(rq.error);
+      });
+      db.close();
+      return entries;
+    });
+  const dbKeys = (entries) =>
+    entries.filter(([, path]) => path.endsWith(".sq3.php")).map(([key]) => key);
+
+  // Wait past the debounced flush, so what the boot wrote is saved.
+  await page.waitForTimeout(3000);
+  const before = await saved();
+  await navigateWithinPlayground(page, "/user/profile.php");
+  await expect
+    .poll(async () => dbKeys(await saved()), { timeout: 20_000 })
+    .not.toEqual(dbKeys(before));
+
+  // A page writes the database and the session. The rest keeps its record.
+  const others = before.filter(
+    ([, path]) => !/\.sq3\.php$|\/sessions\/sess_/u.test(path),
+  );
+  expect(others.length).toBeGreaterThan(3);
+  expect(await saved()).toEqual(expect.arrayContaining(others));
 });
 
 test("does not journal Moodle's derived caches (guards CompiledContainer regression)", async ({
