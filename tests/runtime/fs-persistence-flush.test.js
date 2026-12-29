@@ -59,3 +59,23 @@ test("flushNow waits for a journal flush that is already in flight", async () =>
   await second;
   assert.equal(settled, true);
 });
+
+// A full disk aborts the transaction, and no request reports an error.
+test("a flush that the browser aborts fails and keeps its changes", async () => {
+  const op = { operation: "WRITE", path: "/persist/f", nodeType: "file" };
+  const pendingOps = [op];
+  const error = new Error("QuotaExceededError");
+  const db = {
+    transaction() {
+      const tx = { error, objectStore: () => ({ add: () => ({}) }) };
+      setImmediate(() => tx.onabort());
+      return tx;
+    },
+  };
+  const rawPhp = { readFileAsBuffer: () => new Uint8Array([1]) };
+
+  const result = await createJournalFlusher(rawPhp, db, pendingOps).flushNow();
+  assert.equal(result.ok, false);
+  assert.equal(result.error, error);
+  assert.equal(pendingOps.length, 1);
+});
