@@ -263,7 +263,20 @@ export async function flushPendingOps({
     const leftOps = hydrated.filter(isLeft);
     const readyOps = hydrated.filter((op) => !isLeft(op));
     const current = await loadPersistedOps();
-    const merged = normalizeFilesystemOperations([...current, ...readyOps]);
+    // A file that changes and then moves becomes one WRITE of the new path, and
+    // what was saved of the old path would come back in a reload.
+    const movedPaths = new Set(
+      selectedOps.flatMap((op) => (op.operation === "RENAME" ? [op.path] : [])),
+    );
+    const merged = normalizeFilesystemOperations([
+      ...current,
+      ...readyOps,
+    ]).filter(
+      (op) =>
+        !["CREATE", "WRITE"].includes(op.operation) ||
+        !movedPaths.has(op.path) ||
+        rawPhp.fileExists(op.path),
+    );
     await replacePersistedOps(merged);
     pendingOps.unshift(...leftOps);
     const hydratedBytes = readyOps.reduce(

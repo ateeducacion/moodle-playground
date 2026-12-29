@@ -202,6 +202,39 @@ test("a file that cannot be read does not undo the move of the one before", asyn
   assert.deepEqual(saved()[2], [PHOTO, [2]]);
 });
 
+test("a file that changes and then moves does not come back with its old name", async () => {
+  const { php, flushNow } = await siteWithPhoto();
+  php.FS.write({ path: PHOTO, data: [2] });
+  php.FS.rename(PHOTO, "/persist/new.jpg");
+  await flushNow();
+  const moved = [
+    [DB, [1]],
+    ["/persist/new.jpg", [2]],
+  ];
+  assert.deepEqual(saved(), moved);
+
+  // The same when the change waited for this flush, because it was unreadable.
+  php.FS.write({ path: "/persist/new.jpg", data: [3] });
+  php.unreadable.add("/persist/new.jpg");
+  assert.equal((await flushNow()).ok, false);
+  assert.deepEqual(saved(), moved);
+  php.unreadable.clear();
+  php.FS.rename("/persist/new.jpg", PHOTO);
+  await flushNow();
+  assert.deepEqual(saved(), [
+    [DB, [1]],
+    [PHOTO, [3]],
+  ]);
+
+  // Another file can have the old name now.
+  php.FS.write({ path: PHOTO, data: [4] });
+  php.FS.rename(PHOTO, "/persist/new.jpg");
+  php.FS.write({ path: PHOTO, data: [5] });
+  await flushNow();
+  assert.deepEqual(new Map(saved()).get(PHOTO), [5]);
+  assert.deepEqual(new Map(saved()).get("/persist/new.jpg"), [4]);
+});
+
 test("a move fails when the record of the file has just gone", async () => {
   const { php, flushNow } = await siteWithPhoto();
   const before = new Map(rows);
