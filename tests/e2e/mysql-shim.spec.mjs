@@ -10,8 +10,8 @@ import {
 } from "./helpers.mjs";
 
 // Which library answers in `?db=mysql`, and what Moodle gets from it. The
-// bundle has the version of mysql-sqlite-bridge/composer.lock. To try another
-// one before its release:
+// bundle has the npm package @erseco/mysql-sqlite-bridge. To try a version of it
+// before its release:
 //
 //   MYSQL_SQLITE_BRIDGE_DIR=<checkout> make bundle
 //   MYSQL_SQLITE_BRIDGE_DIR=<checkout> npx playwright test tests/e2e/mysql-shim.spec.mjs
@@ -21,10 +21,10 @@ test.describe.configure({ timeout: specTimeoutMs });
 
 const read = (path) =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
-const lock = JSON.parse(read("../../mysql-sqlite-bridge/composer.lock"));
-const expectedRef = process.env.MYSQL_SQLITE_BRIDGE_DIR
+const lock = JSON.parse(read("../../package-lock.json"));
+const expectedVersion = process.env.MYSQL_SQLITE_BRIDGE_DIR
   ? "local"
-  : lock.packages[0].dist.reference;
+  : lock.packages["node_modules/@erseco/mysql-sqlite-bridge"].version;
 const WEB_ROOT = "/www/moodle/public";
 
 const STUDENTS = [
@@ -121,8 +121,8 @@ test("Moodle's connection runs on the library that the bundle was built with", a
   expect(driver).toBe("mysqli_sqlite_moodle_database");
   expect(library.file).toBe(`${WEB_ROOT}/lib/dml/mysql_shim/src/Engine.php`);
   expect(library.source).toEqual({
-    repository: "erseco/mysql-sqlite-bridge",
-    ref: expectedRef,
+    package: "@erseco/mysql-sqlite-bridge",
+    version: expectedVersion,
     sha256: library.sha256,
   });
   expect(library.statements).toBeGreaterThan(0);

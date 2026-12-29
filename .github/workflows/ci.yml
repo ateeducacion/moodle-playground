@@ -204,7 +204,7 @@ jobs:
             assets/moodle/MOODLE_*
             assets/manifests/MOODLE_*.json
             assets/manifests/latest.json
-          key: moodle-stable-bundles-v2-php83-node24-${{ steps.moodle_cache.outputs.stable_hash }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**', 'mysql-sqlite-bridge/**') }}
+          key: moodle-stable-bundles-v2-php83-node24-${{ steps.moodle_cache.outputs.stable_hash }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**') }}
 
       - name: Restore Moodle main bundle
         id: cache_main
@@ -213,7 +213,7 @@ jobs:
           path: |
             assets/moodle/main
             assets/manifests/main.json
-          key: moodle-main-bundle-v2-php83-node24-${{ steps.moodle_cache.outputs.main_sha }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**', 'mysql-sqlite-bridge/**') }}
+          key: moodle-main-bundle-v2-php83-node24-${{ steps.moodle_cache.outputs.main_sha }}-${{ hashFiles('Makefile', 'package.json', 'package-lock.json', 'scripts/**', 'patches/**') }}
 
       - name: Restore snapshot cache
         uses: actions/cache@v6
@@ -230,8 +230,6 @@ jobs:
           STABLE_CACHE_HIT: ${{ steps.cache_stable.outputs.cache-hit }}
           MAIN_CACHE_HIT: ${{ steps.cache_main.outputs.cache-hit }}
           STABLE_TARGETS: ${{ steps.moodle_cache.outputs.stable_targets }}
-          # The bundles are cached: never keep one that lacks the MySQL mode.
-          MYSQL_SHIM_REQUIRED: "1"
         run: |
           set -euo pipefail
 
@@ -391,8 +389,7 @@ jobs:
           retention-days: 7
 
   # ── ?db=mysql in the three browser engines ──
-  # It has a bundle of its own, never cached, with the library of
-  # mysql-sqlite-bridge/composer.lock.
+  # It has a bundle of its own, never cached.
   mysql-shim:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
@@ -424,8 +421,6 @@ jobs:
 
       - name: Build the default Moodle bundle
         run: make bundle
-        env:
-          MYSQL_SHIM_REQUIRED: "1"
 
       - name: Run the database tests
         run: >-

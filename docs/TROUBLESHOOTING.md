@@ -544,7 +544,7 @@ translator does not support.
 3. Fix the library (policy, rewriter or a translator patch in `bin/patch-translator.php`), then
    rebuild the bundle with `MYSQL_SQLITE_BRIDGE_DIR=<checkout of the library>`: it is copied into
    `lib/dml/mysql_shim/` at build time. Once the fix is released, Dependabot updates
-   `mysql-sqlite-bridge/composer.lock`.
+   the npm package `@erseco/mysql-sqlite-bridge`.
 
 The same page working without `?db=mysql` confirms the problem is in this layer.
 

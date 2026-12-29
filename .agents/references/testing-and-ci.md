@@ -84,10 +84,9 @@ Other workflows:
 - `cloudflare-pages-cleanup.yml` deletes old Cloudflare Pages deployments.
 - `update-agent-skills.yml` opens a PR when the vendored skills change upstream.
 
-**Trying another version of the library of `?db=mysql`:** the bundles take the one of
-`mysql-sqlite-bridge/composer.lock`, and Dependabot opens a pull request for each release.
-To try a branch before its release, require `dev-<branch>` there in a pull request, or use
-a local checkout:
+**Trying another version of the library of `?db=mysql`:** it is the npm
+package `@erseco/mysql-sqlite-bridge`, and Dependabot opens a pull request for each release.
+To try it before its release, use a local checkout:
 
 ```bash
 export MYSQL_SQLITE_BRIDGE_DIR=<checkout of erseco/mysql-sqlite-bridge>

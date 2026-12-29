@@ -334,14 +334,11 @@ some behaviour differs from a MySQL server:
 
 Changing between `?db=mysql` and the default starts a clean site. A bundle built
 with `MYSQL_SNAPSHOT=0` has no snapshot for this mode, so its first boot runs the
-full installer in the browser. If the library or its translator could not be downloaded during the
-build, the build prints a warning and leaves the mode out; opening that bundle with
-`?db=mysql` then stops with a message that says so. The default mode is not affected.
-CI sets `MYSQL_SHIM_REQUIRED=1`, which makes that an error.
+full installer in the browser.
 
 Where to continue:
 
-- [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge), in the version of `mysql-sqlite-bridge/composer.lock`
+- [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge), the npm package `@erseco/mysql-sqlite-bridge`
 - `patches/shared/lib/dml/mysqli_sqlite_moodle_database.php`
 - `src/shared/db-dialect.js`
 - `scripts/generate-mysql-snapshot.sh`
