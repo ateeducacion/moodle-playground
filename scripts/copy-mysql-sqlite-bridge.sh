@@ -34,9 +34,10 @@ for part in autoload.php mysqli.php src translator LICENSE THIRD-PARTY-NOTICES.t
 done
 
 # One checksum for all: of the list "<sha256>  ./<path>" in the order of the paths.
-CHECKSUM=$(cd "$TARGET" && find . -type f -name '*.php' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1)
-if [ "${#CHECKSUM}" -ne 64 ]; then
+# In two steps, because a pipe only tells whether its last command failed.
+LIST=$(cd "$TARGET" && find . -type f -name '*.php' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256) || {
   echo "copy-mysql-sqlite-bridge: could not compute the checksum with shasum." >&2
   exit 1
-fi
+}
+CHECKSUM=$(printf '%s\n' "$LIST" | shasum -a 256 | cut -d ' ' -f 1)
 printf '{"package":"@erseco/mysql-sqlite-bridge","version":"%s","sha256":"%s"}\n' "$VERSION" "$CHECKSUM" > "$TARGET/SOURCE.json"
