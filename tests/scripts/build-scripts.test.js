@@ -573,28 +573,43 @@ describe("patch-moodle-source.sh and the library of ?db=mysql", () => {
     assert.match(source, /^MYSQL_SHIM_PINNED_REF="[0-9a-f]{40}"$/mu);
   });
 
-  it("takes the commit of MYSQL_SHIM_REF and records what it installed", () => {
+  function installArchive(name, commit) {
     const ref = "0123456789abcdef0123456789abcdef01234567";
     const dir = tempDir();
-    const library = join(dir, `mysql-shim-${ref}`);
+    const root = `${name}-${commit ?? ref}`;
+    const library = join(dir, root);
     mkdirSync(join(library, "bin"), { recursive: true });
+    writeFileSync(join(library, "autoload.php"), "<?php");
     writeFileSync(
       join(library, "bin", "build-dist.sh"),
       'mkdir -p "$1/src"\necho library > "$1/src/b.php"\necho loader > "$1/a.php"\necho text > "$1/README.txt"\n',
     );
     const archive = join(dir, "library.tar.gz");
-    spawnSync("tar", ["-czf", archive, "-C", dir, `mysql-shim-${ref}`]);
+    const tar = spawnSync("tar", ["-czf", archive, "-C", dir, root]);
+    assert.equal(tar.status, 0);
     // It only answers for the address of that commit.
     const { result, installed } = patch(
       `case "$*" in *mysql-shim/archive/${ref}.tar.gz) ;; *) exit 22 ;; esac\nwhile [ "$1" != "--output" ]; do shift; done; cp "${archive}" "$2"`,
       { MYSQL_SHIM_REF: ref, MYSQL_SHIM_REQUIRED: "1" },
     );
-    assert.equal(result.status, 0, result.stderr);
-    const list = `${sha256("loader\n")}  ./a.php\n${sha256("library\n")}  ./src/b.php\n`;
-    assert.deepEqual(
-      JSON.parse(readFileSync(join(installed, "SOURCE.json"), "utf8")),
-      { ref, sha256: sha256(list) },
-    );
+    return { result, installed, ref };
+  }
+
+  for (const name of ["mysql-shim", "mysql-sqlite-bridge"]) {
+    it(`records MYSQL_SHIM_REF and the checksum from a ${name} archive`, () => {
+      const { result, installed, ref } = installArchive(name);
+      assert.equal(result.status, 0, result.stderr);
+      const list = `${sha256("loader\n")}  ./a.php\n${sha256("library\n")}  ./src/b.php\n`;
+      assert.deepEqual(
+        JSON.parse(readFileSync(join(installed, "SOURCE.json"), "utf8")),
+        { ref, sha256: sha256(list) },
+      );
+    });
+  }
+
+  it("rejects a library archive for a different commit", () => {
+    const { result } = installArchive("mysql-sqlite-bridge", "a".repeat(40));
+    assert.notEqual(result.status, 0);
   });
 
   it("does not take a branch or a short commit id", () => {

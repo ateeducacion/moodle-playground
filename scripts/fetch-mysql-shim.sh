@@ -28,7 +28,7 @@ set -eu
 MYSQL_SHIM_PINNED_REF="902aa59a26a3710e4543a1f526c065096b1c4811"
 
 TARGET=${1:?Usage: $0 <target directory>}
-REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+REPO_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 CACHE_DIR=${MYSQL_SHIM_CACHE_DIR:-"$REPO_DIR/.cache/mysql-shim"}
 REF=${MYSQL_SHIM_REF:-$MYSQL_SHIM_PINNED_REF}
 # A branch or a tag could move.
@@ -53,9 +53,17 @@ if [ ! -f "$LIBRARY_DIR/bin/build-dist.sh" ]; then
     echo "Could not download the library from $URL" >&2
     exit 3
   fi
-  tar -xzf "$WORK/source.tar.gz" -C "$WORK"
-  # Another build may have been faster.
-  mv "$WORK/mysql-shim-$REF" "$LIBRARY_DIR" 2>/dev/null || [ -f "$LIBRARY_DIR/bin/build-dist.sh" ]
+  # GitHub changes the archive prefix after a rename. Keep checking the commit.
+  mkdir "$WORK/source"
+  tar -xzf "$WORK/source.tar.gz" -C "$WORK/source"
+  set -- "$WORK/source"/*-"$REF"
+  if [ "$#" -ne 1 ] || [ ! -f "$1/bin/build-dist.sh" ] || [ ! -f "$1/autoload.php" ]; then
+    echo "fetch-mysql-shim: expected one library directory for $REF." >&2
+    exit 1
+  fi
+  # Publish under the stable cache name, even if another build finishes first.
+  mv "$1" "$WORK/mysql-shim-$REF"
+  mv "$WORK/mysql-shim-$REF" "$CACHE_DIR/" 2>/dev/null || [ -f "$LIBRARY_DIR/bin/build-dist.sh" ]
 fi
 
 MYSQL_SHIM_CACHE_DIR="$CACHE_DIR" sh "$LIBRARY_DIR/bin/build-dist.sh" "$TARGET"
