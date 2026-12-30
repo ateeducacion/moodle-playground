@@ -208,18 +208,15 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
   - one connection: named locks are always granted and nothing blocks;
   - text comparison is case-insensitive for ASCII only and never
     accent-insensitive;
-  - `VARCHAR` lengths are not enforced;
-  - affected rows count the rows that matched, not the ones that changed;
   - `=` between a `DATE` and a `DATETIME` column is never true, and a `_bin` column
     compared with an ordinary one follows the one on the left;
-  - there are no views, triggers, routines, generated columns or spatial functions;
-  - numbers follow SQLite (64-bit integers, no unsigned types), and decimals are
-    shown without their final zeros;
+  - there are no views, triggers, routines, generated columns or, except
+    a few, spatial functions;
+  - numbers follow SQLite (64-bit integers, no unsigned types);
   - a string is compared as a number only when all of it is one, and two columns
     of different types follow SQLite's rules, so that indexes can be used;
   - `WITH ROLLUP` and the less common functions fail with an error instead of
-    giving another answer;
-  - `MATCH … AGAINST` is a word and prefix match with no relevance weighting.
+    giving another answer.
 
 ### Neutral
 
@@ -256,7 +253,9 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
 ## Follow-up work
 
 - Run the complete Moodle PHPUnit suite on the driver and triage what is left.
-- Unicode-aware collations (a `NOCASE` replacement) if a real case needs them.
+- Unicode-aware collations if a real case needs them: the library has them since 0.4.0,
+  behind its option `mysql_collations`. Four places here open the file with a `PDO` of
+  their own and would have to take it from the library.
 - Read table facts without loading the translator, to make cold requests that
   only write cheaper.
 - Offer the mode in the settings panel once it has seen use.
