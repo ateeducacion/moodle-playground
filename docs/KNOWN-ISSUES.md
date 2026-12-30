@@ -320,17 +320,14 @@ some behaviour differs from a MySQL server:
   keys only ignore the case of ASCII letters
 - a `DATE` column is never equal to a `DATETIME` column, and a `_bin` column compared
   with an ordinary one follows the one on the left
-- `VARCHAR` lengths are not enforced, and numbers follow SQLite
+- numbers follow SQLite: a `TINYINT` keeps 300, and there are no unsigned types
 - a string is compared as a number only when all of it is one (`'abc'` is not 0),
   and two columns of different types follow SQLite's rules
-- decimals are shown without their final zeros
-- `GROUP BY … WITH ROLLUP`, generated columns, spatial functions and the less common
+- `GROUP BY … WITH ROLLUP`, generated columns, most spatial functions and the less common
   functions fail with an error
-- there are no views, triggers or routines, and affected rows count the rows that
-  matched, not the ones that changed
-- `MATCH … AGAINST` takes the same words as MySQL, but has no relevance weighting and
-  ignores the parentheses of a boolean search: `+apple +(banana orange)` only asks for
-  `apple`
+- there are no views, triggers or routines
+- `MATCH … AGAINST` finds and ranks as InnoDB does with its default settings, and
+  `WITH QUERY EXPANSION` fails with an error
 
 Changing between `?db=mysql` and the default starts a clean site. A bundle built
 with `MYSQL_SNAPSHOT=0` has no snapshot for this mode, so its first boot runs the
