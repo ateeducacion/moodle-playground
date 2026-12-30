@@ -321,6 +321,9 @@ some behaviour differs from a MySQL server:
 - a `DATE` column is never equal to a `DATETIME` column, and a `_bin` column compared
   with an ordinary one follows the one on the left
 - numbers follow SQLite: a `TINYINT` keeps 300, and there are no unsigned types
+- a site saved with a version of the library before 0.4.0 still takes texts longer than
+  their `VARCHAR` column, until something makes the table again, such as an upgrade that
+  changes its columns
 - a string is compared as a number only when all of it is one (`'abc'` is not 0),
   and two columns of different types follow SQLite's rules
 - `GROUP BY … WITH ROLLUP`, generated columns, most spatial functions and the less common
