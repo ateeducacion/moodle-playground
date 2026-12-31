@@ -608,6 +608,19 @@ function bindShellCommands(scopeId, runtimeId) {
     if (message?.kind === "flush-persistence") {
       phpWorker?.postMessage({ kind: "flush-persistence" });
     }
+
+    if (message?.kind === "run-command") {
+      const { id, command } = message;
+      phpWorker?.postMessage({ kind: "run-command", id, command });
+    }
+
+    if (message?.kind === "cancel-command") {
+      phpWorker?.postMessage({ kind: "cancel-command", id: message.id });
+    }
+
+    if (message?.kind === "list-commands") {
+      phpWorker?.postMessage({ kind: "list-commands" });
+    }
   });
 }
 

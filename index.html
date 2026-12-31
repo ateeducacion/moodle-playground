@@ -47,6 +47,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
     <link rel="stylesheet" href="./src/styles/app.css">
     <link rel="stylesheet" href="./src/styles/blueprint-editor.css">
+    <link rel="stylesheet" href="./src/styles/console.css">
 
     <script type="application/ld+json">
     {
@@ -107,6 +108,13 @@
           </form>
         </div>
         <div class="browser-toolbar__actions">
+          <button type="button" id="console-toggle-button" class="icon-button icon-button--labeled" aria-label="Console" aria-expanded="false" aria-controls="console" title="Console (Ctrl + `)">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+              <rect x="1.2" y="2.2" width="13.6" height="11.6" rx="2" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M4.2 6l2.2 2-2.2 2M8.2 10.4h3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="icon-button__label">Console</span>
+          </button>
           <a href="docs/" class="icon-button icon-button--labeled" aria-label="Documentation" title="Documentation" target="_blank" rel="noreferrer">
             <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true" focusable="false">
               <path d="M3 2.5A1.5 1.5 0 0 1 4.5 1h6.586a1 1 0 0 1 .707.293l3.414 3.414a1 1 0 0 1 .293.707V15.5A1.5 1.5 0 0 1 14 17H4.5A1.5 1.5 0 0 1 3 15.5v-13Z" stroke="currentColor" stroke-width="1.4" fill="none"/>
@@ -353,6 +361,30 @@
           </footer>
         </aside>
       </div>
+
+      <section id="console" class="console" aria-label="Console" hidden>
+        <div class="console__header">
+          <strong>Console</strong>
+          <div class="console__actions">
+            <button type="button" id="console-clear">Clear</button>
+            <button type="button" id="console-expand" class="console__expand">Expand</button>
+            <button type="button" id="console-close" class="console__close" aria-label="Close console" title="Close console">
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="console-output" class="console__output" role="log" aria-label="Console output" tabindex="0">
+          <p id="console-empty" class="console__empty">Run a moosh command or a script of admin/cli against the site above. Type help to see what runs here.</p>
+        </div>
+        <div id="console-prompt" class="console__prompt">
+          <div id="console-suggestions" class="console__suggestions" role="listbox" aria-label="Commands" hidden></div>
+          <label for="console-input">moodle</label>
+          <input id="console-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="console-suggestions" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" disabled>
+          <button type="button" id="console-run" class="console__run" disabled>Run</button>
+        </div>
+      </section>
     </div>
 
     <script type="module" src="./src/shell/main.js"></script>

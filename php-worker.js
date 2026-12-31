@@ -8,6 +8,8 @@ import { buildDatabaseFilePath, resolveDbDialect, selectInstallSnapshot } from "
 import { isPhpExecutionFailure } from "./src/runtime/php-compat.js";
 import { createPhpRuntime, createProvisioningRuntime } from "./src/runtime/php-loader.js";
 import { escapePhp } from "./src/blueprint/php/helpers.js";
+import { buildAdminScript, buildMooshScript } from "./src/runtime/console-scripts.js";
+import { buildConsoleCommands, isMooshSupported, MOOSH_ASSET, MOOSH_ROOT, resolveConsoleCommand } from "./src/shared/console-commands.js";
 import {
   getBranchMetadata,
   resolveRuntimeConfig,
@@ -823,6 +825,20 @@ function countRequest() {
   }
 }
 
+// Replace a runtime that crashed outside any page request.
+async function restartInBackground(error) {
+  await recoverFromFatalError(error, { background: true });
+  backgroundRestart = true;
+  try {
+    await getRuntimeState();
+  } catch (recoveryError) {
+    // Also unlocks the toolbar, which the restart locked.
+    postShell({ kind: "error", detail: `Runtime recovery failed: ${formatErrorDetail(recoveryError)}` });
+  } finally {
+    backgroundRestart = false;
+  }
+}
+
 async function runCronSlice({ first }) {
   const { php } = await getRuntimeState();
   if (cronScriptRuntime !== php) {
@@ -843,16 +859,7 @@ async function runCronSlice({ first }) {
     if (isPhpExecutionFailure(cause)) throw cause;
     const error = new Error(cause?.message || String(cause), { cause });
     error.cronFatal = true;
-    await recoverFromFatalError(error, { background: true });
-    backgroundRestart = true;
-    try {
-      await getRuntimeState();
-    } catch (recoveryError) {
-      // Also unlocks the toolbar, which the restart locked.
-      postShell({ kind: "error", detail: `Runtime recovery failed: ${formatErrorDetail(recoveryError)}` });
-    } finally {
-      backgroundRestart = false;
-    }
+    await restartInBackground(error);
     throw error;
   }
   const result = parseCronSlice(text);
@@ -879,6 +886,143 @@ function startCron() {
   });
   cronScheduler.setVisible(pageVisible);
   cronScheduler.start();
+}
+
+// --- Console ----------------------------------------------------------------
+// See docs/architecture/adr/ADR-0057-moosh-console.md
+
+// The command that waits or runs: { id, cancelled }.
+let activeCommand = null;
+// The runtime that has the files of moosh.
+let mooshRuntime = null;
+
+// Run a line typed in the console and answer once with "command-result".
+// Nothing here may log the command or its output: they can contain passwords.
+async function runConsoleCommand({ id, command }) {
+  const reply = (result) =>
+    postShell({
+      kind: "command-result",
+      id,
+      stdout: "",
+      stderr: "",
+      exitCode: null,
+      blocked: false,
+      changed: false,
+      durationMs: 0,
+      ...result,
+    });
+
+  const resolved = resolveConsoleCommand(command, {
+    moodleVersion: getBranchMetadata(moodleBranch)?.version,
+  });
+  if (resolved.result) {
+    reply(resolved.result);
+    return;
+  }
+  if (activeCommand) {
+    reply({ stderr: "Another command is still running." });
+    return;
+  }
+
+  const job = { id, cancelled: false };
+  activeCommand = job;
+  const finish = (result) => {
+    activeCommand = null;
+    reply(result);
+  };
+  await enqueueConsoleTask(async (php) => {
+    const { tool, name, args, access } = resolved;
+    if (tool === "moosh") await mountMoosh(php);
+    // The shell gives up on a command when the runtime restarts before it.
+    if (job.cancelled) {
+      finish({ stderr: "Cancelled." });
+      return;
+    }
+    const startedAt = performance.now();
+    const result = await executeConsoleScript(
+      php,
+      tool === "moosh"
+        ? buildMooshScript(name, args, activeWebRoot)
+        : buildAdminScript(name, args),
+    );
+    finish({
+      ...result,
+      changed: access === "write" && result.exitCode === 0,
+      durationMs: Math.round(performance.now() - startedAt),
+    });
+  }, finish);
+}
+
+async function listConsoleCommands() {
+  const publish = (mooshList) =>
+    postShell({ kind: "command-list", commands: buildConsoleCommands(mooshList) });
+  if (!isMooshSupported(getBranchMetadata(moodleBranch)?.version)) {
+    publish("");
+    return;
+  }
+  await enqueueConsoleTask(
+    async (php) => {
+      await mountMoosh(php);
+      const script = buildMooshScript("list", ["--raw"], activeWebRoot);
+      publish((await executeConsoleScript(php, script)).stdout);
+    },
+    // The scripts of admin/cli still work without moosh.
+    () => publish(""),
+  );
+}
+
+// Take a turn in the request queue, so that no page runs at the same time. A
+// failure must not break the queue, and a crash starts a new runtime.
+function enqueueConsoleTask(task, onError) {
+  pendingRequests += 1;
+  const turn = requestQueue.then(async () => {
+    try {
+      const { php } = await getRuntimeState();
+      await task(php);
+    } catch (error) {
+      onError({
+        stderr: `The command could not run: ${error?.message || error}`,
+      });
+      if (isFatalWasmError(error)) await restartInBackground(error);
+    } finally {
+      pendingRequests -= 1;
+      lastRequestAt = Date.now();
+    }
+  });
+  requestQueue = turn;
+  return turn;
+}
+
+async function executeConsoleScript(php, script) {
+  countRequest();
+  let response;
+  try {
+    response = await php.run(script, { usesOpcache: false });
+  } catch (error) {
+    // php.run() also throws when the exit code is not 0.
+    if (!isPhpExecutionFailure(error) || !error.response) throw error;
+    response = error.response;
+  }
+  // Without the colours, which the scripts of admin/cli always print.
+  const plain = (text = "") => text.replaceAll(/\u001b\[[\d;]*m/gu, "");
+  return {
+    stdout: plain(response.text),
+    stderr: plain(response.errors),
+    exitCode: response.exitCode ?? 0,
+  };
+}
+
+// moosh is not part of the core bundle: most visits do not use it.
+async function mountMoosh(php) {
+  if (mooshRuntime === php) return;
+  const response = await fetch(new URL(MOOSH_ASSET, appRootUrl));
+  if (!response.ok) {
+    throw new Error(`Unable to download moosh: ${response.status}`);
+  }
+  const { createDecodedTarStream, extractTarStreamToPhp } = await import("./lib/streaming-tar-extract.js");
+  const stream = await createDecodedTarStream(new Uint8Array(await response.arrayBuffer()), "zstd");
+  await extractTarStreamToPhp(stream, php, MOOSH_ROOT);
+  mooshRuntime = php;
 }
 
 /** Send an error page back through the bridge channel. */
@@ -1111,6 +1255,15 @@ function installMessageListener() {
       }
       if (event.data?.kind === "flush-persistence") {
         void flushPersistenceForShell();
+      }
+      if (event.data?.kind === "run-command") {
+        void runConsoleCommand(event.data);
+      }
+      if (event.data?.kind === "cancel-command" && activeCommand?.id === event.data.id) {
+        activeCommand.cancelled = true;
+      }
+      if (event.data?.kind === "list-commands") {
+        void listConsoleCommands();
       }
       if (event.data?.kind === "page-visibility") {
         pageVisible = event.data.visible;

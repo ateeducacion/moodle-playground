@@ -40,6 +40,8 @@ iframe:
     /user/preferences.php
     ```
 
+- **Console** — run moosh commands and Moodle scripts against the site. See
+  [Console](console.md).
 - **Docs** — opens these docs in a new tab.
 - **GitHub** — opens the project repository in a new tab.
 - **Toggle sidebar** (panel icon, far right) — show or hide the side panel.

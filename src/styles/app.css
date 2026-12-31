@@ -155,6 +155,12 @@ button.danger:hover {
   overflow: hidden;
 }
 
+/* The workspace takes the height that the console leaves. */
+.shell {
+  display: flex;
+  flex-direction: column;
+}
+
 /* ── Navbar ───────────────────────────────────────── */
 .browser-toolbar {
   position: fixed;
@@ -338,6 +344,14 @@ button.danger:hover {
   color: var(--chrome-text);
 }
 
+.browser-toolbar #console-toggle-button {
+  color: var(--chrome-text);
+}
+
+.browser-toolbar #console-toggle-button[aria-expanded="true"] {
+  background: rgba(0, 0, 0, 0.28);
+}
+
 /* Generic icon button (for non-toolbar contexts) */
 .icon-button {
   width: 36px;
@@ -376,10 +390,13 @@ button.danger:hover {
 
 /* ── Workspace ────────────────────────────────────── */
 .workspace {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--sidebar-width);
-  height: calc(100vh - var(--navbar-height));
-  height: calc(100dvh - var(--navbar-height));
+  /* One row of the full height, also when the panel is out of the flow. */
+  grid-template-rows: minmax(0, 1fr);
   margin-top: var(--navbar-height);
   overflow: hidden;
 }
@@ -807,11 +824,8 @@ button.danger:hover {
   /* On narrow screens the open panel takes over the whole area below the
      toolbar instead of splitting the screen with the site. */
   .side-panel {
-    position: fixed;
-    top: var(--navbar-height);
-    left: 0;
-    right: 0;
-    bottom: 0;
+    position: absolute;
+    inset: 0;
     z-index: 15;
     border-left: 0;
     border-top: 1px solid var(--border-light);
@@ -836,11 +850,18 @@ button.danger:hover {
   }
 
   .toolbar-separator,
-  .browser-toolbar .icon-button--labeled,
+  .browser-toolbar .icon-button--labeled:not(#console-toggle-button),
   .browser-toolbar .toolbar-github,
+  #console-toggle-button .icon-button__label,
   #back-button,
   #refresh-button {
     display: none;
+  }
+
+  .browser-toolbar #console-toggle-button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
   }
 
   .browser-toolbar__actions {

@@ -77,6 +77,10 @@ Moodle runs in memory, and changes are journaled to IndexedDB so that a reload i
 
 Moodle's scheduled and ad hoc tasks do not run by default. Add `?cron=1` to the URL, or `"runtime": { "cron": true }` to a blueprint, to run them while the tab is visible and idle. See [Basic usage](docs/usage.md#run-scheduled-tasks-cron).
 
+### Console
+
+The **Console** button runs [moosh 2](https://github.com/tmuras/moosh/tree/2.x) commands (Moodle 5.2 or newer) and official `admin/cli` scripts (all versions) against the open site. See [Console](docs/console.md).
+
 ## Blueprints
 
 Blueprints are step-based JSON (or [YAML](docs/blueprints/index.md#yaml)) files that configure and provision a playground instance at boot. Inspired by [WordPress Playground Blueprints](https://wordpress.github.io/wordpress-playground/), they use Moodle-native naming and semantics.
