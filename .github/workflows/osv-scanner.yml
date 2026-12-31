@@ -1,0 +1,42 @@
+name: OSV-Scanner
+
+# Checks the dependency lockfiles against https://osv.dev.
+# A pull request fails only for advisories it introduces. The full scan of main
+# does not fail: its results are in Security > Code scanning.
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "package-lock.json"
+      - "requirements-docs.txt"
+      - ".github/workflows/osv-scanner.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "package-lock.json"
+      - "requirements-docs.txt"
+      - ".github/workflows/osv-scanner.yml"
+  schedule:
+    - cron: "17 5 * * 2"
+
+permissions:
+  contents: read
+
+jobs:
+  scan-pr:
+    if: github.event_name == 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write # Upload the SARIF results to code scanning
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+
+  scan-main:
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write # Upload the SARIF results to code scanning
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+    with:
+      fail-on-vuln: false
