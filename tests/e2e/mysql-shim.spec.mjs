@@ -159,6 +159,10 @@ test.describe("what the library answers", () => {
         ],
       ],
       ["SELECT 5.5 % 2 AS n", [[1.5]]],
+      [
+        "SELECT @@innodb_ft_min_token_size, @@innodb_ft_enable_stopword",
+        [[3, 1]],
+      ],
       // PHP writes small numbers with an exponent
       ["UPDATE {shim_probe} SET price = 4.0E-6 WHERE id = 4", true],
       ["SELECT price FROM {shim_probe} WHERE id = 4", [[0]]],

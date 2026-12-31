@@ -315,19 +315,21 @@ Moodle uses its own MySQL driver and SQL generator, but the engine underneath is
 still SQLite ([ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)), so
 some behaviour differs from a MySQL server:
 
-- there is one connection: named locks are always granted and nothing blocks
+- named locks belong to one connection and never block another connection
 - searching (`LIKE`) and sorting ignore the case and the accents, but `=`, `IN` and unique
   keys only ignore the case of ASCII letters
 - a `DATE` column is never equal to a `DATETIME` column, and a `_bin` column compared
   with an ordinary one follows the one on the left
-- numbers follow SQLite: a `TINYINT` keeps 300, and there are no unsigned types
+- new and rebuilt tables check integer and decimal ranges since version 0.4.1 of
+  the library. Older tables can still hold 300 in a signed `TINYINT`. SQLite's
+  signed 64-bit limit also applies to `BIGINT UNSIGNED`
 - a site saved with a version of the library before 0.4.0 still takes texts longer than
   their `VARCHAR` column, until something makes the table again, such as an upgrade that
   changes its columns
 - a string is compared as a number only when all of it is one (`'abc'` is not 0),
   and two columns of different types follow SQLite's rules
-- `GROUP BY … WITH ROLLUP`, generated columns, most spatial functions and the less common
-  functions fail with an error
+- `GROUP BY … WITH ROLLUP`, generated columns and some spatial functions fail
+  with an error
 - there are no views, triggers or routines
 - `MATCH … AGAINST` finds and ranks as InnoDB does with its default settings, and
   `WITH QUERY EXPANSION` fails with an error
