@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -69,12 +70,15 @@ if (existsSync(target)) {
     files.LICENSE = readFileSync(join(work, "LICENSE"));
     const tar = createUstarTar(normalizeEntries(files), { mtime: 0 });
     mkdirSync(dirname(target), { recursive: true });
+    // A write that fails must not leave a file that the next build accepts.
+    const partial = `${target}.partial`;
     writeFileSync(
-      target,
+      partial,
       zlib.zstdCompressSync(tar, {
         params: { [zlib.constants.ZSTD_c_compressionLevel]: 19 },
       }),
     );
+    renameSync(partial, target);
     console.log(`Wrote ${target} (${Object.keys(files).length} files).`);
   } finally {
     rmSync(work, { recursive: true, force: true });

@@ -209,9 +209,9 @@ const ADMIN_SCRIPTS = new Map(
   [
     [
       "adhoc_task",
-      "List or run the ad hoc tasks that are waiting",
+      "Run the ad hoc tasks that are waiting",
       "write",
-      /^(?:-e|--execute|--id)(?:=|$)/u,
+      /^(?:-[cekl]|--(?:execute|id|failed|classname|taskslimit|keep-alive))(?:=|$)/u,
     ],
     ["cfg", "Show or change the settings", "write", /^--(?:set|unset)(?:=|$)/u],
     ["checks", "Run the status, security and performance checks", "read"],

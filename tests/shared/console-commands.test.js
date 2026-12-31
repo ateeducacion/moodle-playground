@@ -54,6 +54,9 @@ describe("console commands", () => {
       "admin/cli/cfg.php --name=a --unset",
       "admin/cli/scheduled_task.php -e=x",
       "admin/cli/adhoc_task.php --execute",
+      "admin/cli/adhoc_task.php --taskslimit=1",
+      "admin/cli/adhoc_task.php --failed",
+      "admin/cli/adhoc_task.php -c=x",
       "admin/cli/maintenance.php --enable",
       "admin/cli/purge_caches.php",
     ]) {
@@ -64,6 +67,7 @@ describe("console commands", () => {
       "course:list --run",
       "admin/cli/cfg.php --name=a",
       "admin/cli/scheduled_task.php --list",
+      "admin/cli/adhoc_task.php",
       "admin/cli/maintenance.php",
       "admin/cli/checks.php",
     ]) {

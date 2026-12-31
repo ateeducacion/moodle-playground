@@ -82,8 +82,8 @@ Measured on 2026-12-31 with Chromium on a Mac, with Moodle 5.3.2 and 5.2.6
   ones: 0.15 to 0.35 s for most.
 - Every allowed command ran at least once on 5.3 with exit code 0, except
   `question:delete` on a real question and `questioncategory:delete`, which Moodle
-  refused for a default category. A selection ran on 5.2. The scripts ran on 4.5,
-  5.0, 5.1, 5.2 and 5.3.
+  refused for a default category. A selection ran on 5.2. The scripts ran on all
+  supported versions, and moosh also ran on `main` and with `?db=mysql`.
 - `override:create` saves the override of a quiz and then fails with "Unsupported
   database family: sqlite", in `quiz_update_open_attempts()` of Moodle.
 - `context:rebuild` fails with "Unsupported database family: sqlite".

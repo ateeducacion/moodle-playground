@@ -44,7 +44,7 @@ build-moosh:
 prepare: deps build-version build-worker
 
 # Prepare a local dev runtime: worker + one Moodle branch bundle.
-prepare-dev: deps build-version build-worker build-moosh bundle
+prepare-dev: deps build-version build-worker bundle
 
 # Prepare the local dev runtime with colorized parallel output for the worker and bundle.
 prepare-dev-pretty: deps build-version build-moosh check-php
@@ -54,7 +54,7 @@ prepare-dev-pretty: deps build-version build-moosh check-php
 prepare-all: deps build-version build-worker build-moosh bundle-all
 
 # Build one branch (defaults to DEFAULT_BRANCH, override with BRANCH=...).
-bundle: check-php
+bundle: check-php build-moosh
 	BRANCH=$${BRANCH:-$(DEFAULT_BRANCH)} npm run bundle
 
 # Build all branches; use independent per-branch targets so recursive make can parallelize safely.
