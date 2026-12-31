@@ -1,0 +1,27 @@
+# Advisories without a compatible fix upstream. Each entry expires, so OSV-Scanner
+# reports it again on that date: check then whether the packages below have updated.
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-03-31
+reason = "glob and minimatch in Stryker and c8: development only, with patterns from this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-03-31
+reason = "glob and minimatch in Stryker and c8: development only, with patterns from this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-ph72-6qx5-m2gq"
+effectiveUntil = 2027-03-31
+reason = "glob and minimatch in Stryker and c8: development only, with patterns from this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+effectiveUntil = 2027-03-31
+reason = "glob and minimatch in Stryker and c8: development only, with patterns from this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-w4g8-mp59-hhc3"
+effectiveUntil = 2027-03-31
+reason = "glob and minimatch in Stryker and c8: development only, with patterns from this repository."

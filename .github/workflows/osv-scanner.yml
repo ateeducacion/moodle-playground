@@ -8,12 +8,14 @@ on:
     branches: ["main"]
     paths:
       - "package-lock.json"
+      - "osv-scanner.toml"
       - "requirements-docs.txt"
       - ".github/workflows/osv-scanner.yml"
   push:
     branches: ["main"]
     paths:
       - "package-lock.json"
+      - "osv-scanner.toml"
       - "requirements-docs.txt"
       - ".github/workflows/osv-scanner.yml"
   schedule:
