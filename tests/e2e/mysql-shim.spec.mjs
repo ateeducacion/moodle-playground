@@ -168,6 +168,10 @@ test.describe("what the library answers", () => {
       ["SELECT price FROM {shim_probe} WHERE id = 4", [[0]]],
       // texts, without minding the case or the accents
       ["SELECT name FROM {shim_probe} WHERE name LIKE '%ALBUM%'", [["Álbum"]]],
+      [
+        "SELECT name FROM {shim_probe} WHERE name BETWEEN 'a' AND 'b'",
+        [["Álbum"]],
+      ],
       ["SELECT name FROM {shim_probe} ORDER BY name", names],
       [
         "SELECT a.name FROM {shim_probe} a JOIN {shim_probe} b ON b.id = a.id ORDER BY name",
