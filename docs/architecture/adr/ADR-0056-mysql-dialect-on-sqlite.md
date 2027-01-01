@@ -205,14 +205,14 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
   `DELETE` with table aliases, `HAVING` without `GROUP BY`, adding months to the
   last days of a month, and the tables of `information_schema` that it lacks.
 - It is MySQL's dialect on SQLite's engine, so some behaviour differs:
-  - one connection: named locks are always granted and nothing blocks;
-  - text comparison is case-insensitive for ASCII only and never
-    accent-insensitive;
+  - named locks are local to the connection and never wait;
+  - equality and unique keys ignore case for ASCII letters only, while `LIKE`
+    and sorting also ignore accents;
   - `=` between a `DATE` and a `DATETIME` column is never true, and a `_bin` column
     compared with an ordinary one follows the one on the left;
-  - there are no views, triggers, routines, generated columns or, except
-    a few, spatial functions;
-  - numbers follow SQLite (64-bit integers, no unsigned types);
+  - there are no views, triggers, routines or generated columns;
+  - integer and decimal ranges are checked in tables created or rebuilt with
+    version 0.4.1 or later. Even `BIGINT UNSIGNED` has SQLite's signed 64-bit limit;
   - a string is compared as a number only when all of it is one, and two columns
     of different types follow SQLite's rules, so that indexes can be used;
   - `WITH ROLLUP` and the less common functions fail with an error instead of
