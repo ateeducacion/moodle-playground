@@ -316,23 +316,25 @@ still SQLite ([ADR-0056](architecture/adr/ADR-0056-mysql-dialect-on-sqlite.md)),
 some behaviour differs from a MySQL server:
 
 - named locks belong to one connection and never block another connection
-- searching (`LIKE`) and sorting ignore the case and the accents, but `=`, `IN` and unique
-  keys only ignore the case of ASCII letters
-- a `DATE` column is never equal to a `DATETIME` column, and a `_bin` column compared
-  with an ordinary one follows the one on the left
+- on Moodle's usual text columns, `LIKE`, sorting, ranges, `GROUP BY` and `DISTINCT`
+  ignore case and accents. Plain `=`, `IN` and unique keys ignore case only for ASCII letters
+- a `DATE` can match a `DATETIME` at midnight in a direct comparison. The same
+  values can still count as two in a `UNION`
 - new and rebuilt tables check integer and decimal ranges since version 0.4.1 of
   the library. Older tables can still hold 300 in a signed `TINYINT`. SQLite's
   signed 64-bit limit also applies to `BIGINT UNSIGNED`
 - a site saved with a version of the library before 0.4.0 still takes texts longer than
   their `VARCHAR` column, until something makes the table again, such as an upgrade that
   changes its columns
-- a string is compared as a number only when all of it is one (`'abc'` is not 0),
-  and two columns of different types follow SQLite's rules
+- in a `SELECT`, `code = 5` can match both `'05'` and `'5x'` in a text column.
+  Quote the value (`code = '5'`) to compare text and allow an index lookup.
+  Writes and comparisons between columns of different types can still follow SQLite's rules
 - `GROUP BY … WITH ROLLUP`, generated columns and some spatial functions fail
   with an error
 - there are no views, triggers or routines
-- `MATCH … AGAINST` finds and ranks as InnoDB does with its default settings, and
-  `WITH QUERY EXPANSION` fails with an error
+- `MATCH … AGAINST` supports proximity and `WITH QUERY EXPANSION`. Expansion
+  reads the table twice and can see uncommitted changes on the same connection.
+  Rankings can differ from InnoDB
 
 Changing between `?db=mysql` and the default starts a clean site. A bundle built
 with `MYSQL_SNAPSHOT=0` has no snapshot for this mode, so its first boot runs the

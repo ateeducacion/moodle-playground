@@ -13,8 +13,8 @@ related:
 supersedes: []
 superseded_by: []
 ai_assistance:
-  tool: "Claude Code"
-  model: "Claude Fable 5.2"
+  tool: "Claude Code, Codex"
+  model: "Claude Fable 5.2, GPT-6"
 ---
 
 # ADR-0056: Offer the MySQL dialect on the SQLite file as an opt-in database mode
@@ -205,16 +205,17 @@ selected with `?db=mysql`. The default stays the SQLite PDO driver.
   `DELETE` with table aliases, `HAVING` without `GROUP BY`, adding months to the
   last days of a month, and the tables of `information_schema` that it lacks.
 - It is MySQL's dialect on SQLite's engine, so some behaviour differs:
-  - named locks are local to the connection and never wait;
-  - equality and unique keys ignore case for ASCII letters only, while `LIKE`
-    and sorting also ignore accents;
-  - `=` between a `DATE` and a `DATETIME` column is never true, and a `_bin` column
-    compared with an ordinary one follows the one on the left;
-  - there are no views, triggers, routines or generated columns;
-  - integer and decimal ranges are checked in tables created or rebuilt with
-    version 0.4.1 or later. Even `BIGINT UNSIGNED` has SQLite's signed 64-bit limit;
-  - a string is compared as a number only when all of it is one, and two columns
-    of different types follow SQLite's rules, so that indexes can be used;
+  - Named locks are local to the connection and never wait.
+  - Plain equality and unique keys ignore case for ASCII letters only. On Moodle's
+    usual text columns, `LIKE`, sorting, ranges, `GROUP BY` and `DISTINCT` also
+    ignore accents. A binary collation takes precedence within the same character set.
+  - A `DATE` and a `DATETIME` at midnight can compare equal but remain distinct
+    in a `UNION`.
+  - There are no views, triggers, routines or generated columns.
+  - Integer and decimal ranges are checked in tables created or rebuilt with
+    version 0.4.1 or later. Even `BIGINT UNSIGNED` has SQLite's signed 64-bit limit.
+  - Since 0.4.2 a numeric lookup on a text column in a `SELECT` uses each value's
+    numeric prefix. This can require a scan. Use a string for an exact code lookup.
   - `WITH ROLLUP` and the less common functions fail with an error instead of
     giving another answer.
 
