@@ -16,6 +16,7 @@ const FAKE_TAR = `data:text/javascript,${encodeURIComponent(`
   export const createDecodedTarStream = async (bytes, codec) => [bytes.length, codec];
   export const extractTarStreamToPhp = async (stream, php, root) => {
     (php.extracted ||= []).push([...stream, root]);
+    await globalThis.mountHeld;
   };`)}`;
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -299,6 +300,19 @@ describe("php-worker console", () => {
     };
     assert.match((await run("course:list")).stderr, /allocation failed/);
     state.runResult = succeed;
+    // Nor does a command start that is cancelled while moosh is unpacked.
+    const ran = runs().length;
+    let release;
+    globalThis.mountHeld = new Promise((resolve) => {
+      release = resolve;
+    });
+    const id = start("course:create c --run");
+    await until(() => state.runtimes.at(-1).extracted);
+    post({ kind: "cancel-command", id });
+    release();
+    globalThis.mountHeld = null;
+    await settle();
+    assert.equal(runs().length, ran);
     assert.equal((await run("course:list")).exitCode, 0);
     assert.equal(state.runtimes.length, before + 1);
   });

@@ -953,9 +953,9 @@ async function runConsoleCommand({ id, command }) {
     }
   }
   await enqueueConsoleTask(async (php) => {
+    if (tool === "moosh") await mountMoosh(php);
     // The shell gives up on a command when the runtime restarts before it.
     if (activeCommand !== job) return;
-    if (tool === "moosh") await mountMoosh(php);
     const startedAt = performance.now();
     const result = await executeConsoleScript(
       php,
