@@ -25,7 +25,7 @@ admin/cli/scheduled_task.php --list
   suggestions.
 - Ctrl + backtick works when the focus is outside the page of the site.
 - When a command that changes the site ends with code 0, the page of the site is
-  reloaded.
+  reloaded, unless another page or a form is already waiting for its turn.
 - There is no shell. Quotes and the backslash work, but `|`, `;`, `>` and `$()`
   are plain text. Put class names in quotes:
   `task:run '\core\task\cache_cleanup_task'`.
@@ -67,7 +67,7 @@ request queue, and runs it in the PHP of the site. It answers with
 
 moosh is a separate file of about 0.4 MB. The browser downloads it when you open
 the console on Moodle 5.2 or newer, not when Moodle starts. `make build-moosh`
-builds it.
+builds it, and `make bundle` too if Composer is installed.
 
 ### Update moosh
 

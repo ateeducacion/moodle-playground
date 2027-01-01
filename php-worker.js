@@ -475,6 +475,9 @@ function resetRuntime(reason, { force = false } = {}) {
   requestCount = 0;
   runtimeStatePromise = null;
   readyPhp = null;
+  // They would keep the memory of the old runtime.
+  cronScriptRuntime = null;
+  mooshRuntime = null;
   phpInfoCapturePromise = null;
   automaticPhpInfoAttempted = false;
   activeRuntimeConfig = null;
@@ -721,8 +724,8 @@ async function executePhpRequest(state, serializedRequest) {
  * Discard a runtime that hit a fatal WASM error, keeping its state for the next
  * boot. Returns null when a restart will happen, or why it was declined.
  *
- * `background` is for a crash outside any page request (cron): it always
- * restarts, and the user keeps their session.
+ * `background` is for a crash outside any page request (cron, the console): it
+ * always restarts, and the user keeps their session.
  */
 async function recoverFromFatalError(error, { background = false } = {}) {
   // Capture the current PHP instance reference BEFORE resetRuntime()
@@ -796,6 +799,10 @@ async function recoverFromFatalError(error, { background = false } = {}) {
 // Let a page finish loading its assets before cron takes the PHP runtime.
 const CRON_QUIET_MS = 1_000;
 let pendingRequests = 0;
+// Only the pages, for the console. Not what a page asks for in the background:
+// only a navigation asks for HTML.
+let pendingPages = 0;
+const isPage = (request) => /text\/html/u.test(request?.headers?.accept);
 let lastRequestAt = 0;
 let cronParam = null;
 let cronScheduler = null;
@@ -891,10 +898,14 @@ function startCron() {
 // --- Console ----------------------------------------------------------------
 // See docs/architecture/adr/ADR-0057-moosh-console.md
 
-// The command that waits or runs: { id, cancelled }.
+// The command that waits or runs: { id, finish }.
 let activeCommand = null;
 // The runtime that has the files of moosh.
 let mooshRuntime = null;
+// The download of moosh: 0.4 MB, kept for the next runtime.
+let mooshArchive = null;
+// Whether PHP crashed in the middle of the list of commands.
+let listCrashed = false;
 
 // Run a line typed in the console and answer once with "command-result".
 // Nothing here may log the command or its output: they can contain passwords.
@@ -924,20 +935,27 @@ async function runConsoleCommand({ id, command }) {
     return;
   }
 
-  const job = { id, cancelled: false };
-  activeCommand = job;
   const finish = (result) => {
+    // Already answered: it was cancelled.
+    if (activeCommand !== job) return;
     activeCommand = null;
     reply(result);
   };
-  await enqueueConsoleTask(async (php) => {
-    const { tool, name, args, access } = resolved;
-    if (tool === "moosh") await mountMoosh(php);
-    // The shell gives up on a command when the runtime restarts before it.
-    if (job.cancelled) {
-      finish({ stderr: "Cancelled." });
+  const job = { id, finish };
+  activeCommand = job;
+  const { tool, name, args, access } = resolved;
+  if (tool === "moosh") {
+    try {
+      await downloadMoosh();
+    } catch (error) {
+      finish({ stderr: error.message });
       return;
     }
+  }
+  await enqueueConsoleTask(async (php) => {
+    // The shell gives up on a command when the runtime restarts before it.
+    if (activeCommand !== job) return;
+    if (tool === "moosh") await mountMoosh(php);
     const startedAt = performance.now();
     const result = await executeConsoleScript(
       php,
@@ -947,7 +965,10 @@ async function runConsoleCommand({ id, command }) {
     );
     finish({
       ...result,
-      changed: access === "write" && result.exitCode === 0,
+      // The shell then loads the page again. That would cancel a page or a form
+      // that waits for its turn.
+      changed:
+        access === "write" && result.exitCode === 0 && pendingPages === 0,
       durationMs: Math.round(performance.now() - startedAt),
     });
   }, finish);
@@ -956,7 +977,18 @@ async function runConsoleCommand({ id, command }) {
 async function listConsoleCommands() {
   const publish = (mooshList) =>
     postShell({ kind: "command-list", commands: buildConsoleCommands(mooshList) });
-  if (!isMooshSupported(getBranchMetadata(moodleBranch)?.version)) {
+  // The shell asks again after every start, so a list that crashes PHP would
+  // restart it for ever.
+  if (
+    listCrashed ||
+    !isMooshSupported(getBranchMetadata(moodleBranch)?.version)
+  ) {
+    publish("");
+    return;
+  }
+  try {
+    await downloadMoosh();
+  } catch {
     publish("");
     return;
   }
@@ -964,7 +996,10 @@ async function listConsoleCommands() {
     async (php) => {
       await mountMoosh(php);
       const script = buildMooshScript("list", ["--raw"], activeWebRoot);
-      publish((await executeConsoleScript(php, script)).stdout);
+      listCrashed = true;
+      const { stdout } = await executeConsoleScript(php, script);
+      listCrashed = false;
+      publish(stdout);
     },
     // The scripts of admin/cli still work without moosh.
     () => publish(""),
@@ -977,13 +1012,19 @@ function enqueueConsoleTask(task, onError) {
   pendingRequests += 1;
   const turn = requestQueue.then(async () => {
     try {
-      const { php } = await getRuntimeState();
+      const { php } = await getRuntimeState().catch((error) => {
+        // The progress of the boot locks the shell until "ready" or "error".
+        postShell({ kind: "error", detail: formatErrorDetail(error) });
+        throw error;
+      });
       await task(php);
     } catch (error) {
       onError({
         stderr: `The command could not run: ${error?.message || error}`,
       });
-      if (isFatalWasmError(error)) await restartInBackground(error);
+      if (error?.phpStopped || isFatalWasmError(error)) {
+        await restartInBackground(error);
+      }
     } finally {
       pendingRequests -= 1;
       lastRequestAt = Date.now();
@@ -999,8 +1040,14 @@ async function executeConsoleScript(php, script) {
   try {
     response = await php.run(script, { usesOpcache: false });
   } catch (error) {
-    // php.run() also throws when the exit code is not 0.
-    if (!isPhpExecutionFailure(error) || !error.response) throw error;
+    // php.run() also throws when the exit code is not 0. Any other error
+    // stopped PHP halfway: it cannot run anything else, whatever the error is.
+    if (!isPhpExecutionFailure(error)) {
+      const stopped = new Error(error?.message || String(error), { cause: error });
+      stopped.phpStopped = true;
+      throw stopped;
+    }
+    if (!error.response) throw error;
     response = error.response;
   }
   // Without the colours, which the scripts of admin/cli always print.
@@ -1012,15 +1059,27 @@ async function executeConsoleScript(php, script) {
   };
 }
 
-// moosh is not part of the core bundle: most visits do not use it.
+// moosh is not part of the core bundle: most visits do not use it. Outside the
+// request queue, so that no page waits for the download.
+function downloadMoosh() {
+  mooshArchive ??= (async () => {
+    const response = await fetch(new URL(MOOSH_ASSET, appRootUrl));
+    if (!response.ok) {
+      throw new Error(`Unable to download moosh: ${response.status}`);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  })().catch((error) => {
+    mooshArchive = null;
+    throw error;
+  });
+  return mooshArchive;
+}
+
 async function mountMoosh(php) {
   if (mooshRuntime === php) return;
-  const response = await fetch(new URL(MOOSH_ASSET, appRootUrl));
-  if (!response.ok) {
-    throw new Error(`Unable to download moosh: ${response.status}`);
-  }
   const { createDecodedTarStream, extractTarStreamToPhp } = await import("./lib/streaming-tar-extract.js");
-  const stream = await createDecodedTarStream(new Uint8Array(await response.arrayBuffer()), "zstd");
+  // A copy: the stream may take the bytes.
+  const stream = await createDecodedTarStream((await downloadMoosh()).slice(), "zstd");
   await extractTarStreamToPhp(stream, php, MOOSH_ROOT);
   mooshRuntime = php;
 }
@@ -1112,6 +1171,8 @@ function installBridgeListener() {
     }
 
     pendingRequests += 1;
+    const pages = isPage(data.request) ? 1 : 0;
+    pendingPages += pages;
     requestQueue = requestQueue.then(async () => {
       // Safety net: if this request was externally re-dispatched with
       // _retried=true, skip the auto-retry path to prevent loops.
@@ -1226,6 +1287,7 @@ function installBridgeListener() {
       });
     }).finally(() => {
       pendingRequests -= 1;
+      pendingPages -= pages;
       lastRequestAt = Date.now();
     });
   });
@@ -1260,7 +1322,7 @@ function installMessageListener() {
         void runConsoleCommand(event.data);
       }
       if (event.data?.kind === "cancel-command" && activeCommand?.id === event.data.id) {
-        activeCommand.cancelled = true;
+        activeCommand.finish({ stderr: "Cancelled." });
       }
       if (event.data?.kind === "list-commands") {
         void listConsoleCommands();

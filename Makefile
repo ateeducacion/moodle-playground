@@ -36,9 +36,14 @@ build-version:
 build-worker:
 	npm run build-worker
 
-# moosh 2 for the console (ADR-0057). Only the console needs it.
+# moosh 2 for the console (ADR-0057). Only the console needs it, so a bundle that
+# does not need Composer can still be built without it.
 build-moosh:
-	npm run build-moosh
+	@if command -v composer >/dev/null 2>&1; then \
+		npm run build-moosh; \
+	else \
+		echo "WARNING: moosh needs Composer, which was not found. Without moosh, the console only runs the scripts of admin/cli."; \
+	fi
 
 # Fast prepare for local iteration: install deps and rebuild the worker bundle only.
 prepare: deps build-version build-worker

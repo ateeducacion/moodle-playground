@@ -35,6 +35,7 @@ const { state } = await import(FAKE_URL);
 const shell = [];
 const downloads = [];
 let mooshStatus = 200;
+let mooshHeld = null;
 const waiters = new Map();
 let bridge = null;
 const bridgeName = createPhpBridgeChannel("s1");
@@ -62,6 +63,7 @@ globalThis.fetch = async (url) => {
   }
   if (String(url).endsWith(MOOSH_ASSET)) {
     downloads.push(String(url));
+    await mooshHeld;
     return new Response("tar", { status: mooshStatus });
   }
   return new Response("missing", { status: 404 });
@@ -88,7 +90,7 @@ async function until(predicate) {
 const settle = async () => {
   for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
 };
-function send(url) {
+function send(url, headers = {}) {
   count += 1;
   const id = `r${count}`;
   return new Promise((resolve) => {
@@ -101,7 +103,7 @@ function send(url) {
           request: {
             url: `https://example.test${url}`,
             method: "GET",
-            headers: {},
+            headers,
           },
         },
       }),
@@ -145,7 +147,16 @@ describe("php-worker console", () => {
       /Unable to download moosh: 404/,
     );
     mooshStatus = 200;
-    const result = await run("course:list");
+    // No page waits for the download.
+    let release;
+    mooshHeld = new Promise((resolve) => {
+      release = resolve;
+    });
+    const waiting = start("course:list");
+    await until(() => downloads.length === 2);
+    assert.equal((await send("/index.php")).status, 200);
+    release();
+    const result = await resultOf(waiting);
     assert.equal(result.stdout, "out");
     assert.equal(result.exitCode, 0);
     assert.equal(result.changed, false);
@@ -162,6 +173,26 @@ describe("php-worker console", () => {
   it("tells whether a command changed the site", async () => {
     assert.equal((await run("course:create c")).changed, false);
     assert.equal((await run("course:create c --run")).changed, true);
+    // Another page is on its way: a reload would cancel it.
+    let release;
+    state.runResult = () =>
+      new Promise((resolve) => {
+        release = () => resolve(succeed);
+      });
+    const waiting = start("course:create c --run");
+    await until(() => release);
+    const page = send("/course/edit.php", { accept: "text/html,*/*" });
+    release();
+    assert.equal((await resultOf(waiting)).changed, false);
+    await page;
+    // What a page asks for in the background does not count.
+    release = null;
+    const next = start("course:create c --run");
+    await until(() => release);
+    const background = send("/lib/ajax/service.php");
+    release();
+    assert.equal((await resultOf(next)).changed, true);
+    await background;
     // php.run() rejects when the exit code is not 0.
     state.runResult = () => {
       throw Object.assign(
@@ -234,10 +265,14 @@ describe("php-worker console", () => {
     const id = start("course:create c --run");
     post({ kind: "cancel-command", id: "another" });
     post({ kind: "cancel-command", id });
+    assert.equal((await resultOf(id)).stderr, "Cancelled.");
+    // The next command does not have to wait for its turn in the queue.
+    state.runResult = succeed;
+    const next = start("course:list");
     release();
     await page;
-    assert.equal((await resultOf(id)).stderr, "Cancelled.");
-    assert.equal(runs().length, before);
+    assert.equal((await resultOf(next)).exitCode, 0);
+    assert.equal(runs().length, before + 1);
     state.handler = null;
   });
 
@@ -255,6 +290,48 @@ describe("php-worker console", () => {
     assert.equal(state.runtimes.length, before + 1);
     assert.equal(state.runtimes.at(-1).extracted.length, 1);
     assert.equal((await send("/index.php")).status, 200);
+  });
+
+  it("starts a new runtime after any error that stopped PHP halfway", async () => {
+    const before = state.runtimes.length;
+    state.runResult = () => {
+      throw new RangeError("Array buffer allocation failed");
+    };
+    assert.match((await run("course:list")).stderr, /allocation failed/);
+    state.runResult = succeed;
+    assert.equal((await run("course:list")).exitCode, 0);
+    assert.equal(state.runtimes.length, before + 1);
+  });
+
+  it("does not list the commands again after the list crashed PHP", async () => {
+    const before = { runtimes: state.runtimes.length, lists: lists().length };
+    state.runResult = crash;
+    post({ kind: "list-commands" });
+    await until(() => state.runtimes.length > before.runtimes);
+    // What the shell does after every start.
+    post({ kind: "list-commands" });
+    await until(() => lists().length === before.lists + 2);
+    await settle();
+    assert.equal(state.runtimes.length, before.runtimes + 1);
+    assert.ok(lists().at(-1).commands.length > 0);
+    state.runResult = succeed;
+    assert.equal((await run("course:list")).exitCode, 0);
+  });
+
+  it("tells the shell when PHP does not start for a command", async () => {
+    state.runResult = crash;
+    state.bootstrapError = new Error("no space");
+    await run("course:list");
+    await settle();
+    const mark = shell.length;
+    assert.match((await run("course:list")).stderr, /no space/);
+    const last = shell
+      .slice(mark)
+      .findLast((m) => ["progress", "error"].includes(m.kind));
+    assert.equal(last.kind, "error");
+    state.bootstrapError = null;
+    state.runResult = succeed;
+    assert.equal((await run("course:list")).exitCode, 0);
   });
 
   it("only offers the scripts of admin/cli before Moodle 5.2", async () => {
