@@ -511,6 +511,19 @@ describe("remote host boot", () => {
     );
   });
 
+  it("reports a failure only on the active landing document", async () => {
+    const harness = createHarness();
+    await bootUntilWorkerReady(harness);
+    setFrameDocument(harness, { path: "/slow.php" });
+    harness.frame.window.document.firstChild = {
+      nodeType: 8,
+      data: "moodle-playground:failed-navigation",
+    };
+    harness.frameEl.dispatchEvent(new harness.win.Event("load"));
+    const ready = harness.shellMessages().find((m) => m.kind === "frame-ready");
+    assert.equal(ready.failed, true);
+  });
+
   it("uses the requested deep link and a session blueprint over the worker hint", async () => {
     const stored = { steps: [{ step: "setSiteOption" }] };
     const harness = createHarness({
@@ -1069,6 +1082,7 @@ describe("remote host service worker control", () => {
     const error = harness.shellMessages().find((m) => m.kind === "error");
     assert.deepEqual(error, {
       kind: "error",
+      terminal: true,
       detail: "Service Worker registration failed: SecurityError",
       level: "error",
       source: "service-worker-registration",

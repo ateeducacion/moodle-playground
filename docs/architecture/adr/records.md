@@ -71,6 +71,7 @@ folder and keep their original lightweight format (see
 | [ADR-0055](ADR-0055-controlled-h5p-iframes.md) | Load a controlled blank page into H5P iframes before H5P writes to them | Proposed | 2026-12-22 |
 | [ADR-0056](ADR-0056-mysql-dialect-on-sqlite.md) | Offer the MySQL dialect on the SQLite file as an opt-in database mode | Proposed | 2026-12-23 |
 | [ADR-0057](ADR-0057-moosh-console.md) | Run moosh 2 and admin/cli scripts from a console, in the runtime of the site | Proposed | 2026-12-31 |
+| [ADR-0058](ADR-0058-embed-events.md) | Report opt-in boot outcomes to the embedding page | Proposed | 2027-01-02 |
 
 PR #341 review follow-up: ADR-0033 clarifies production JS after purges,
 ADR-0034 qualifies warm-cache evidence and header visibility, and ADR-0035 covers

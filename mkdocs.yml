@@ -54,6 +54,7 @@ nav:
       - Run it locally: local-development.md
   - Using Moodle Playground:
       - Basic usage: usage.md
+      - Embedded boot events: embedded-boot-events.md
       - Console: console.md
       - URL parameters: url-parameters.md
       - Browser userscripts: browser-userscripts.md
