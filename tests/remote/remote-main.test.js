@@ -878,14 +878,16 @@ describe("remote host shell integration", () => {
     });
     harness.worker.emit("error", {});
 
-    const errors = harness
-      .shellMessages()
-      .filter((m) => m.kind === "error")
-      .map((m) => m.detail);
-    assert.deepEqual(errors, [
-      "Unexpected token | file=php-worker.bundle.js | line=3 | col=9",
-      "php-worker failed before signalling readiness.",
-    ]);
+    const errors = harness.shellMessages().filter((m) => m.kind === "error");
+    assert.deepEqual(
+      errors.map((m) => m.detail),
+      [
+        "Unexpected token | file=php-worker.bundle.js | line=3 | col=9",
+        "php-worker failed before signalling readiness.",
+      ],
+    );
+    // The boot can still succeed after an uncaught worker exception.
+    assert.ok(errors.every((m) => !m.terminal));
     assert.equal(
       harness.status(),
       "php-worker failed before signalling readiness.",

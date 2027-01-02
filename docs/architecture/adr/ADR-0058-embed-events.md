@@ -1,9 +1,9 @@
 ---
 id: ADR-0058
 title: "Report opt-in boot outcomes to the embedding page"
-status: Proposed
+status: Accepted
 date: 2027-01-02
-deciders: []
+deciders: [erseco]
 reviewers: []
 related:
   issues: [468]
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed. This document defines a candidate contract. See the [deployment guide](../../embedded-boot-events.md) for the initial implementation.
+Accepted. See the [deployment guide](../../embedded-boot-events.md) for how to use it.
 
 ## Context
 
@@ -60,7 +60,7 @@ also block startup before the remote frame loads.
 
 ## Decision
 
-Propose option 1. Only the outer Playground shell may send a usage message
+Adopt option 1. Only the outer Playground shell may send a usage message
 to its immediate parent. Require both a deployment-controlled, single exact
 HTTPS parent origin and an explicit per-boot opt-in from that parent.
 Reject missing, wildcard or opaque origins. Never derive permission from a
@@ -88,9 +88,21 @@ as the explicit target of `window.parent.postMessage`:
 - **Completed** means the first landing frame is ready and the runtime is
   ready for the same attempt, in either order. This does not certify page content.
 - **Failed** means startup stopped with a terminal error before completion,
-  including blocked service worker setup. Ignore recoverable errors.
+  including blocked service worker setup. Ignore recoverable errors, such as
+  an uncaught exception in a worker that already started: a boot that really
+  fails still ends in a 5xx landing page.
 - Close the attempt on either outcome, even when silent. Ignore stale frames,
   navigation and later errors. A fresh launch requires fresh opt-in.
+- Close the attempt on `beforeunload` too. Firefox and WebKit reject the
+  requests in flight when a navigation starts, and that is not a failed boot.
+- A problem in this hook must never stop the boot.
+
+Set `$CFG->allowframembedding = true` in the generated `config.php` of every
+deployment. Otherwise Moodle sends `X-Frame-Options: sameorigin`, the browser
+refuses the landing page under a parent on another origin, and no embedded boot
+can complete. That block does not depend on the reporting field, so the setting
+does not either. A deployer who wants to limit the parents sends a
+`frame-ancestors` policy with the Playground's own pages.
 
 Build messages from constants. Exclude timestamps, durations, identifiers,
 URLs, typed text, error details and blueprint metadata. Defer blueprint
@@ -119,6 +131,9 @@ schema before counting. A host could correlate arrival time with its own
 session data. The payload alone cannot guarantee anonymity. The deployer
 must document any onward transfer, destination and retention.
 
+Without a `frame-ancestors` policy any site can frame Moodle. That permits
+clickjacking, against a demo site whose data stays in the visitor's browser.
+
 ## Validation
 
 Before release, test in Chromium, Firefox and WebKit with separate origins:
@@ -130,6 +145,9 @@ Before release, test in Chromium, Firefox and WebKit with separate origins:
 - Compare received objects exactly with the two examples. Put sentinel
   values in URLs, blueprint names and errors. Verify none reach the parent.
 - Confirm the hook adds no network requests or persistent storage writes.
+- Embed a real boot with the sample in the guide, so that Moodle's own frame
+  headers are part of the test. Regular WebKit runs skip it, because WebKit
+  blocks the local HTTP server inside an HTTPS page.
 
 ## Follow-up work
 
