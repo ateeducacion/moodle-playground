@@ -610,7 +610,14 @@ function bindShellChannel() {
   channel.addEventListener("message", (event) => {
     const message = event.data;
 
-    bootEvents?.signal(message.kind);
+    if (
+      message.kind === "boot-failed" ||
+      (message.kind === "error" && message.terminal)
+    ) {
+      bootEvents?.signal("error");
+    } else if (message.kind === "ready" || message.kind === "frame-ready") {
+      bootEvents?.signal(message.kind);
+    }
     switch (message.kind) {
       case "progress":
         setUiLocked(true);

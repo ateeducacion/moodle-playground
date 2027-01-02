@@ -174,6 +174,7 @@ function reportServiceWorkerFailure(scopeId, error) {
   setOverlayVisible(true);
   emit(scopeId, {
     kind: "error",
+    terminal: true,
     detail,
     level: unsupported ? "warning" : "error",
     source: unsupported
@@ -823,7 +824,7 @@ async function bootstrapRemote() {
   phpWorker.addEventListener("error", (event) => {
     const detail = describeWorkerError(event);
     setRemoteProgress(detail);
-    emit(scopeId, { kind: "error", detail });
+    emit(scopeId, { kind: "error", terminal: true, detail });
   });
 
   saveSessionState(scopeId, {
@@ -859,6 +860,7 @@ bootstrapTask.catch((error) => {
   setOverlayVisible(true);
   emit(scopeId, {
     kind: "error",
+    terminal: true,
     summary: message,
     // Firefox stacks omit the message, including the ownership-conflict advice.
     detail: error?.stack?.includes(message)

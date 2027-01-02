@@ -1069,6 +1069,7 @@ describe("remote host service worker control", () => {
     const error = harness.shellMessages().find((m) => m.kind === "error");
     assert.deepEqual(error, {
       kind: "error",
+      terminal: true,
       detail: "Service Worker registration failed: SecurityError",
       level: "error",
       source: "service-worker-registration",

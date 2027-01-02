@@ -339,7 +339,7 @@ function buildScopedUrl(url, { scopeId, runtimeId, requestPath }) {
   return new URL(`${scopedPath}`, url.origin);
 }
 
-async function forwardToPhpWorker({ request, scopeId }) {
+async function forwardToPhpWorker({ request, scopeId, navigation }) {
   const bridge = ensureBridge(scopeId);
   const id = createWorkerRequestId();
   const serialized = await serializeRequest(request);
@@ -351,7 +351,7 @@ async function forwardToPhpWorker({ request, scopeId }) {
     }, 300000);
 
     pending.set(id, { resolve, timeoutId });
-    bridge.postMessage({ kind: "http-request", id, request: serialized });
+    bridge.postMessage({ kind: "http-request", id, navigation, request: serialized });
   });
 }
 
@@ -545,6 +545,7 @@ self.addEventListener("fetch", (event) => {
         // Cache miss — forward to worker, then cache successful non-HTML responses.
         const fresh = await patchH5pIframeResponse(await forwardToPhpWorker({
           request: buildPhpRequest(event.request, forwardedUrl, earlyBody),
+          navigation: event.request.mode === "navigate",
           runtimeId,
           scopeId,
         }).catch((error) => buildErrorResponse(formatErrorDetail(error))), scopedRequest);
@@ -565,6 +566,7 @@ self.addEventListener("fetch", (event) => {
 
       const response = await forwardToPhpWorker({
         request: buildPhpRequest(event.request, forwardedUrl, earlyBody),
+        navigation: event.request.mode === "navigate",
         runtimeId,
         scopeId,
       }).catch((error) => buildErrorResponse(formatErrorDetail(error)));

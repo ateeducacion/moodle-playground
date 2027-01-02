@@ -469,11 +469,16 @@ describe("sw.js fetch routing", () => {
       );
     });
     const page = await dispatchFetch(
-      makeRequest(`${BASE}/playground/sA/rA/index.php?x=1`),
+      makeRequest(
+        `${BASE}/playground/sA/rA/index.php?x=1`,
+        {},
+        { mode: "navigate" },
+      ),
       { clientId: "c1" },
     );
     const sent = bridge("sA").posted[0];
     assert.equal(sent.kind, "http-request");
+    assert.equal(sent.navigation, true);
     assert.equal(sent.request.method, "GET");
     assert.equal(sent.request.url, `${ORIGIN}/index.php?x=1`);
     assert.equal(page.response.headers.has("content-length"), false);

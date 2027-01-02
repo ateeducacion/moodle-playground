@@ -108,11 +108,12 @@ for (const outcome of ["completed", "failed"]) {
     const frame = await embed(page);
     await send(page, "enable");
     expect(await flush(page)).toEqual([]);
-    await emit(frame, "ready");
+    // A recoverable PHP asset error must not end the boot.
+    await emit(frame, "ready", "error");
     expect(await flush(page)).toEqual([]);
     await emit(
       frame,
-      outcome === "completed" ? "frame-ready" : "error",
+      outcome === "completed" ? "frame-ready" : "boot-failed",
       "frame-ready",
       "ready",
       "error",
