@@ -107,6 +107,10 @@ $CFG->backuptempdir = '${escapePhpSingleQuoted(MOODLEDATA_ROOT)}/temp/backup';
 $CFG->admin = '${escapePhpSingleQuoted(adminDirectory)}';
 $CFG->alternative_component_cache = '${escapePhpSingleQuoted(resolvedComponentCachePath)}';
 $CFG->directorypermissions = 0777;
+// Moodle would send X-Frame-Options: sameorigin, which leaves a blank page when
+// another site embeds the playground.
+// See docs/architecture/adr/ADR-0058-embed-events.md.
+$CFG->allowframembedding = true;
 $CFG->sslproxy = false;
 $CFG->reverseproxy = false;
 $CFG->disableupdatenotifications = true;

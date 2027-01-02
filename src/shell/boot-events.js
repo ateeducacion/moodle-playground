@@ -10,6 +10,7 @@ export function observeBoot(host) {
   function close() {
     closed = true;
     host.removeEventListener("message", receive);
+    host.removeEventListener("beforeunload", close);
   }
 
   function receive({ source, origin: sender, data }) {
@@ -28,18 +29,20 @@ export function observeBoot(host) {
   // The iframe load event can precede the config fetch. Store only the
   // sender origin until the deployment's allowlist is available.
   host.addEventListener("message", receive);
+  // Firefox and WebKit reject the requests in flight when a navigation starts,
+  // while this document still runs. Leaving the page is not a failed boot.
+  host.addEventListener("beforeunload", close);
   return {
     configure(value) {
-      if (
-        typeof value !== "string" ||
-        !value.startsWith("https://") ||
-        !URL.canParse(value) ||
-        new URL(value).origin !== value
-      ) {
-        close();
-        return;
+      // Not URL.canParse: older browsers lack it, and a throw here stops the boot.
+      let url = null;
+      try {
+        url = new URL(value);
+      } catch {
+        // Missing or malformed: reporting stays off.
       }
-      origin = value;
+      if (url?.protocol === "https:" && url.origin === value) origin = value;
+      else close();
     },
     close,
     signal(kind) {

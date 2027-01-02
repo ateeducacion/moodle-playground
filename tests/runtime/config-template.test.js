@@ -38,6 +38,11 @@ describe("createMoodleConfigPhp", () => {
     assert.ok(config.includes("$CFG->dbtype = 'sqlite3'"));
   });
 
+  it("lets a page on another origin embed Moodle", () => {
+    const config = createMoodleConfigPhp(baseParams);
+    assert.ok(config.includes("$CFG->allowframembedding = true;\n"));
+  });
+
   it("selects the patched SQLite driver by default", () => {
     for (const dbDialect of [undefined, "sqlite", "other"]) {
       const config = createMoodleConfigPhp({ ...baseParams, dbDialect });

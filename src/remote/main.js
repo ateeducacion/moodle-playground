@@ -825,10 +825,12 @@ async function bootstrapRemote() {
   if (document.visibilityState === "hidden") postVisibility();
   const workerReadyMessage = await workerReadyPromise;
   // Errors before readiness fail the boot inside waitForPhpWorkerReady().
+  // Later ones are not terminal: an uncaught exception does not stop the worker,
+  // and a boot that really fails ends in a 5xx landing page.
   phpWorker.addEventListener("error", (event) => {
     const detail = describeWorkerError(event);
     setRemoteProgress(detail);
-    emit(scopeId, { kind: "error", terminal: true, detail });
+    emit(scopeId, { kind: "error", detail });
   });
 
   saveSessionState(scopeId, {

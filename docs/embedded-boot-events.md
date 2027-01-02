@@ -20,6 +20,14 @@ non-default port if applicable. Paths, trailing slashes and wildcards do
 not work. Remove the field to disable the feature. URL parameters and
 blueprints cannot enable it.
 
+Moodle pages can be embedded from any origin, with or without this field. To
+limit which sites can embed your deployment, configure your web server to send
+this header with `index.html` and `remote.html`:
+
+```text
+Content-Security-Policy: frame-ancestors 'self' https://courses.example.org
+```
+
 ## Embed after consent
 
 Run the following on the parent page after obtaining any required consent.
@@ -43,6 +51,7 @@ Change the URL to your own Playground installation. The counters stay in memory.
         Object.keys(data).length !== 3 ||
         !["completed", "failed"].includes(data.outcome)) return;
     counts[data.outcome]++;
+    enabled = false; // The shell can reload later: count only its first boot.
   });
 
   frame.addEventListener("load", () => {
@@ -60,8 +69,12 @@ Change the URL to your own Playground installation. The counters stay in memory.
 
 Only the immediate parent can opt in. Each new shell document starts
 without consent. A disable message closes the current opportunity, even
-if another enable follows. Reload the iframe to start over. In-place resets
-and toolbar actions do not open a new reporting window.
+if another enable follows. Resetting the playground does not open a new
+reporting window, but some actions reload the shell: applying another PHP,
+Moodle or OPcache setting, importing a blueprint, and the first visit, while
+the Service Worker takes control. That is why the sample sends enable on every
+`load` until it receives an outcome, and then stops. To count another boot, set
+`enabled` to `true` and reload the iframe.
 
 ## Interpret the results
 
@@ -80,8 +93,8 @@ The complete set of possible messages is:
 - **Failed** means the shell detected a startup failure before completion.
   No error detail, page URL, blueprint, role, timestamp or identifier is included.
 - **Silence** is unknown. A fast boot or early failure can finish before the
-  enable message arrives. Missing configuration, a closed tab or an interrupted
-  load can also leave no result. There is no replay.
+  enable message arrives. Missing configuration, a closed tab, leaving the
+  page or an interrupted load can also leave no result. There is no replay.
 
 Count at most one result per initial boot. Compute the success rate only
 among observed outcomes. The parent can associate message arrival with

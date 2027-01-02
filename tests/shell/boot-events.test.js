@@ -19,7 +19,7 @@ function setup() {
       }),
     );
   }
-  return { boot, send, messages };
+  return { boot, host, send, messages };
 }
 
 test("standalone and invalid deployment origins stay silent", () => {
@@ -85,4 +85,27 @@ test("early failure closes the attempt, without replay", () => {
   assert.deepEqual(messages, [
     [{ type: "moodle-playground:boot", version: 1, outcome: "failed" }, origin],
   ]);
+});
+
+test("leaving the page closes the attempt", () => {
+  const { boot, host, send, messages } = setup();
+  boot.configure(origin);
+  send();
+  host.dispatchEvent(new Event("beforeunload"));
+  // Firefox and WebKit then reject the requests in flight.
+  boot.signal("error");
+  assert.deepEqual(messages, []);
+});
+
+test("browsers without URL.canParse still report", (t) => {
+  const { canParse } = URL;
+  t.after(() => {
+    URL.canParse = canParse;
+  });
+  delete URL.canParse;
+  const { boot, send, messages } = setup();
+  boot.configure(origin);
+  send();
+  boot.signal("error");
+  assert.equal(messages.length, 1);
 });
