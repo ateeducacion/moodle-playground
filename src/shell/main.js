@@ -51,6 +51,7 @@ import {
 } from "../shared/version-resolver.js";
 import { initBlueprintEditor } from "./blueprint-editor.js";
 import { escapeHtml } from "./blueprint-editor-core.js";
+import { observeBoot } from "./boot-events.js";
 import { initCliConsole } from "./cli-console.js";
 
 const els = {
@@ -113,6 +114,7 @@ const cliConsole = initCliConsole({
   reloadSite: () => postToRemote({ kind: "refresh-site" }),
 });
 let config;
+const bootEvents = observeBoot(window);
 let currentRuntimeId;
 let currentPhpVersion = DEFAULT_PHP_VERSION;
 let currentMoodleBranch = null;
@@ -296,6 +298,7 @@ async function ensureRuntimeServiceWorker() {
     );
     await navigator.serviceWorker?.ready;
   } catch (error) {
+    bootEvents?.signal("error");
     reportServiceWorkerFailure(error);
     return false;
   }
@@ -340,6 +343,7 @@ async function updateFrame() {
   });
   instanceId = createInstanceId();
   url.searchParams.set("instance", instanceId);
+  if (channel) bootEvents?.close();
   channel?.close();
   bindShellChannel();
   if (pendingCleanBoot) {
@@ -606,6 +610,7 @@ function bindShellChannel() {
   channel.addEventListener("message", (event) => {
     const message = event.data;
 
+    bootEvents?.signal(message.kind);
     switch (message.kind) {
       case "progress":
         setUiLocked(true);
@@ -901,6 +906,7 @@ function flushRemotePersistence(timeoutMs = 60_000) {
 
 async function main() {
   config = await loadPlaygroundConfig();
+  bootEvents?.configure(config.bootEventParentOrigin);
   activeBlueprint = await resolveBlueprint({
     scopeId,
     location: window.location,
@@ -1146,6 +1152,7 @@ els.reset.addEventListener("click", async () => {
 });
 
 main().catch((error) => {
+  bootEvents?.signal("error");
   setUiLocked(false);
   appendLog(formatErrorDetail(error), true);
   captureException(error, { source: "shell-main" });

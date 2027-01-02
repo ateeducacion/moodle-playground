@@ -7,7 +7,7 @@ deciders: []
 reviewers: []
 related:
   issues: [468]
-  prs: []
+  prs: [506]
   sdds: []
   adrs: []
 supersedes: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed. This document defines a candidate contract. No configuration or events are available yet.
+Proposed. This document defines a candidate contract. See the [deployment guide](../../embedded-boot-events.md) for the initial implementation.
 
 ## Context
 
@@ -133,9 +133,8 @@ Before release, test in Chromium, Firefox and WebKit with separate origins:
 
 ## Follow-up work
 
-Prototype the opt-in timing with a fast cached boot and a slow first load.
-Resolve missed handshakes before accepting the design. Publish a tested host
-example and the exact message allowlist alongside any implementation.
+Measure missed opt-ins on fast cached boots and slow first loads.
+Consider a handshake only if the loss warrants an additional message.
 
 ## References
 
