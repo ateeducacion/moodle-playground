@@ -5,6 +5,7 @@ import * as rw from "./src/shared/sw-url-rewrite.js";
 import { buildScopedCacheKey, escapeHtml } from "./src/shared/sw-url-rewrite.js";
 import { isCacheableScopedAssetPath, isCacheableScopedAssetResponse } from "./src/shared/sw-asset-cache.js";
 import { BLANK_PAGE_PATH, isH5pIframeScript, patchH5pIframeScript } from "./src/shared/sw-h5p-iframe.js";
+import { markFailedNavigation } from "./src/shared/landing-response.js";
 import { settleStaticFetch } from "./src/shared/sw-static-response.js";
 
 const bridges = new Map();
@@ -339,7 +340,7 @@ function buildScopedUrl(url, { scopeId, runtimeId, requestPath }) {
   return new URL(`${scopedPath}`, url.origin);
 }
 
-async function forwardToPhpWorker({ request, scopeId, navigation }) {
+async function forwardToPhpWorker({ request, scopeId }) {
   const bridge = ensureBridge(scopeId);
   const id = createWorkerRequestId();
   const serialized = await serializeRequest(request);
@@ -351,7 +352,7 @@ async function forwardToPhpWorker({ request, scopeId, navigation }) {
     }, 300000);
 
     pending.set(id, { resolve, timeoutId });
-    bridge.postMessage({ kind: "http-request", id, navigation, request: serialized });
+    bridge.postMessage({ kind: "http-request", id, request: serialized });
   });
 }
 
@@ -445,7 +446,7 @@ self.addEventListener("fetch", (event) => {
   const bufferedBody = ["GET", "HEAD"].includes(event.request.method)
     ? null
     : event.request.clone().arrayBuffer().catch(() => null);
-  event.respondWith((async () => {
+  const responsePromise = (async () => {
     // Keep `return await` on the async helpers below: a bare `return` lets
     // their rejection skip this catch, so the browser shows a network error
     // instead of the error page (#380).
@@ -545,7 +546,6 @@ self.addEventListener("fetch", (event) => {
         // Cache miss — forward to worker, then cache successful non-HTML responses.
         const fresh = await patchH5pIframeResponse(await forwardToPhpWorker({
           request: buildPhpRequest(event.request, forwardedUrl, earlyBody),
-          navigation: event.request.mode === "navigate",
           runtimeId,
           scopeId,
         }).catch((error) => buildErrorResponse(formatErrorDetail(error))), scopedRequest);
@@ -566,7 +566,6 @@ self.addEventListener("fetch", (event) => {
 
       const response = await forwardToPhpWorker({
         request: buildPhpRequest(event.request, forwardedUrl, earlyBody),
-        navigation: event.request.mode === "navigate",
         runtimeId,
         scopeId,
       }).catch((error) => buildErrorResponse(formatErrorDetail(error)));
@@ -591,5 +590,8 @@ self.addEventListener("fetch", (event) => {
     } catch (err) {
       return buildErrorResponse(formatErrorDetail(err));
     }
-  })());
+  })();
+  event.respondWith(event.request.mode === "navigate"
+    ? responsePromise.then(markFailedNavigation)
+    : responsePromise);
 });

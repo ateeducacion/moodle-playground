@@ -1084,19 +1084,14 @@ async function mountMoosh(php) {
   mooshRuntime = php;
 }
 
-// ADR-0058: only a final navigation failure ends startup. A PHP asset can
-// fail while the landing page is still loading. Signal before the browser
-// receives the error page and announces frame-ready.
-async function respondToRequest(data, response) {
-  const serialized = await serializeResponse(response);
-  if (data.navigation && serialized.status >= 500) {
-    postShell({ kind: "boot-failed" });
-  }
-  respond({ kind: "http-response", id: data.id, response: serialized });
-}
-
-function respondError(data, message, status) {
-  return respondToRequest(data, buildLoadingResponse(message, status));
+/** Send an error page back through the bridge channel. */
+async function respondError(id, message, status) {
+  const response = buildLoadingResponse(message, status);
+  respond({
+    kind: "http-response",
+    id,
+    response: await serializeResponse(response),
+  });
 }
 
 // PHP.run() interpolates only the stderr stream. An engine fatal can exit 255
@@ -1192,7 +1187,11 @@ function installBridgeListener() {
         const response = await executePhpRequest(state, data.request);
         // Detect plugin installations from Moodle's native admin UI
         detectPluginInstall(data.request, response, activeWebRoot);
-        await respondToRequest(data, response);
+        respond({
+          kind: "http-response",
+          id: data.id,
+          response: await serializeResponse(response),
+        });
       } catch (error) {
         // Emscripten network errors (Firefox/Safari): outbound curl calls
         // in WASM cannot reach external hosts. Notify the shell with a
@@ -1204,7 +1203,7 @@ function installBridgeListener() {
             detail: `Page "${pagePath}" failed — a network call could not complete in this browser's WebAssembly runtime.`,
             path: pagePath,
           });
-          await respondError(data, `Network call failed in WebAssembly runtime (errno 23). This is a known limitation on Firefox and Safari.`, 502);
+          await respondError(data.id, `Network call failed in WebAssembly runtime (errno 23). This is a known limitation on Firefox and Safari.`, 502);
           return;
         }
 
@@ -1213,7 +1212,7 @@ function installBridgeListener() {
           // PHP.run() exiting 255 lands here, which is why the runtime
           // diagnostics are attached on this branch (#405).
           const detail = await detailWithPhpErrorLog(error);
-          await respondError(data, detail, 500);
+          await respondError(data.id, detail, 500);
           postShell({
             kind: "error",
             detail,
@@ -1238,7 +1237,7 @@ function installBridgeListener() {
             : declined
               ? `${declined}\n\n${detail}`
               : `Runtime restarting after crash. Non-idempotent request was not retried.\n\n${detail}`;
-          await respondError(data, message, status);
+          await respondError(data.id, message, status);
           if (didReset && !isRetry && !canReplay) {
             // Unlock the toolbar via ready without replaying the POST (ADR-0035).
             try {
@@ -1261,7 +1260,11 @@ function installBridgeListener() {
         try {
           const freshState = await getRuntimeState();
           const retryResponse = await executePhpRequest(freshState, data.request);
-          await respondToRequest(data, retryResponse);
+          respond({
+            kind: "http-response",
+            id: data.id,
+            response: await serializeResponse(retryResponse),
+          });
         } catch (retryError) {
           // The retry itself failed — report but don't loop.
           if (isFatalWasmError(retryError)) {
@@ -1269,7 +1272,7 @@ function installBridgeListener() {
           }
           const detail = formatErrorDetail(retryError);
           await respondError(
-            data,
+            data.id,
             `Runtime crashed again on retry. Manual reload required.\n\n${detail}`,
             503,
           );
@@ -1280,7 +1283,6 @@ function installBridgeListener() {
       // requestQueue would silently skip every later request.
       postShell({
         kind: "error",
-        terminal: data.navigation,
         detail: `[worker] request handler failed: ${error?.message || error}`,
       });
     }).finally(() => {

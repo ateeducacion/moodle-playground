@@ -611,7 +611,7 @@ function bindShellChannel() {
     const message = event.data;
 
     if (
-      message.kind === "boot-failed" ||
+      (message.kind === "frame-ready" && message.failed) ||
       (message.kind === "error" && message.terminal)
     ) {
       bootEvents?.signal("error");

@@ -2,6 +2,7 @@ import { loadBlueprint } from "../blueprint/index.js";
 import { expandShorthand } from "../blueprint/shorthand.js";
 import { parseBlueprintSource } from "../blueprint/source.js";
 import { loadPlaygroundConfig } from "../shared/config.js";
+import { landingFailed } from "../shared/landing-response.js";
 import { buildScopedSitePath } from "../shared/paths.js";
 import { createInstanceId, createShellChannel } from "../shared/protocol.js";
 import { acquireScopeOwnership } from "../shared/scope-ownership.js";
@@ -427,6 +428,7 @@ function finalizeFrameReady(scopeId, runtimeId) {
   let path = activePath;
   let href = buildEntryUrl(scopeId, runtimeId, path).toString();
   let frameDocument = null;
+  let failed = false;
 
   try {
     const frameWindow = frameEl.contentWindow;
@@ -442,6 +444,7 @@ function finalizeFrameReady(scopeId, runtimeId) {
     ) {
       return false;
     }
+    failed = landingFailed(frameWindow);
     href = currentHref;
     path = extractUnscopedPath(href, scopeId, runtimeId);
   } catch {
@@ -456,6 +459,7 @@ function finalizeFrameReady(scopeId, runtimeId) {
     lastAnnouncedFrameHref = href;
     emit(scopeId, {
       kind: "frame-ready",
+      ...(failed ? { failed: true } : {}),
       detail: `Iframe loaded for ${runtimeId}.`,
       path,
     });

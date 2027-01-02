@@ -469,16 +469,11 @@ describe("sw.js fetch routing", () => {
       );
     });
     const page = await dispatchFetch(
-      makeRequest(
-        `${BASE}/playground/sA/rA/index.php?x=1`,
-        {},
-        { mode: "navigate" },
-      ),
+      makeRequest(`${BASE}/playground/sA/rA/index.php?x=1`),
       { clientId: "c1" },
     );
     const sent = bridge("sA").posted[0];
     assert.equal(sent.kind, "http-request");
-    assert.equal(sent.navigation, true);
     assert.equal(sent.request.method, "GET");
     assert.equal(sent.request.url, `${ORIGIN}/index.php?x=1`);
     assert.equal(page.response.headers.has("content-length"), false);
@@ -587,12 +582,36 @@ describe("sw.js fetch routing", () => {
     assert.match(await response.text(), /Unknown PHP worker error\./);
   });
 
+  it("marks only failed HTML navigations, leaving subresources unchanged", async () => {
+    answerPhp("sNav", htmlReply("failure", { status: 500 }));
+    const path = `${BASE}/playground/sNav/rNav/index.php`;
+    const asset = await dispatchFetch(makeRequest(path));
+    assert.equal(await asset.response.text(), "failure");
+    const page = await dispatchFetch(
+      makeRequest(path, {}, { mode: "navigate" }),
+    );
+    assert.equal(page.response.status, 500);
+    assert.equal(
+      await page.response.text(),
+      "<!--moodle-playground:failed-navigation-->failure",
+    );
+    answerPhp("sNav", htmlReply("ok"));
+    const success = await dispatchFetch(
+      makeRequest(path, {}, { mode: "navigate" }),
+    );
+    assert.equal(await success.response.text(), "ok");
+  });
+
   it("ignores bridge messages for unknown requests and times out stalled ones", async () => {
     answerPhp("sE", () => null);
     bridge("sE")?.deliver({});
     const pendingFetch = (async () => {
       const result = dispatchFetch(
-        makeRequest(`${BASE}/playground/sE/rE/slow.php`),
+        makeRequest(
+          `${BASE}/playground/sE/rE/slow.php`,
+          {},
+          { mode: "navigate" },
+        ),
       );
       return result;
     })();
@@ -605,7 +624,9 @@ describe("sw.js fetch routing", () => {
     timer.fn();
     const { response } = await pendingFetch;
     assert.equal(response.status, 504);
-    assert.match(await response.text(), /PHP worker bridge timed out\./);
+    const html = await response.text();
+    assert.match(html, /^<!--moodle-playground:failed-navigation-->/);
+    assert.match(html, /PHP worker bridge timed out\./);
   });
 
   it("resolves unscoped subresources from a scoped referrer", async () => {

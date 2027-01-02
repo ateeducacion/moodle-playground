@@ -314,16 +314,6 @@ describe("php-worker request bridge", () => {
       shellSince(start).find((m) => m.kind === "error"),
     );
     assert.equal(error.path, "/broken.php");
-    assert.equal(
-      shellSince(start).some((m) => m.kind === "boot-failed"),
-      false,
-    );
-    const landing = await send("/broken.php", { navigation: true });
-    assert.equal(landing.status, 500);
-    assert.deepEqual(
-      shellSince(start).filter((m) => m.kind === "boot-failed"),
-      [{ kind: "boot-failed" }],
-    );
 
     state.errorLog = "   ";
     const noLog = await send("/broken.php");
