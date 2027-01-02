@@ -51,6 +51,7 @@ import {
 } from "../shared/version-resolver.js";
 import { initBlueprintEditor } from "./blueprint-editor.js";
 import { escapeHtml } from "./blueprint-editor-core.js";
+import { initCliConsole } from "./cli-console.js";
 
 const els = {
   addressForm: document.querySelector("#address-form"),
@@ -106,6 +107,10 @@ const blueprintEditor = initBlueprintEditor({
   statusEl: els.blueprintStatus,
   runButton: els.runButton,
   copyButton: els.copyBlueprintButton,
+});
+const cliConsole = initCliConsole({
+  postToRemote,
+  reloadSite: () => postToRemote({ kind: "refresh-site" }),
 });
 let config;
 let currentRuntimeId;
@@ -310,6 +315,8 @@ async function ensureRuntimeServiceWorker() {
 }
 
 async function updateFrame() {
+  cliConsole.setReady(false);
+
   if (!serviceWorkerReady) {
     serviceWorkerReady = ensureRuntimeServiceWorker();
   }
@@ -501,6 +508,11 @@ function setActivePanel(panel) {
 }
 
 function toggleSidePanel() {
+  // On phones the console covers the panel: closing it is enough if it is open.
+  const covered = cliConsole.closeOnPhone();
+  if (covered && !els.sidePanel.classList.contains("is-collapsed")) {
+    return;
+  }
   const collapsed = els.sidePanel.classList.toggle("is-collapsed");
   els.workspace.classList.toggle("is-panel-collapsed", collapsed);
   els.panelToggle.setAttribute("aria-expanded", String(!collapsed));
@@ -597,10 +609,12 @@ function bindShellChannel() {
     switch (message.kind) {
       case "progress":
         setUiLocked(true);
+        cliConsole.setReady(false);
         appendLog(`${message.title}: ${message.detail}`);
         break;
       case "ready":
         setUiLocked(false);
+        cliConsole.setReady(true);
         {
           const previousPath = currentPath;
           currentPath = isInternalRuntimePath(message.path)
@@ -675,6 +689,10 @@ function bindShellChannel() {
         appendLog(message.detail || "Persistence journal flushed.");
         pendingPersistenceFlush?.();
         pendingPersistenceFlush = null;
+        break;
+      case "command-list":
+      case "command-result":
+        cliConsole.handleMessage(message);
         break;
       case "trace":
         appendLog(message.detail || "[trace]");

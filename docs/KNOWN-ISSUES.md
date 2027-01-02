@@ -132,6 +132,11 @@ handler** API (`php.setSpawnHandler()`), which intercepts `proc_open()` calls at
 the WASM level and runs PHP scripts in-process via `php.run()`. We do not run
 commands that way yet.
 
+To run commands yourself, use the [console](console.md): it runs moosh and the
+checked scripts of `admin/cli` directly with `php.run()`, without `proc_open()`
+([ADR-0057](architecture/adr/ADR-0057-moosh-console.md)). This section is about
+commands that Moodle's own pages start.
+
 The Omeka S Playground tracks the same limitation:
 [ateeducacion/omeka-s-playground#30](https://github.com/ateeducacion/omeka-s-playground/issues/30)
 

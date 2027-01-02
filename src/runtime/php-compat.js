@@ -640,12 +640,14 @@ export function wrapPhpInstance(
 
     /**
      * Run inline PHP code. Returns a PHPResponse with .text and .errors.
+     * Code that turns OPcache off for itself leaves no bytecode to discard:
+     * with `usesOpcache: false` the next web request keeps the file cache.
      */
-    async run(code) {
+    async run(code, { usesOpcache = true } = {}) {
       try {
         return await php.run({ code });
       } finally {
-        cliOpcacheDirty = true;
+        cliOpcacheDirty ||= usesOpcache;
       }
     },
 

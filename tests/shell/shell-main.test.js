@@ -565,6 +565,32 @@ describe("shell runtime messages", () => {
     assert.ok(shell.logText().includes("Refreshing /"));
   });
 
+  it("runs a command of the console and reloads the page it changed", async () => {
+    const shell = await bootShell();
+    shell.channel().emit({ kind: "ready", path: "/my/" });
+    shell.channel().emit({ kind: "frame-ready", path: "/my/" });
+    shell.$("#console-toggle-button").click();
+    assert.deepEqual(shell.posted.at(-1).message, { kind: "list-commands" });
+    shell.$("#console-input").value = "cache:purge";
+    shell.$("#console-run").click();
+    const { kind, id, command } = shell.posted.at(-1).message;
+    assert.deepEqual([kind, command], ["run-command", "cache:purge"]);
+    shell.channel().emit({
+      kind: "command-result",
+      id,
+      stdout: "done",
+      exitCode: 0,
+      changed: true,
+    });
+    assert.deepEqual(shell.posted.at(-1).message, { kind: "refresh-site" });
+    assert.match(shell.$("#console-output").textContent, /done/);
+    assert.ok(!shell.logText().includes("cache:purge"));
+
+    // A restart of the runtime closes the prompt until the site is back.
+    shell.channel().emit({ kind: "progress", title: "Boot", detail: "x" });
+    assert.equal(shell.$("#console-input").disabled, true);
+  });
+
   it("address bar navigates within the runtime, ignoring input while locked", async () => {
     const shell = await bootShell();
     submitAddress(shell, "/ignored/");

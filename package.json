@@ -5,6 +5,7 @@
   "scripts": {
     "build:version": "node scripts/write-build-version.mjs",
     "build-worker": "node esbuild.worker.mjs",
+    "build-moosh": "node scripts/build-moosh-bundle.mjs",
     "serve": "http-server . -p ${PORT:-8080} -c-1",
     "bundle:default": "sh -c 'BRANCH=\"${BRANCH:-MOODLE_503_STABLE}\" ./scripts/build-moodle-bundle.sh'",
     "prepare:dev:pretty": "concurrently --names worker,bundle --prefix name --prefix-colors cyan,yellow \"npm:build-worker\" \"npm:bundle:default\"",

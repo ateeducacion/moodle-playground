@@ -144,6 +144,9 @@ jobs:
       - name: Build runtime worker
         run: npm run build-worker
 
+      - name: Build moosh for the console
+        run: npm run build-moosh
+
       - name: Resolve Moodle cache inputs
         id: moodle_cache
         shell: bash

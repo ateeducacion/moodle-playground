@@ -1,0 +1,426 @@
+/* -- console: a dock below the site ------------- */
+.console {
+  /* Never more than 60 % (70 % expanded) of the area below the toolbar, so
+     that part of the site stays visible on short windows. */
+  /* The orange of the toolbar is too light for white text. */
+  --console-accent: #b8530a;
+  --console-available: calc(100dvh - var(--navbar-height));
+
+  flex: 0 0 auto;
+  height: min(400px, var(--console-available) * 0.6);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #111315;
+  background: var(--color-gray-900);
+  color: var(--color-gray-200);
+  color-scheme: dark;
+}
+
+.console.is-tall {
+  height: calc(var(--console-available) * 0.7);
+}
+
+.console[hidden],
+.console [hidden] {
+  display: none;
+}
+
+.console button {
+  border: 0;
+  background: transparent;
+  color: var(--color-gray-200);
+}
+
+.console button:hover {
+  background: var(--color-gray-700);
+}
+
+.console button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.console :focus-visible,
+#console-toggle-button:focus-visible {
+  outline: 2px solid #74c0fc;
+  outline-offset: 2px;
+}
+
+.console__header {
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 0 var(--space-sm) 0 var(--space-lg);
+  background: #2b3035;
+}
+
+.console__header strong {
+  font-size: 13.5px;
+  color: var(--color-white);
+}
+
+.console__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.console__actions button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+}
+
+.console__actions .console__close {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.console__output {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  font:
+    12.5px / 1.55 ui-monospace,
+    "SFMono-Regular",
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.console__output:focus-visible {
+  outline-offset: -2px;
+}
+
+.console__empty {
+  margin: 0;
+  color: var(--color-gray-400);
+}
+
+/* A flex item would shrink below its content instead of scrolling the log. */
+.console__entry {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.console__entry-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+
+.console__command {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-white);
+  font-weight: 600;
+}
+
+.console__status {
+  flex: 0 0 auto;
+  color: var(--color-gray-500);
+}
+
+.console .console__again {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--color-gray-800);
+  font:
+    12px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+.console .console__again:hover {
+  background: var(--color-gray-700);
+}
+
+.console__entry-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.console__messages {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-gray-500);
+}
+
+.console__stdout {
+  margin: 0;
+  overflow-x: auto;
+  color: var(--color-gray-300);
+  font: inherit;
+  line-height: 1.35;
+}
+
+.console__note {
+  color: #8ce99a;
+}
+
+.is-error > * > .console__status,
+.is-error .console__messages {
+  color: #ffa8a8;
+}
+
+.is-blocked > * > .console__status,
+.is-blocked .console__messages {
+  color: #ffd8a8;
+}
+
+.console__prompt {
+  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--color-gray-800);
+}
+
+.console__prompt label,
+.console__prompt input {
+  font:
+    13px ui-monospace,
+    "SFMono-Regular",
+    monospace;
+}
+
+.console__prompt label {
+  flex: 0 0 auto;
+  color: var(--color-gray-400);
+}
+
+.console__prompt input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #6c757d;
+  border-radius: var(--radius-md);
+  background: #16191c;
+  color: var(--color-white);
+}
+
+.console__prompt input::placeholder {
+  color: var(--color-gray-500);
+  opacity: 1;
+}
+
+.console__prompt input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.console .console__run {
+  flex: 0 0 auto;
+  min-width: 92px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--console-accent);
+  color: var(--color-white);
+  font-weight: 600;
+}
+
+.console .console__run:hover:enabled {
+  background: #9a4508;
+}
+
+.console__suggestions {
+  position: absolute;
+  left: var(--space-md);
+  bottom: calc(100% + 4px);
+  z-index: 1;
+  width: min(620px, 100% - 24px);
+  max-height: calc(var(--console-available) * 0.5);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--color-gray-700);
+  border-radius: var(--radius-md);
+  background: #2b3035;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.4);
+}
+
+.console__suggestion {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 4px 10px;
+  border-radius: 5px;
+  text-align: left;
+}
+
+.console .console__suggestion[aria-selected="true"] {
+  background: var(--color-gray-700);
+}
+
+.console__suggestion-name {
+  flex: 0 0 210px;
+  color: var(--color-white);
+  font-family: ui-monospace, "SFMono-Regular", monospace;
+}
+
+.console__suggestion-text {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--color-gray-400);
+}
+
+.console__suggestion-tag {
+  flex: 0 0 auto;
+  color: #ffd8a8;
+  font-size: 12px;
+}
+
+/* On phones the console covers everything below the toolbar. */
+@media (max-width: 720px) {
+  .console,
+  .console.is-tall {
+    position: fixed;
+    inset: var(--navbar-height) 0 0;
+    z-index: 16;
+    height: auto;
+  }
+
+  .console__header {
+    flex-basis: 48px;
+    padding-right: var(--space-xs);
+  }
+
+  .console__header strong {
+    font-size: 15px;
+  }
+
+  .console__actions .console__expand {
+    display: none;
+  }
+
+  .console__actions {
+    gap: var(--space-xs);
+  }
+
+  .console__actions button {
+    height: 44px;
+    font-size: 14px;
+  }
+
+  .console__actions .console__close {
+    width: 44px;
+  }
+
+  .console__output {
+    gap: 20px;
+    padding: var(--space-lg);
+    font-size: 13px;
+  }
+
+  .console__entry-head {
+    align-items: center;
+  }
+
+  .console .console__again {
+    min-height: 44px;
+    padding: 0 var(--space-md);
+  }
+
+  .console__prompt {
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    padding: 10px var(--space-md) var(--space-lg);
+  }
+
+  /* Still the name of the input for assistive technology. */
+  .console__prompt label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* 16px: Safari zooms into inputs with smaller text. */
+  .console__prompt input {
+    height: 44px;
+    padding: 0 var(--space-md);
+    font-size: 16px;
+  }
+
+  .console .console__run {
+    min-width: 72px;
+    height: 44px;
+    font-size: 14px;
+  }
+
+  /* The suggestions are a row of buttons above the input. */
+  .console__suggestions {
+    position: static;
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    max-height: 40dvh;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .console .console__suggestion {
+    width: auto;
+    min-height: 44px;
+    gap: 6px;
+    padding: 0 var(--space-md);
+    border: 1px solid #6c757d;
+    border-radius: var(--radius-md);
+    background: #2b3035;
+  }
+
+  .console__suggestion-name {
+    flex-basis: auto;
+  }
+
+  .console__suggestion-text {
+    display: none;
+  }
+
+  /* A shorter word on the buttons; the full text stays for screen readers. */
+  .console__suggestion-tag {
+    font-size: 0;
+  }
+
+  .console__suggestion-tag::after {
+    font-size: 12px;
+  }
+
+  [data-access="write"] > .console__suggestion-tag::after {
+    content: "writes" / "";
+  }
+
+  [data-access="blocked"] > .console__suggestion-tag::after {
+    content: "blocked" / "";
+  }
+
+  /* No gap after the name of a command without a tag. */
+  [data-access="read"] > .console__suggestion-tag {
+    display: none;
+  }
+}

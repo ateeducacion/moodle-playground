@@ -627,10 +627,16 @@ describe("remote host shell integration", () => {
 
     harness.postShellCommand({ kind: "capture-phpinfo" });
     harness.postShellCommand({ kind: "flush-persistence" });
+    harness.postShellCommand({ kind: "list-commands" });
+    harness.postShellCommand({ kind: "run-command", id: "1", command: "list" });
+    harness.postShellCommand({ kind: "cancel-command", id: "1" });
     harness.postShellCommand({ kind: "unknown" });
     assert.deepEqual(worker.posted.slice(1), [
       { kind: "capture-phpinfo", scopeId: "s1", runtimeId: RUNTIME_ID },
       { kind: "flush-persistence" },
+      { kind: "list-commands" },
+      { kind: "run-command", id: "1", command: "list" },
+      { kind: "cancel-command", id: "1" },
     ]);
   });
 

@@ -97,6 +97,28 @@ describe("OPcache file cache after CLI run", () => {
     assert.equal(nodes.has(BIN), true, "a web request does not discard again");
   });
 
+  it("keeps the cache after a run that does not use OPcache", async () => {
+    const { FS, nodes } = makeFs([`${CACHE}/`, `${CACHE}/ab/`, BIN]);
+    const php = {
+      [__private__dont__use]: { FS },
+      fileExists: () => true,
+      run: async (arg) => (arg?.code ? { text: "ok" } : webResponse()),
+    };
+    const wrapped = wrapPhpInstance(php, {
+      absoluteUrl: "http://localhost:8080/",
+      webRoot: "/www/moodle",
+    });
+    await wrapped.run("<?php echo 1;", { usesOpcache: false });
+    await wrapped.request("/index.php");
+    assert.equal(nodes.has(BIN), true);
+
+    // It does not hide an earlier run that did use it.
+    await wrapped.run("<?php echo 1;");
+    await wrapped.run("<?php echo 1;", { usesOpcache: false });
+    await wrapped.request("/index.php");
+    assert.equal(nodes.has(BIN), false);
+  });
+
   it("still discards when the CLI snippet itself exits non-zero", async () => {
     const { FS, nodes } = makeFs([`${CACHE}/`, `${CACHE}/ab/`, BIN]);
     const php = {

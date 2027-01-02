@@ -24,7 +24,7 @@ check-php:
 	fi
 	@echo "Using PHP 8.3: $(PHP_BIN)"
 
-.PHONY: deps build-version build-worker bundle bundle-all bundle-all-pretty bundle-legacy prepare prepare-dev prepare-dev-pretty prepare-all serve up up-local clean reset check-php test coverage test-mutation test-e2e test-e2e-chrome test-e2e-firefox lint format
+.PHONY: deps build-version build-worker build-moosh bundle bundle-all bundle-all-pretty bundle-legacy prepare prepare-dev prepare-dev-pretty prepare-all serve up up-local clean reset check-php test coverage test-mutation test-e2e test-e2e-chrome test-e2e-firefox lint format
 .PHONY: bundle-MOODLE_404_STABLE bundle-MOODLE_405_STABLE bundle-MOODLE_500_STABLE bundle-MOODLE_501_STABLE bundle-MOODLE_502_STABLE bundle-MOODLE_503_STABLE bundle-main
 
 deps:
@@ -36,6 +36,15 @@ build-version:
 build-worker:
 	npm run build-worker
 
+# moosh 2 for the console (ADR-0057). Only the console needs it, so a bundle that
+# does not need Composer can still be built without it.
+build-moosh:
+	@if command -v composer >/dev/null 2>&1; then \
+		npm run build-moosh; \
+	else \
+		echo "WARNING: moosh needs Composer, which was not found. Without moosh, the console only runs the scripts of admin/cli."; \
+	fi
+
 # Fast prepare for local iteration: install deps and rebuild the worker bundle only.
 prepare: deps build-version build-worker
 
@@ -43,14 +52,14 @@ prepare: deps build-version build-worker
 prepare-dev: deps build-version build-worker bundle
 
 # Prepare the local dev runtime with colorized parallel output for the worker and bundle.
-prepare-dev-pretty: deps build-version check-php
+prepare-dev-pretty: deps build-version build-moosh check-php
 	npm run prepare:dev:pretty
 
 # Full prepare for CI/release: worker + all Moodle bundles.
-prepare-all: deps build-version build-worker bundle-all
+prepare-all: deps build-version build-worker build-moosh bundle-all
 
 # Build one branch (defaults to DEFAULT_BRANCH, override with BRANCH=...).
-bundle: check-php
+bundle: check-php build-moosh
 	BRANCH=$${BRANCH:-$(DEFAULT_BRANCH)} npm run bundle
 
 # Build all branches; use independent per-branch targets so recursive make can parallelize safely.
@@ -97,7 +106,7 @@ bundle-main:
 serve:
 	PORT=$(PORT) npm run serve
 
-up: deps build-version build-worker bundle-all-pretty serve
+up: deps build-version build-worker build-moosh bundle-all-pretty serve
 
 up-local: deps build-version bundle
 	BRANCH=$${BRANCH:-$(DEFAULT_BRANCH)} ./scripts/setup-local.sh $(LOCAL_PORT) $(LOCAL_PHP)
@@ -138,6 +147,7 @@ format:
 clean:
 	rm -rf .cache
 	rm -rf assets/moodle
+	rm -rf assets/moosh
 	rm -f assets/manifests/latest.json
 	rm -f assets/manifests/MOODLE_*.json
 	rm -f assets/manifests/main.json
