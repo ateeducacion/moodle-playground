@@ -1,10 +1,9 @@
 # Moodle Playground
 
+[![CI](https://github.com/ateeducacion/moodle-playground/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ateeducacion/moodle-playground/actions/workflows/ci.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/ateeducacion/moodle-playground/graph/badge.svg)](https://codecov.io/gh/ateeducacion/moodle-playground)
 
-<p align="center">
-  <img src=".github/screenshot.png" alt="Moodle Playground" width="600">
-</p>
+> Run a full Moodle site in the browser — no server required.
 
 <p align="center">
   <a href="https://moodle-playground.pages.dev/" target="_blank" rel="noopener noreferrer">
@@ -14,7 +13,11 @@
 
 [Live demo](https://moodle-playground.com/) · [Documentation](https://moodle-playground.com/docs/) · [Blueprints](https://moodle-playground.com/docs/blueprints/reference/)
 
-> Run a full Moodle site in the browser — no server required.
+<p align="center">
+  <a href="https://moodle-playground.com/">
+    <img src=".github/screenshot.png" alt="Moodle Playground with the side panel open" width="800">
+  </a>
+</p>
 
 Moodle Playground runs [Moodle™](https://moodle.org) entirely in the browser using WebAssembly, powered by [WordPress Playground](https://github.com/WordPress/wordpress-playground)'s `@php-wasm/web` runtime. New instances start from a pre-built SQLite snapshot. Mutable data is journaled to IndexedDB per scope and can survive reloads; closing a tab does not guarantee deletion. Runtime code edits outside declared blueprint files are still volatile. Moodle executes locally, while runtime assets and blueprint resources are downloaded as needed.
 
