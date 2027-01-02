@@ -7,7 +7,7 @@ const app = "https://play.example";
 
 // Exercise the real shell across origins. Stub the runtime boundary so the
 // test controls the order of the two readiness signals and terminal errors.
-async function embed(page, origin = host, status = null) {
+async function embed(page, origin = host, status = null, type = "text/html") {
   await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
   await page.route(`${host}/`, (route) =>
     route.fulfill({
@@ -27,14 +27,19 @@ async function embed(page, origin = host, status = null) {
       const html =
         child || status >= 500 ? "Error" : '<iframe src="child.php"></iframe>';
       const response = await markFailedNavigation(
-        new Response(`<!doctype html><body>${html}</body>`, {
-          status: child ? 500 : status,
-          headers: { "content-type": "text/html" },
-        }),
+        new Response(
+          type === "text/html"
+            ? `<!doctype html><body>${html}</body>`
+            : "Database unavailable",
+          {
+            status: child ? 500 : status,
+            headers: { "content-type": type },
+          },
+        ),
       );
       return route.fulfill({
         status: response.status,
-        contentType: "text/html",
+        contentType: response.headers.get("content-type"),
         body: await response.text(),
       });
     }
@@ -142,14 +147,19 @@ async function emit(frame, ...kinds) {
   }, kinds);
 }
 
-for (const status of [200, 500, 504]) {
+for (const [status, type] of [
+  [200, "text/html"],
+  [500, "text/html"],
+  [504, "text/html"],
+  [500, "text/plain"],
+]) {
   const outcome = status === 200 ? "completed" : "failed";
   const title =
     status === 200
       ? "a failed child iframe does not fail the landing page"
-      : `landing HTTP ${status} fails boot`;
+      : `landing HTTP ${status} (${type}) fails boot`;
   test(title, async ({ page }) => {
-    const frame = await embed(page, host, status);
+    const frame = await embed(page, host, status, type);
     await send(page, "enable");
     expect(await flush(page)).toEqual([]);
     // A recoverable PHP asset error must not end the boot.

@@ -366,6 +366,14 @@ describe("sw.js fetch routing", () => {
     assert.equal(fetchCalls[0].input, request);
   });
 
+  it("leaves unscoped navigation errors unchanged", async () => {
+    const failure = new Response("Offline", { status: 503 });
+    fetchImpl = async () => failure;
+    const request = makeRequest(`${BASE}/README.md`, {}, { mode: "navigate" });
+    const { response } = await dispatchFetch(request);
+    assert.equal(response, failure);
+  });
+
   it("never caches non-GET requests to static paths", async () => {
     const { response } = await dispatchFetch(
       makeRequest(`${BASE}/index.html`, { method: "POST", body: "x" }),
@@ -582,7 +590,7 @@ describe("sw.js fetch routing", () => {
     assert.match(await response.text(), /Unknown PHP worker error\./);
   });
 
-  it("marks only failed HTML navigations, leaving subresources unchanged", async () => {
+  it("marks failed HTML navigations, leaving subresources unchanged", async () => {
     answerPhp("sNav", htmlReply("failure", { status: 500 }));
     const path = `${BASE}/playground/sNav/rNav/index.php`;
     const asset = await dispatchFetch(makeRequest(path));
@@ -601,6 +609,46 @@ describe("sw.js fetch routing", () => {
     );
     assert.equal(await success.response.text(), "ok");
   });
+
+  for (const type of [
+    "text/plain",
+    "application/json",
+    "application/xhtml+xml",
+  ]) {
+    it(`displays a navigation error (${type}) as escaped text`, async () => {
+      const body = 'Error <b>test</b> & "detail"';
+      answerPhp(
+        "sNav",
+        htmlReply(body, {
+          status: 500,
+          statusText: "Server Error",
+          headers: {
+            "content-type": type,
+            "content-length": String(body.length),
+          },
+        }),
+      );
+      const path = `${BASE}/playground/sNav/rNav/fail.php`;
+      const asset = await dispatchFetch(makeRequest(path));
+      assert.equal(asset.response.headers.get("content-type"), type);
+      assert.equal(await asset.response.text(), body);
+      const { response } = await dispatchFetch(
+        makeRequest(path, {}, { mode: "navigate" }),
+      );
+      assert.equal(response.status, 500);
+      assert.equal(response.statusText, "Server Error");
+      assert.equal(
+        response.headers.get("content-type"),
+        "text/html; charset=utf-8",
+      );
+      assert.equal(response.headers.has("content-length"), false);
+      const html = await response.text();
+      assert.match(html, /^<!--moodle-playground:failed-navigation-->/);
+      assert.ok(
+        html.includes("Error &lt;b&gt;test&lt;/b&gt; &amp; &quot;detail&quot;"),
+      );
+    });
+  }
 
   it("ignores bridge messages for unknown requests and times out stalled ones", async () => {
     answerPhp("sE", () => null);

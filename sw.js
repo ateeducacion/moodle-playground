@@ -434,7 +434,8 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (!rw.shouldInterceptRequest(new URL(event.request.url), self.location.origin)) {
+  const url = new URL(event.request.url);
+  if (!rw.shouldInterceptRequest(url, self.location.origin)) {
     return;
   }
   // Buffer the request body synchronously, before any await. Firefox neuters
@@ -451,7 +452,6 @@ self.addEventListener("fetch", (event) => {
     // their rejection skip this catch, so the browser shows a network error
     // instead of the error page (#380).
     try {
-      const url = new URL(event.request.url);
       if (url.origin !== self.location.origin) {
         // Only moodle.org reaches here (see shouldInterceptRequest). Block its
         // iframe loads (plugin directory) — the remote server sets
@@ -591,7 +591,8 @@ self.addEventListener("fetch", (event) => {
       return buildErrorResponse(formatErrorDetail(err));
     }
   })();
-  event.respondWith(event.request.mode === "navigate"
+  const runtimeNavigation = event.request.mode === "navigate" && extractScopedRuntime(url.pathname);
+  event.respondWith(runtimeNavigation
     ? responsePromise.then(markFailedNavigation)
     : responsePromise);
 });
