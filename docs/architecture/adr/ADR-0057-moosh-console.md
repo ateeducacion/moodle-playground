@@ -1,7 +1,7 @@
 ---
 id: ADR-0057
 title: "Run moosh 2 and admin/cli scripts from a console, in the runtime of the site"
-status: Proposed
+status: Accepted
 date: 2026-12-31
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed.
+Accepted.
 
 ## Context
 

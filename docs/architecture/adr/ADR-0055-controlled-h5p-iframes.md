@@ -1,7 +1,7 @@
 ---
 id: ADR-0055
 title: "Load a controlled blank page into H5P iframes before H5P writes to them"
-status: Proposed
+status: Accepted
 date: 2026-12-22
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed
+Accepted.
 
 ## Context
 

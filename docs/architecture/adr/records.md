@@ -67,10 +67,10 @@ folder and keep their original lightweight format (see
 | [ADR-0051](ADR-0051-declarative-blueprint-shorthand.md) | Declarative blueprint shorthand expanded into steps before validation | Accepted | 2026-12-07 |
 | [ADR-0052](ADR-0052-shared-blueprint-specification.md) | Canonical JSON blueprint as the shared contract with alpine-moodle; no separate repository yet | Accepted | 2026-12-07 |
 | [ADR-0053](ADR-0053-mutation-testing-pilot-with-strykerjs.md) | Mutation testing pilot with StrykerJS on src/shared and src/blueprint, run by hand | Accepted | 2026-12-09 |
-| [ADR-0054](ADR-0054-browser-cron-one-task-per-queue-slot.md) | Run Moodle cron in the PHP worker, one task per queue slot | Proposed | 2026-12-22 |
-| [ADR-0055](ADR-0055-controlled-h5p-iframes.md) | Load a controlled blank page into H5P iframes before H5P writes to them | Proposed | 2026-12-22 |
-| [ADR-0056](ADR-0056-mysql-dialect-on-sqlite.md) | Offer the MySQL dialect on the SQLite file as an opt-in database mode | Proposed | 2026-12-23 |
-| [ADR-0057](ADR-0057-moosh-console.md) | Run moosh 2 and admin/cli scripts from a console, in the runtime of the site | Proposed | 2026-12-31 |
+| [ADR-0054](ADR-0054-browser-cron-one-task-per-queue-slot.md) | Run Moodle cron in the PHP worker, one task per queue slot | Accepted | 2026-12-22 |
+| [ADR-0055](ADR-0055-controlled-h5p-iframes.md) | Load a controlled blank page into H5P iframes before H5P writes to them | Accepted | 2026-12-22 |
+| [ADR-0056](ADR-0056-mysql-dialect-on-sqlite.md) | Offer the MySQL dialect on the SQLite file as an opt-in database mode | Accepted | 2026-12-23 |
+| [ADR-0057](ADR-0057-moosh-console.md) | Run moosh 2 and admin/cli scripts from a console, in the runtime of the site | Accepted | 2026-12-31 |
 | [ADR-0058](ADR-0058-embed-events.md) | Report opt-in boot outcomes to the embedding page | Accepted | 2027-01-02 |
 
 PR #341 review follow-up: ADR-0033 clarifies production JS after purges,

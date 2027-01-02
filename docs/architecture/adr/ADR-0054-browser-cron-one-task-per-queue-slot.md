@@ -1,7 +1,7 @@
 ---
 id: ADR-0054
 title: "Run Moodle cron in the PHP worker, one task per queue slot"
-status: Proposed
+status: Accepted
 date: 2026-12-22
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed.
+Accepted.
 
 ## Context
 

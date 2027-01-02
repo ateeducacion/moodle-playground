@@ -98,7 +98,7 @@ as the explicit target of `window.parent.postMessage`:
 - A problem in this hook must never stop the boot.
 
 Set `$CFG->allowframembedding = true` in the generated `config.php` of every
-deployment. Otherwise Moodle sends `X-Frame-Options: sameorigin`, the browser
+deployment. Otherwise Moodle sends [`X-Frame-Options: sameorigin`][xfo], the browser
 refuses the landing page under a parent on another origin, and no embedded boot
 can complete. That block does not depend on the reporting field, so the setting
 does not either. A deployer who wants to limit the parents sends a
@@ -158,4 +158,7 @@ Consider a handshake only if the loss warrants an additional message.
 
 - [Proposal and constraints](https://github.com/ateeducacion/moodle-playground/issues/468)
 - [Shell lifecycle](https://github.com/ateeducacion/moodle-playground/blob/8827384/src/shell/main.js)
+- [Moodle 5.3, where `lib/weblib.php` sends the frame header][xfo]
 - [HTML standard, cross-document messaging](https://html.spec.whatwg.org/multipage/web-messaging.html#web-messaging)
+
+[xfo]: https://github.com/moodle/moodle/blob/e1db652ad257c0343e3fbb2c16c70629f91a551c/public/lib/weblib.php#L1652-L1654

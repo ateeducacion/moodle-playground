@@ -1,7 +1,7 @@
 ---
 id: ADR-0056
 title: "Offer the MySQL dialect on the SQLite file as an opt-in database mode"
-status: Proposed
+status: Accepted
 date: 2026-12-23
 deciders: [erseco]
 reviewers: []
@@ -21,7 +21,7 @@ ai_assistance:
 
 ## Status
 
-Proposed.
+Accepted.
 
 ## Context
 
